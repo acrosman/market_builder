@@ -61,18 +61,27 @@
       }
 
       /**
-       * Show a main-process result: on success, log it, close and refresh; otherwise show the error.
+       * Show a main-process result. On success, log it, refresh the game screen, and reopen this modal with
+       * the market's new stock and prices so the player can trade again; otherwise show the error.
        * @param {{success: boolean, message: string}} result - IPC result.
        * @returns {Promise<void>}
        */
       async function handleTradeResult(result) {
-        if (result.success) {
-          _ctx.addMessage(result.message);
-          _ctx.closeModal();
-          await _ctx.updateLocationDisplay();
-          await _ctx.updateShipStatus();
-        } else {
+        if (!result.success) {
           showTradeError(result.message);
+          return;
+        }
+
+        _ctx.addMessage(result.message);
+        await _ctx.updateLocationDisplay();
+        await _ctx.updateShipStatus();
+
+        const refreshed = await _ctx.api.getLocationState();
+        const updatedObject = refreshed?.objects?.find(obj => obj.id === stellarObject.id);
+        if (updatedObject) {
+          await openTradeModal(updatedObject);
+        } else {
+          _ctx.closeModal();
         }
       }
 
@@ -99,8 +108,9 @@
       }
 
       /**
-       * Build one buy or sell row from the trade item template. The row shows the price of the next unit,
-       * and the quoted total for the quantity typed, which includes the price moving as stock changes.
+       * Build one buy or sell row from the trade item template. The row shows the market's current unit
+       * price, the most one trade may move, and the quoted total for the quantity typed. Every unit in a
+       * trade costs the same; the price changes after the trade.
        * @param {string} template - trade-item.html markup.
        * @param {Object} row - Row data.
        * @param {string} row.goodName - Good id.
@@ -118,13 +128,18 @@
         container.querySelector('#good-name').textContent = displayName;
         container.querySelector('#good-quantity').textContent = await resolveMessageText(quantityKey, { quantity });
 
+        // A one-unit quote carries the market's current unit price (to the cent) and its per-trade limit.
         const unitQuote = await requestQuote(goodName, 1, action);
         container.querySelector('#good-price').textContent = unitQuote.success
-          ? await resolveMessageText('trade.unit_price', { price: unitQuote.total })
+          ? await resolveMessageText('trade.unit_price', { price: unitQuote.unitPrice.toFixed(2) })
           : unitQuote.message;
+        const limitEl = container.querySelector('.trade-limit');
+        if (unitQuote.success) {
+          limitEl.textContent = await resolveMessageText('trade.trade_limit', { limit: unitQuote.tradeLimit });
+        }
 
         const input = container.querySelector('#trade-quantity-input');
-        input.max = quantity;
+        input.max = unitQuote.success ? Math.min(quantity, unitQuote.tradeLimit) : quantity;
         input.setAttribute('data-good', goodName);
         input.setAttribute('data-action', action);
 

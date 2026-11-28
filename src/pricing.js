@@ -1,13 +1,20 @@
 /**
- * Market pricing: one context per world and good, an unrounded price per unit, and quotes that price
- * every unit of an order as the stock moves.
+ * Market pricing: one context per world and good, an unrounded price per unit, and quotes for whole
+ * transactions.
  *
- * Every trade path prices through `quote()`. Two properties keep it free of round-trip exploits:
+ * Every trade path prices through `quote()`. A market agrees one flat unit price for the whole transaction,
+ * set by its stock before the trade; the price moves only after the trade. Buying 10 units twice
+ * therefore costs more than buying 20 at once.
+ *
+ * Flat pricing alone would let a trader buy out a market cheaply and sell straight back into the emptied
+ * market dearly. Three properties stop round trips paying:
  * - The buy price never rises as stock rises, and the sell price is the buy price times a sell ratio of at
- *   most `MAX_SELL_RATIO` (times a wallet factor of at most 1). So buying a lot and selling it straight
- *   back loses at least 20%, whatever the quantity.
- * - A quote evaluates the price in at most `pricing.quoteMaxEvaluations` chunks, and prices each chunk at
- *   its end that favours the market. Chunking can only make the market's side better, never the trader's.
+ *   most `MAX_SELL_RATIO` (times a wallet factor of at most 1).
+ * - One transaction trades at most `tradeLimit()` units: `pricing.tradeLimitShare` of ideal stock, at
+ *   least 1. So no single trade moves the price far.
+ * - Unit prices round to the cent in the market's favour (buys up, sells down), and totals to whole
+ *   credits the same way.
+ * The round-trip tests in `src/pricing.test.js` check this.
  *
  * Pure functions: no I/O, no mutation. Callers pass the goods data and internals.
  */
@@ -18,16 +25,16 @@ const MAX_SELL_RATIO = 0.8;
 /** Used when `game_internals.json` has no `pricing` block. Keep in step with that file. */
 const DEFAULT_PRICING_TUNING = Object.freeze({
   idealStockFloor: 5,
-  quoteMaxEvaluations: 100
+  tradeLimitShare: 0.1
 });
 
-/** Absorbs floating-point noise before rounding a quote total. */
+/** Absorbs floating-point noise before rounding a price to the cent. */
 const ROUNDING_EPSILON = 1e-9;
 
 /**
  * Read the pricing tuning block, falling back to the defaults key by key.
  * @param {Object} [internals={}] - Parsed `game_internals.json`.
- * @returns {{idealStockFloor: number, quoteMaxEvaluations: number}} Pricing tuning.
+ * @returns {{idealStockFloor: number, tradeLimitShare: number}} Pricing tuning.
  * @example
  * const { idealStockFloor } = getPricingTuning(game.getInternals());
  */
@@ -38,9 +45,10 @@ function getPricingTuning(internals = {}) {
     idealStockFloor: Number.isFinite(block.idealStockFloor) && block.idealStockFloor > 0
       ? block.idealStockFloor
       : DEFAULT_PRICING_TUNING.idealStockFloor,
-    quoteMaxEvaluations: Number.isInteger(block.quoteMaxEvaluations) && block.quoteMaxEvaluations > 0
-      ? block.quoteMaxEvaluations
-      : DEFAULT_PRICING_TUNING.quoteMaxEvaluations
+    // Above 0.2 a round trip can break even or pay; the round-trip tests fail if the default allows it.
+    tradeLimitShare: Number.isFinite(block.tradeLimitShare) && block.tradeLimitShare > 0 && block.tradeLimitShare <= 1
+      ? block.tradeLimitShare
+      : DEFAULT_PRICING_TUNING.tradeLimitShare
   };
 }
 
@@ -160,24 +168,51 @@ function unitPrice(stock, ctx, side) {
 }
 
 /**
- * Price an order of `quantity` units, moving the stock one unit at a time.
+ * Most units one transaction may trade at this world: `tradeLimitShare` of ideal stock, at least 1.
+ * @param {Object} ctx - From `pricingContext()`.
+ * @param {Object} [internals={}] - Parsed game_internals.json.
+ * @returns {number} Unit limit per transaction.
+ * @example
+ * tradeLimit({ idealStock: 400 }, internals); // 40
+ */
+function tradeLimit(ctx, internals = {}) {
+  const { tradeLimitShare } = getPricingTuning(internals);
+  return Math.max(1, Math.floor(tradeLimitShare * ctx.idealStock + ROUNDING_EPSILON));
+}
+
+/**
+ * Round a unit price to whole cents in the market's favour: buys up, sells down.
+ * @param {number} price - Unrounded unit price.
+ * @param {'buy'|'sell'} side - Trader's side.
+ * @returns {number} Price in cents (an integer).
+ * @example
+ * toCents(3.4481, 'buy'); // 345
+ */
+function toCents(price, side) {
+  return side === 'buy'
+    ? Math.ceil(price * 100 - ROUNDING_EPSILON)
+    : Math.floor(price * 100 + ROUNDING_EPSILON);
+}
+
+/**
+ * Price one transaction of `quantity` units at the market's current price.
  *
- * Buying unit i (0-based) is priced at the stock before it leaves, `stock - i`. Selling unit i is priced
- * at the stock after it arrives, `stock + i + 1`. A buy and the matching sell back therefore price the
- * same stock levels. Units are grouped into at most `quoteMaxEvaluations` chunks, each priced at the
- * level that is worse for the trader. Only the total is rounded: up for buys, down for sells.
+ * Every unit costs the same: the unit price at the stock before the trade, to the cent. The total is
+ * quantity × unit price, in whole credits (buys rounded up, sells down). The stock, and so the next
+ * transaction's price, changes only once the trade is made.
  * @param {Object} stellarObject - World with `marketState.inventory` and `productivityModifiers`.
  * @param {string} goodName - Good id.
- * @param {number} quantity - Units to trade (a positive integer).
+ * @param {number} quantity - Units to trade (a positive integer, at most the trade limit).
  * @param {'buy'|'sell'} side - Trader's side.
  * @param {Object} goodsData - Parsed goods.json.
  * @param {Object} [internals={}] - Parsed game_internals.json.
- * @returns {Object} `{ success: true, goodName, side, quantity, total, averagePrice, stockBefore,
- *   stockAfter }`, or `{ success: false, reason, vars }` where reason is one of `invalid_side`,
- *   `invalid_quantity`, `no_market`, `unknown_good`, `insufficient_stock` (vars: `{ available }`).
+ * @returns {Object} `{ success: true, goodName, side, quantity, unitPrice, total, tradeLimit, stockBefore,
+ *   stockAfter }` with `unitPrice` in credits to two decimals, or `{ success: false, reason, vars }` where
+ *   reason is one of `invalid_side`, `invalid_quantity`, `no_market`, `unknown_good`,
+ *   `insufficient_stock` (vars: `{ available }`), `exceeds_trade_limit` (vars: `{ limit }`).
  * @example
  * const q = quote(world, 'wheat', 10, 'buy', goodsData, internals);
- * if (q.success) console.log(q.total);
+ * if (q.success) console.log(q.unitPrice, q.total);
  */
 function quote(stellarObject, goodName, quantity, side, goodsData, internals = {}) {
   if (side !== 'buy' && side !== 'sell') {
@@ -200,30 +235,23 @@ function quote(stellarObject, goodName, quantity, side, goodsData, internals = {
     return { success: false, reason: 'insufficient_stock', vars: { available: stockBefore } };
   }
 
-  const { quoteMaxEvaluations } = getPricingTuning(internals);
-  const chunkSize = Math.ceil(quantity / quoteMaxEvaluations);
-
-  let rawTotal = 0;
-  for (let first = 0; first < quantity; first += chunkSize) {
-    const last = Math.min(first + chunkSize, quantity) - 1;
-    const units = last - first + 1;
-    // Prices never rise with stock, so the lowest level in a buy chunk is its dearest unit, and the
-    // highest level in a sell chunk is its cheapest.
-    const level = side === 'buy' ? stockBefore - last : stockBefore + last + 1;
-    rawTotal += unitPrice(level, ctx, side) * units;
+  const limit = tradeLimit(ctx, internals);
+  if (quantity > limit) {
+    return { success: false, reason: 'exceeds_trade_limit', vars: { limit } };
   }
 
-  const total = side === 'buy'
-    ? Math.ceil(rawTotal - ROUNDING_EPSILON)
-    : Math.floor(rawTotal + ROUNDING_EPSILON);
+  const cents = toCents(unitPrice(stockBefore, ctx, side), side);
+  const totalCents = cents * quantity;
+  const total = side === 'buy' ? Math.ceil(totalCents / 100) : Math.floor(totalCents / 100);
 
   return {
     success: true,
     goodName,
     side,
     quantity,
+    unitPrice: cents / 100,
     total,
-    averagePrice: total / quantity,
+    tradeLimit: limit,
     stockBefore,
     stockAfter: side === 'buy' ? stockBefore - quantity : stockBefore + quantity
   };
@@ -237,5 +265,6 @@ module.exports = {
   supplyFactor,
   sellRatio,
   unitPrice,
+  tradeLimit,
   quote
 };

@@ -103,7 +103,8 @@
       "invalid_unload_count": "Please enter a valid number of passengers to unload."
     },
     "quote_buy_total": "Total cost: {total} cr",
-    "quote_sell_total": "Total paid: {total} cr"
+    "quote_sell_total": "Total paid: {total} cr",
+    "trade_limit": "Max {limit} per trade"
   },
   "market": {
     "stellar_object_missing": "Stellar object not found",
@@ -116,8 +117,9 @@
     "insufficient_credits": "Insufficient credits. Need {total} credits",
     "insufficient_cargo_space": "Insufficient cargo space. Need {cargoNeeded} tons, only {availableSpace} available",
     "insufficient_cargo": "You only have {available} units",
-    "buy_success": "Bought {quantity} units of {goodName} for {total} credits",
-    "sell_success": "Sold {quantity} units of {goodName} for {total} credits"
+    "buy_success": "Bought {quantity} units of {goodName} at {unitPrice} cr/unit for {total} credits",
+    "sell_success": "Sold {quantity} units of {goodName} at {unitPrice} cr/unit for {total} credits",
+    "exceeds_trade_limit": "This market trades at most {limit} units per transaction"
   },
   "save_load": {
     "saving": "Saving game...",

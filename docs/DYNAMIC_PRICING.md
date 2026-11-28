@@ -1,8 +1,8 @@
 # Dynamic Pricing System
 
 Every market sets its prices from how much of a good it holds, compared with how much it would like to
-hold. Prices move **while you trade**: each unit you buy makes the next one dearer, and each unit you sell
-makes the next one cheaper. A big order pays for the price it pushes.
+hold. A trade happens at the current price; then the stock has changed, and so has the price for the next
+trade.
 
 The code is in [src/pricing.js](../src/pricing.js). The values you can tune are described in
 [TUNING.md](TUNING.md).
@@ -25,50 +25,65 @@ A unit's price depends on four things about the world and the good, plus the cur
 Ideal stock for general and military goods is fixed: 100 for raw goods, 50 intermediate, 25 finished. For
 other goods it is the productivity rating times 50 (raw), 20 (intermediate) or 10 (finished).
 
-## Quotes: pricing a whole order
+## Trading: one price per transaction
 
-The game never prices an order at a single unit price. It **quotes** it: it adds up the price of every
-unit as the stock moves one unit at a time.
+A market agrees **one price per unit for the whole transaction**, set by its stock before the trade. Once
+the trade is made, the stock has changed, so the next transaction gets a new price.
 
-- When you **buy**, each unit is priced at the stock before it leaves.
-- When you **sell**, each unit is priced at the stock after it arrives.
-- Large orders are priced in at most `pricing.quoteMaxEvaluations` (100) chunks. Each chunk is priced at its
-  end that favours the market, so chunking never helps the trader.
-- Only the total is rounded: **up** for purchases and **down** for sales.
+- **Buying** lowers the stock, so the next purchase costs more. Two purchases of 10 cost more than one
+  purchase of 20.
+- **Selling** raises the stock, so the next sale pays less. Two sales of 10 pay less than one sale of 20.
+- **Unit prices are to the cent:** rounded up when you buy, down when you sell. The total is quantity ×
+  unit price in whole credits, rounded the same way. For example, 10 units at 3.45 cr is 34.50, so you pay
+  35 cr.
 
-The trade window shows the price of the next unit on each row. Type a quantity and it shows the quoted
-total for that order. The trade itself is priced again by the main process at the moment you confirm.
+### The per-trade limit
 
-## Why buying and selling straight back always loses
+A market trades at most **10% of its ideal stock in one transaction** (`pricing.tradeLimitShare`), and
+always at least 1 unit. A larger order takes several transactions, each at the price the last one left.
 
-The buy price never rises as stock rises, and a market never pays more than 80% of its buy price at the
-same stock level. A purchase and the matching sale back price exactly the same stock levels. So whatever
-the good, world or quantity, **selling back what you just bought returns at most 80% of what you paid.**
-A test checks this for every good, at many stock levels and order sizes.
+Without the limit, you could buy out a market at its full-stock price and sell straight back into the
+emptied market, which pays far more. That returned up to 2.67× your money. With the limit:
+- **Round trips never pay.** Buying and selling straight back, or selling and buying straight back, never
+  ends with more credits than you started with.
+- **Where ideal stock is 10 or more, a round trip loses at least 11%.**
+- **At the floor of 5 the worst case breaks even.** For example, a world holding 1 unit of a good it can't
+  make: buy it, then sell it back into the empty market.
+
+Worlds that can't make a good have an ideal stock of 5, so they trade it **1 unit per transaction**.
+Worlds that make a good well trade 10-50 at a time. The trade window shows each row's limit ("Max N per
+trade") and caps the quantity box at it.
+
+The trade window shows each row's current unit price and limit. Type a quantity and it shows the total.
+After a trade it reopens with the new stock and prices, ready for the next transaction. The main process
+prices every trade itself when you confirm.
 
 ## Worked example
 
 Refined metal has a base value of 60.
 
-**World A** makes metal well (rating 9): ideal stock 180, production factor 0.7. It holds 180.
+**World A** makes metal well (rating 9): ideal stock 180, production factor 0.7, so 18 per trade. It holds
+180.
 
-| Buy at A | Total | Average per unit |
-|---|---|---|
-| 1 unit | 42 | 42.00 |
-| 10 units | 426 | 42.60 |
-| 50 units | 2,243 | 44.86 |
+| Buy at A | Stock before | Unit price | Total |
+|---|---|---|---|
+| 1st trade of 18 | 180 | 42.00 | 756 |
+| 2nd trade of 18 | 162 | 44.10 | 794 |
+| 3rd trade of 18 | 144 | 46.20 | 832 |
 
-**World B** barely makes metal (rating 1): ideal stock 20, production factor 1.3. It holds 10.
+**World B** barely makes metal (rating 1): ideal stock 20, production factor 1.3, so 2 per trade. It holds
+10.
 
-| Sell at B | Total | Average per unit |
-|---|---|---|
-| 1 unit | 66 | 66.00 |
-| 10 units | 584 | 58.40 |
-| 50 units | 2,047 | 40.94 |
+| Sell at B | Stock before | Unit price | Total |
+|---|---|---|---|
+| 1st trade of 2 | 10 | 68.25 | 136 |
+| 2nd trade of 2 | 12 | 64.58 | 129 |
+| 3rd trade of 2 | 14 | 60.99 | 121 |
+| 4th trade of 2 | 16 | 57.48 | 114 |
+| 5th trade of 2 | 18 | 54.05 | 108 |
 
-- Hauling **10 units** from A to B: pay 426, receive 584, a profit of 158.
-- Hauling **50 units**: pay 2,243, receive 2,047, a **loss**. Fifty units floods a market that wants 20.
-- Buying 50 at A and selling them straight back at A: pay 2,243, get 1,489 back, a 33.6% loss.
+Hauling 10 units: buy them at A in one trade for 420 (42.00 each), then sell them at B in five trades for
+608. That's a profit of 188. Each sale at B pays less than the one before, because B now holds more.
 
 ## Where you can trade
 
@@ -80,14 +95,16 @@ stations. The main process checks this on every trade.
 - **[src/pricing.js](../src/pricing.js):** pure functions with no I/O.
   - `pricingContext(world, good, goodsData, internals)` → `{ base, idealStock, productionFactor, walletFactor }`
   - `unitPrice(stock, ctx, side)` returns the unrounded price of one unit
-  - `quote(world, good, quantity, side, goodsData, internals)` returns the order's total
-- **[src/market.js](../src/market.js):** `quoteTrade()` prices an order. `buyGood()` and `sellGood()` check
-  the player's position, credits and cargo, then trade at the quoted total.
+  - `tradeLimit(ctx, internals)` returns the most one transaction may trade
+  - `quote(world, good, quantity, side, goodsData, internals)` returns `{ unitPrice, total, tradeLimit, … }`
+- **[src/market.js](../src/market.js):** `quoteTrade()` prices a transaction. `buyGood()` and `sellGood()`
+  check the player's position, credits and cargo, then trade at the quote.
 - **IPC:**
   - `get-trade-quote`: `{ stellarObjectId, goodName, quantity, side }` returns the quote
   - `trade-goods`: `{ action, goodName, quantity, stellarObjectId }` carries out the trade. It sends no price;
     the main process prices every trade itself.
-- **[app/tradeModal.js](../app/tradeModal.js):** shows unit prices and quoted totals.
+- **[app/tradeModal.js](../app/tradeModal.js):** shows unit prices, limits and totals, and reopens after
+  each trade.
 
 `walletFactor` is always 1 for now. Once worlds hold money, it will lower what a world with little money
-can pay sellers. It can never exceed 1, which keeps the round-trip guarantee.
+can pay sellers. It can never exceed 1, so it can't make round trips pay.

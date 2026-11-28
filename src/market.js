@@ -219,7 +219,7 @@ class Market {
   }
 
   /**
-   * Buy goods from the market the player is docked at or landed on, at the quoted total.
+   * Buy goods from the market the player is docked at or landed on: one transaction, at the current price.
    * @param {Object} player - The buyer.
    * @param {number} stellarObjectId - Object id.
    * @param {string} goodName - Good id.
@@ -256,12 +256,14 @@ class Market {
     return {
       success: true,
       total: quoted.total,
-      message: this.getMessage('buy_success', { quantity, goodName: good.label || goodName, total: quoted.total })
+      message: this.getMessage('buy_success', {
+        quantity, goodName: good.label || goodName, unitPrice: quoted.unitPrice.toFixed(2), total: quoted.total
+      })
     };
   }
 
   /**
-   * Sell goods to the market the player is docked at or landed on, at the quoted total.
+   * Sell goods to the market the player is docked at or landed on: one transaction, at the current price.
    * @param {Object} player - The seller.
    * @param {number} stellarObjectId - Object id.
    * @param {string} goodName - Good id.
@@ -288,7 +290,9 @@ class Market {
     return {
       success: true,
       total: quoted.total,
-      message: this.getMessage('sell_success', { quantity, goodName: good.label || goodName, total: quoted.total })
+      message: this.getMessage('sell_success', {
+        quantity, goodName: good.label || goodName, unitPrice: quoted.unitPrice.toFixed(2), total: quoted.total
+      })
     };
   }
 

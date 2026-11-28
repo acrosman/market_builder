@@ -7,6 +7,7 @@ const {
   supplyFactor,
   sellRatio,
   unitPrice,
+  tradeLimit,
   quote
 } = require('./pricing');
 
@@ -44,10 +45,12 @@ describe('pricing', () => {
     });
 
     test('uses valid values and ignores invalid ones key by key', () => {
-      expect(getPricingTuning({ pricing: { idealStockFloor: 12, quoteMaxEvaluations: 0 } }))
-        .toEqual({ idealStockFloor: 12, quoteMaxEvaluations: DEFAULT_PRICING_TUNING.quoteMaxEvaluations });
-      expect(getPricingTuning({ pricing: { idealStockFloor: 'x', quoteMaxEvaluations: 7 } }))
-        .toEqual({ idealStockFloor: DEFAULT_PRICING_TUNING.idealStockFloor, quoteMaxEvaluations: 7 });
+      expect(getPricingTuning({ pricing: { idealStockFloor: 12, tradeLimitShare: 0 } }))
+        .toEqual({ idealStockFloor: 12, tradeLimitShare: DEFAULT_PRICING_TUNING.tradeLimitShare });
+      expect(getPricingTuning({ pricing: { idealStockFloor: 'x', tradeLimitShare: 0.05 } }))
+        .toEqual({ idealStockFloor: DEFAULT_PRICING_TUNING.idealStockFloor, tradeLimitShare: 0.05 });
+      expect(getPricingTuning({ pricing: { tradeLimitShare: 1.5 } }).tradeLimitShare)
+        .toBe(DEFAULT_PRICING_TUNING.tradeLimitShare);
       expect(getPricingTuning({ pricing: { idealStockFloor: 0 } }).idealStockFloor)
         .toBe(DEFAULT_PRICING_TUNING.idealStockFloor);
     });
@@ -57,7 +60,7 @@ describe('pricing', () => {
       expect(getPricingTuning(internals)).toEqual(DEFAULT_PRICING_TUNING);
       expect(internals.pricing.comment).toEqual(expect.objectContaining({
         idealStockFloor: expect.any(String),
-        quoteMaxEvaluations: expect.any(String)
+        tradeLimitShare: expect.any(String)
       }));
     });
   });
@@ -140,6 +143,16 @@ describe('pricing', () => {
     });
   });
 
+  describe('tradeLimit', () => {
+    test.each([[400, 40], [180, 18], [30, 3], [70, 7], [10, 1], [5, 1]])('ideal stock %i allows %i per trade', (ideal, limit) => {
+      expect(tradeLimit({ idealStock: ideal })).toBe(limit);
+    });
+
+    test('follows tradeLimitShare', () => {
+      expect(tradeLimit({ idealStock: 400 }, { pricing: { tradeLimitShare: 0.05 } })).toBe(20);
+    });
+  });
+
   describe('quote', () => {
     const world = () => createWorld({ productivity: { food: 8 }, inventory: { wheat: 400 } });
 
@@ -163,90 +176,180 @@ describe('pricing', () => {
         .toEqual({ success: false, reason: 'insufficient_stock', vars: { available: 400 } });
     });
 
-    test('a single unit costs its unit price, rounded up', () => {
+    test.each(['buy', 'sell'])('refuses a %s over the trade limit', (side) => {
+      expect(quote(world(), 'wheat', 41, side, goodsData))
+        .toEqual({ success: false, reason: 'exceeds_trade_limit', vars: { limit: 40 } });
+      expect(quote(world(), 'wheat', 40, side, goodsData).success).toBe(true);
+    });
+
+    test('every unit in a transaction costs the same, the price at the current stock, to the cent', () => {
       const w = world();
       const ctx = pricingContext(w, 'wheat', goodsData);
-      const q = quote(w, 'wheat', 1, 'buy', goodsData);
-      expect(q).toEqual(expect.objectContaining({
-        success: true, quantity: 1, total: Math.ceil(unitPrice(400, ctx, 'buy')), stockBefore: 400, stockAfter: 399
-      }));
+      const one = quote(w, 'wheat', 1, 'buy', goodsData);
+      const forty = quote(w, 'wheat', 40, 'buy', goodsData);
+
+      expect(one.unitPrice).toBe(Math.ceil(unitPrice(400, ctx, 'buy') * 100) / 100);
+      expect(forty.unitPrice).toBe(one.unitPrice);
+      expect(forty.total).toBe(Math.ceil(forty.unitPrice * 40 - 1e-9));
+      expect(forty).toEqual(expect.objectContaining({ tradeLimit: 40, stockBefore: 400, stockAfter: 360 }));
     });
 
-    test('a single sold unit pays its unit price, rounded down', () => {
+    test('regression (hand test of #64): water at 3.45 cr/unit, 10 units cost 35 cr', () => {
+      const w = createWorld({ productivity: { food: 2 }, inventory: { water: 514 } });
+      const q = quote(w, 'water', 10, 'buy', goodsData);
+      expect(q.unitPrice).toBe(3.45);
+      expect(q.total).toBe(35); // 34.50, rounded up to whole credits
+    });
+
+    test('sales round the unit price and the total down', () => {
       const w = world();
       const ctx = pricingContext(w, 'wheat', goodsData);
-      const q = quote(w, 'wheat', 1, 'sell', goodsData);
-      expect(q.total).toBe(Math.floor(unitPrice(401, ctx, 'sell')));
-      expect(q.stockAfter).toBe(401);
+      const q = quote(w, 'wheat', 7, 'sell', goodsData);
+      // 1e-9 absorbs float noise (363.9999… is 364 cents), as the code does.
+      expect(q.unitPrice).toBe(Math.floor(unitPrice(400, ctx, 'sell') * 100 + 1e-9) / 100);
+      expect(q.total).toBe(Math.floor(q.unitPrice * 7 + 1e-9));
+      expect(q.stockAfter).toBe(407);
     });
 
-    test('large orders slip: each extra unit bought costs more, each extra unit sold pays less', () => {
-      const w = world();
-      expect(quote(w, 'wheat', 300, 'buy', goodsData).averagePrice)
-        .toBeGreaterThan(quote(w, 'wheat', 1, 'buy', goodsData).averagePrice);
-      // Compare against 10 units: a single unit's total is rounded down to a whole credit.
-      expect(quote(w, 'wheat', 300, 'sell', goodsData).averagePrice)
-        .toBeLessThan(quote(w, 'wheat', 10, 'sell', goodsData).averagePrice);
+    test('the price moves between transactions: two buys of 10 cost more than one of 20', () => {
+      const w = createWorld({ productivity: { food: 5 }, inventory: { wheat: 60 } });
+      const once = quote(w, 'wheat', 20, 'buy', goodsData).total;
+
+      const first = quote(w, 'wheat', 10, 'buy', goodsData);
+      w.marketState.inventory.wheat = first.stockAfter;
+      const second = quote(w, 'wheat', 10, 'buy', goodsData);
+
+      expect(second.unitPrice).toBeGreaterThan(first.unitPrice);
+      expect(first.total + second.total).toBeGreaterThan(once);
     });
 
-    test('no flat price: a world that cannot make a good still charges more as its stock runs down', () => {
-      const w = createWorld({ inventory: { wheat: 50 } });
-      expect(quote(w, 'wheat', 50, 'buy', goodsData).averagePrice)
-        .toBeGreaterThan(quote(w, 'wheat', 1, 'buy', goodsData).averagePrice);
+    test('and two sales of 10 pay less than one of 20', () => {
+      const w = createWorld({ productivity: { food: 5 }, inventory: { wheat: 60 } });
+      const once = quote(w, 'wheat', 20, 'sell', goodsData).total;
+
+      const first = quote(w, 'wheat', 10, 'sell', goodsData);
+      w.marketState.inventory.wheat = first.stockAfter;
+      const second = quote(w, 'wheat', 10, 'sell', goodsData);
+
+      expect(first.total + second.total).toBeLessThan(once);
+    });
+
+    test('no flat price between transactions: buying a world out raises its price', () => {
+      const w = createWorld({ inventory: { wheat: 5 } });
+      const first = quote(w, 'wheat', 1, 'buy', goodsData);
+      w.marketState.inventory.wheat = 1;
+      expect(quote(w, 'wheat', 1, 'buy', goodsData).unitPrice).toBeGreaterThan(first.unitPrice);
     });
 
     test('selling into an empty market pays more than 0', () => {
       expect(quote(createWorld(), 'wheat', 1, 'sell', goodsData).total).toBeGreaterThan(0);
     });
 
-    test('chunking only ever favours the market', () => {
-      const exact = { pricing: { quoteMaxEvaluations: 1_000_000 } };
-      const coarse = { pricing: { quoteMaxEvaluations: 7 } };
-      const w = world();
-      expect(quote(w, 'wheat', 350, 'buy', goodsData, coarse).total)
-        .toBeGreaterThanOrEqual(quote(w, 'wheat', 350, 'buy', goodsData, exact).total);
-      expect(quote(w, 'wheat', 350, 'sell', goodsData, coarse).total)
-        .toBeLessThanOrEqual(quote(w, 'wheat', 350, 'sell', goodsData, exact).total);
-    });
-
-    test('a 100-chunk quote stays within 2% of the exact unit-by-unit total', () => {
-      const exact = quote(world(), 'wheat', 400, 'buy', goodsData, { pricing: { quoteMaxEvaluations: 1_000_000 } });
-      const chunked = quote(world(), 'wheat', 400, 'buy', goodsData);
-      expect(chunked.total / exact.total).toBeLessThan(1.02);
-    });
-
     test('does not change the world', () => {
       const w = world();
-      quote(w, 'wheat', 100, 'buy', goodsData);
+      quote(w, 'wheat', 40, 'buy', goodsData);
       expect(w.marketState.inventory.wheat).toBe(400);
     });
   });
 
-  describe('round trip (regression: buying and selling straight back loses at least 20%)', () => {
+  describe('round trips (regression: trading back and forth never pays)', () => {
     const productivityLevels = [0, 1, 3, 5, 8, 10];
-    const stockLevels = [1, 5, 40, 250, 1200];
-    const quantities = [1, 3, 17, 100, 1000];
+    const stockLevels = [0, 1, 5, 40, 250, 1200];
 
-    test.each(Object.keys(goodsData))('%s', (goodName) => {
+    /**
+     * Trade `quantity` units in transactions of at most the trade limit, updating the world's stock.
+     * @param {Object} world - World to trade with.
+     * @param {string} goodName - Good id.
+     * @param {number} quantity - Units in total.
+     * @param {'buy'|'sell'} side - Trader's side.
+     * @returns {number} Credits paid (buy) or received (sell).
+     */
+    function tradeInFullSizeSteps(world, goodName, quantity, side) {
+      let credits = 0;
+      let remaining = quantity;
+      while (remaining > 0) {
+        const size = Math.min(tradeLimit(pricingContext(world, goodName, goodsData)), remaining);
+        const q = quote(world, goodName, size, side, goodsData);
+        expect(q.success).toBe(true);
+        credits += q.total;
+        world.marketState.inventory[goodName] = q.stockAfter;
+        remaining -= size;
+      }
+      return credits;
+    }
+
+    // Where ideal stock is 10 or more a round trip loses at least 11%. At the floor of 5 one unit moves the
+    // price so far that the worst case (1 unit held, bought, then sold into the empty market) breaks even.
+    test.each(Object.keys(goodsData))('%s: buying and selling straight back never pays, and loses 10% where ideal stock is 10+', (goodName) => {
       const category = goodsData[goodName].category;
-      let checked = 0;
-
       for (const rating of productivityLevels) {
-        for (const stock of stockLevels) {
-          for (const quantity of quantities.filter(q => q <= stock)) {
+        for (const stock of stockLevels.filter(level => level > 0)) {
+          for (const quantity of [1, 7, stock]) {
+            if (quantity > stock) continue;
             const world = createWorld({ productivity: { [category]: rating }, inventory: { [goodName]: stock } });
-            const bought = quote(world, goodName, quantity, 'buy', goodsData);
-            world.marketState.inventory[goodName] = bought.stockAfter;
-            const sold = quote(world, goodName, quantity, 'sell', goodsData);
-
-            expect(sold.stockAfter).toBe(stock);
-            expect(sold.total).toBeLessThanOrEqual(bought.total * (1 - 0.2));
-            checked++;
+            const ideal = pricingContext(world, goodName, goodsData).idealStock;
+            const paid = tradeInFullSizeSteps(world, goodName, quantity, 'buy');
+            const received = tradeInFullSizeSteps(world, goodName, quantity, 'sell');
+            expect(world.marketState.inventory[goodName]).toBe(stock);
+            expect(received).toBeLessThanOrEqual(ideal >= 10 ? paid * 0.9 : paid);
           }
         }
       }
+    });
 
-      expect(checked).toBeGreaterThan(0);
+    test.each(Object.keys(goodsData))('%s: selling and buying straight back never pays', (goodName) => {
+      const category = goodsData[goodName].category;
+      for (const rating of productivityLevels) {
+        for (const stock of stockLevels) {
+          for (const quantity of [1, 7, 60]) {
+            const world = createWorld({ productivity: { [category]: rating }, inventory: { [goodName]: stock } });
+            const received = tradeInFullSizeSteps(world, goodName, quantity, 'sell');
+            const paid = tradeInFullSizeSteps(world, goodName, quantity, 'buy');
+            expect(world.marketState.inventory[goodName] || 0).toBe(stock);
+            expect(received).toBeLessThanOrEqual(paid);
+          }
+        }
+      }
+    });
+
+    test('random trading that ends where it started never makes money', () => {
+      // Deterministic pseudo-random sequence (LCG), so a failure always reproduces.
+      let seed = 20261128;
+      const next = () => {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        return seed / 2147483648;
+      };
+
+      const goods = ['wheat', 'water', 'refinedMetal', 'bread', 'plastics', 'electronics'].filter(name => goodsData[name]);
+      for (let run = 0; run < 300; run++) {
+        const goodName = goods[Math.floor(next() * goods.length)];
+        const rating = productivityLevels[Math.floor(next() * productivityLevels.length)];
+        const stock = stockLevels[Math.floor(next() * stockLevels.length)];
+        const world = createWorld({
+          productivity: { [goodsData[goodName].category]: rating },
+          inventory: { [goodName]: stock }
+        });
+
+        let cash = 0;
+        let held = 0;
+        for (let step = 0; step < 40; step++) {
+          const current = world.marketState.inventory[goodName] || 0;
+          const side = next() < 0.5 ? 'buy' : 'sell';
+          const limit = tradeLimit(pricingContext(world, goodName, goodsData));
+          const max = side === 'buy' ? Math.min(limit, current) : Math.min(limit, held);
+          if (max < 1) continue;
+          const size = 1 + Math.floor(next() * max);
+          const q = quote(world, goodName, size, side, goodsData);
+          cash += side === 'buy' ? -q.total : q.total;
+          held += side === 'buy' ? size : -size;
+          world.marketState.inventory[goodName] = q.stockAfter;
+        }
+
+        // Unwind: sell back whatever is held, in full-size trades.
+        cash += tradeInFullSizeSteps(world, goodName, held, 'sell');
+        expect((world.marketState.inventory[goodName] || 0)).toBe(stock);
+        expect(cash).toBeLessThanOrEqual(0);
+      }
     });
   });
 });

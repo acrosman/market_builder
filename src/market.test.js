@@ -149,7 +149,7 @@ player.landedOn = 2;
       const { market, player } = createTestMarketSetup();
       player.credits = 10; // Not enough for purchase
 
-      const result = market.buyGood(player, 1, 'wheat', 100);
+      const result = market.buyGood(player, 1, 'wheat', 30);
 
       expect(result.success).toBe(false);
       expect(result.message).toContain('Insufficient credits');
@@ -160,7 +160,7 @@ player.landedOn = 2;
       // Fill cargo to near capacity
       player.cargo.wheat = 1000;
 
-      const result = market.buyGood(player, 1, 'water', 50);
+      const result = market.buyGood(player, 1, 'water', 30);
 
       expect(result.success).toBe(false);
       expect(result.message).toContain('Insufficient cargo space');
@@ -399,30 +399,32 @@ player.landedOn = 2;
       const before = player.credits;
       const { total } = market.quoteTrade(1, 'wheat', 10, 'buy');
 
+      const { unitPrice } = market.quoteTrade(1, 'wheat', 10, 'buy');
       const result = market.buyGood(player, 1, 'wheat', 10);
 
       expect(result.total).toBe(total);
       expect(player.credits).toBe(before - total);
-      expect(result.message).toBe(`Bought 10 units of Wheat for ${total} credits`);
+      expect(result.message).toBe(`Bought 10 units of Wheat at ${unitPrice.toFixed(2)} cr/unit for ${total} credits`);
     });
 
     test('a sale pays the quoted total and reports it', () => {
       const { market, player } = createTestMarketSetup();
       player.cargo.wheat = 10;
       const before = player.credits;
-      const { total } = market.quoteTrade(1, 'wheat', 10, 'sell');
+      const { total, unitPrice } = market.quoteTrade(1, 'wheat', 10, 'sell');
 
       const result = market.sellGood(player, 1, 'wheat', 10);
 
       expect(player.credits).toBe(before + total);
-      expect(result.message).toBe(`Sold 10 units of Wheat for ${total} credits`);
+      expect(result.message).toBe(`Sold 10 units of Wheat at ${unitPrice.toFixed(2)} cr/unit for ${total} credits`);
     });
 
     test('buying the whole stock removes the good from the market', () => {
       const { market, player, stellarObject } = createTestMarketSetup();
       player.credits = 1_000_000;
+      stellarObject.marketState.inventory.bread = 5;
 
-      expect(market.buyGood(player, 1, 'bread', 20).success).toBe(true);
+      expect(market.buyGood(player, 1, 'bread', 5).success).toBe(true);
       expect(stellarObject.marketState.inventory).not.toHaveProperty('bread');
     });
 
@@ -455,17 +457,30 @@ player.landedOn = 2;
       expect(stellarObject.getMarketStock('wheat')).toBe(100);
     });
 
-    test('regression: buying out a good and selling it straight back loses at least 20%', () => {
+    test('a trade over the per-transaction limit is refused with the limit', () => {
+      const { market, player } = createTestMarketSetup();
+
+      const result = market.buyGood(player, 1, 'wheat', 36);
+
+      expect(result).toEqual({
+        success: false,
+        reason: 'exceeds_trade_limit',
+        message: 'This market trades at most 35 units per transaction'
+      });
+    });
+
+    test('regression: buying out a good and selling it straight back loses money', () => {
       const { market, player } = createTestMarketSetup();
       player.credits = 1_000_000;
       const before = player.credits;
+      let paid = 0;
+      let received = 0;
 
-      const bought = market.buyGood(player, 1, 'wheat', 100);
-      const sold = market.sellGood(player, 1, 'wheat', 100);
+      for (let i = 0; i < 3; i++) paid += market.buyGood(player, 1, 'wheat', 33).total;
+      for (let i = 0; i < 3; i++) received += market.sellGood(player, 1, 'wheat', 33).total;
 
-      expect(bought.success && sold.success).toBe(true);
-      expect(sold.total).toBeLessThanOrEqual(bought.total * 0.8);
-      expect(before - player.credits).toBe(bought.total - sold.total);
+      expect(received).toBeLessThanOrEqual(paid * 0.9);
+      expect(before - player.credits).toBe(paid - received);
     });
   });
 });

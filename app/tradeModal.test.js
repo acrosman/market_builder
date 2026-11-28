@@ -26,10 +26,11 @@ describe('tradeModal', () => {
    * @param {Object} [options={}] - Setup options.
    * @param {Object} [options.cargo={}] - Player cargo, including `passengers` if any.
    * @param {Object} [options.results={}] - Return values keyed by action channel.
-   * @param {Function} [options.quoteFor] - Answer for get-trade-quote, given its payload. Defaults to 55 a unit.
+   * @param {Function} [options.quoteFor] - Answer for get-trade-quote, given its payload. Defaults to 55 a unit,
+   *   at most 50 per trade.
    * @returns {void}
    */
-  function setupTradeApi({ cargo = {}, results = {}, quoteFor = ({ quantity }) => ({ success: true, total: 55 * quantity }) } = {}) {
+  function setupTradeApi({ cargo = {}, results = {}, quoteFor = ({ quantity }) => ({ success: true, unitPrice: 55, tradeLimit: 50, total: 55 * quantity }) } = {}) {
     mockApi.getLocationState.mockResolvedValue({
       playerState: { name: 'Test', credits: 10000, ship: 'Freighter', cargo }
     });
@@ -107,7 +108,8 @@ describe('tradeModal', () => {
       const row = document.querySelector('#goods-to-buy .trade-item');
       expect(row.querySelector('#good-name').textContent).toBe('Iron Ore');
       expect(row.querySelector('#good-quantity').textContent).toBe('Available: 10');
-      expect(row.querySelector('#good-price').textContent).toBe('Price: 55 cr/unit');
+      expect(row.querySelector('#good-price').textContent).toBe('Price: 55.00 cr/unit');
+      expect(row.querySelector('.trade-limit').textContent).toBe('Max 50 per trade');
       expect(row.querySelector('.trade-btn').textContent).toBe('Buy');
     });
 
@@ -154,7 +156,37 @@ describe('tradeModal', () => {
       expect(mockContext.addMessage).toHaveBeenCalledWith('Trade completed');
       expect(mockContext.updateLocationDisplay).toHaveBeenCalled();
       expect(mockContext.updateShipStatus).toHaveBeenCalled();
+      // The location state carries no objects here, so there is nothing to reopen on.
       expect(document.getElementById('game-modal').classList.contains('visible')).toBe(false);
+    });
+
+    test('after a trade the modal reopens with the market\'s new stock, ready for another trade', async () => {
+      setupTradeApi({ results: { 'trade-goods': { success: true, message: 'Trade completed' } } });
+      await tradeModal.openTradeModal(createStation());
+      mockApi.getLocationState.mockResolvedValue({
+        playerState: { name: 'Test', credits: 9945, ship: 'Freighter', cargo: { ore: 1 } },
+        objects: [createStation({ marketState: { inventory: { ore: 9 } } })]
+      });
+
+      document.querySelector('#goods-to-buy .trade-quantity').value = '1';
+      document.querySelector('#goods-to-buy .trade-btn').click();
+      await flush();
+      await flush();
+
+      expect(document.getElementById('game-modal').classList.contains('visible')).toBe(true);
+      expect(document.querySelector('#goods-to-buy #good-quantity').textContent).toBe('Available: 9');
+      expect(document.querySelector('#goods-to-sell #good-quantity').textContent).toBe('In Cargo: 1');
+    });
+
+    test('the quantity box is capped at the per-trade limit', async () => {
+      setupTradeApi({ quoteFor: ({ quantity }) => ({ success: true, unitPrice: 3.45, tradeLimit: 4, total: Math.ceil(3.45 * quantity) }) });
+
+      await tradeModal.openTradeModal(createStation());
+
+      const row = document.querySelector('#goods-to-buy .trade-item');
+      expect(row.querySelector('.trade-quantity').max).toBe('4');
+      expect(row.querySelector('#good-price').textContent).toBe('Price: 3.45 cr/unit');
+      expect(row.querySelector('.trade-limit').textContent).toBe('Max 4 per trade');
     });
 
     test('shows the main-process reason when a trade fails', async () => {
@@ -208,7 +240,7 @@ describe('tradeModal', () => {
     });
 
     test('typing a quantity shows the quoted total', async () => {
-      setupTradeApi({ cargo: { ore: 5 }, quoteFor: ({ quantity, side }) => ({ success: true, total: side === 'buy' ? 60 * quantity : 40 * quantity }) });
+      setupTradeApi({ cargo: { ore: 5 }, quoteFor: ({ quantity, side }) => ({ success: true, unitPrice: side === 'buy' ? 60 : 40, tradeLimit: 50, total: side === 'buy' ? 60 * quantity : 40 * quantity }) });
 
       await tradeModal.openTradeModal(createStation());
 
@@ -222,7 +254,7 @@ describe('tradeModal', () => {
       setupTradeApi({
         quoteFor: ({ quantity }) => (quantity > 10
           ? { success: false, message: 'Only 10 units available' }
-          : { success: true, total: 55 * quantity })
+          : { success: true, unitPrice: 55, tradeLimit: 50, total: 55 * quantity })
       });
 
       await tradeModal.openTradeModal(createStation());
@@ -234,8 +266,8 @@ describe('tradeModal', () => {
       let releaseSlow;
       setupTradeApi({
         quoteFor: ({ quantity }) => (quantity === 2
-          ? new Promise(resolve => { releaseSlow = () => resolve({ success: true, total: 999 }); })
-          : { success: true, total: 55 * quantity })
+          ? new Promise(resolve => { releaseSlow = () => resolve({ success: true, unitPrice: 55, tradeLimit: 50, total: 999 }); })
+          : { success: true, unitPrice: 55, tradeLimit: 50, total: 55 * quantity })
       });
 
       await tradeModal.openTradeModal(createStation());

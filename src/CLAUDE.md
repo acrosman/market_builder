@@ -76,12 +76,14 @@ Overview of src files. These are backend modules that only run on the main proce
 
 - **src/pricing.js** - All pricing. Pure functions, no I/O
   - `pricingContext(world, good, goodsData, internals)`, `unitPrice(stock, ctx, side)` (unrounded),
-    `quote(world, good, quantity, side, goodsData, internals)`
+    `tradeLimit(ctx, internals)`, `quote(world, good, quantity, side, goodsData, internals)`
+  - **One flat unit price per transaction**, from the stock before the trade; the price moves after it (see
+    `docs/DYNAMIC_PRICING.md`). A transaction may trade at most `tradeLimit()` units
   - **Every trade path prices through `quote()`**: player trades now, and construction materials, factory
     inputs and sales of output as they arrive. Don't compute a price any other way
-  - Invariants the round-trip regression test relies on: the buy price never rises with stock, the sell
-    ratio is at most `MAX_SELL_RATIO` (0.8), `walletFactor` is at most 1, chunks are priced at the end that
-    favours the market, and only the total is rounded (buys up, sells down)
+  - Invariants the round-trip tests rely on: the buy price never rises with stock, the sell ratio is at most
+    `MAX_SELL_RATIO` (0.8), `walletFactor` is at most 1, the per-trade limit holds, and unit prices round to
+    the cent and totals to whole credits in the market's favour (buys up, sells down)
   - Tuning is the `pricing` block of `data/game_internals.json`; see `docs/TUNING.md`
 
 - **src/persistence.js** - Save and load

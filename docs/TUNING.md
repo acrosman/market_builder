@@ -47,11 +47,13 @@ How prices work is explained in [DYNAMIC_PRICING.md](DYNAMIC_PRICING.md). These 
 
 | Key | Default | Units | Range | What changing it does |
 |---|---|---|---|---|
-| `idealStockFloor` | 5 | units | 1-50 | The lowest stock any market aims for. Raising it makes goods a world can't produce dearer, and makes their price move less with each unit traded. Near 0, such goods swing from cheap to double price within a few units. 0 or below is ignored. |
-| `quoteMaxEvaluations` | 100 | count | 20-1000 | How many steps one quote prices a large order in. More is more precise and slightly slower. Below about 20, large orders cost noticeably more to buy, and pay noticeably less to sell, than their unit-by-unit price. |
+| `idealStockFloor` | 5 | units | 5-50 | The lowest stock any market aims for. Raising it makes goods a world can't produce dearer and steadier, and raises their per-trade limit (`tradeLimitShare` × floor, at least 1): 1 unit at 5, 2 at 20, 5 at 50. 0 or below is ignored. |
+| `tradeLimitShare` | 0.1 | fraction of ideal stock | 0.05-0.15 | The most one transaction may trade, as a share of the market's ideal stock (at least 1 unit). Larger orders take several trades, each at the price the last one left. Raise it for fewer clicks per big order; lower it to make prices react more often. Outside (0, 1] it's ignored. |
 
-**What tuning can't break:** buying goods and selling them straight back always loses at least 20%. No
-value in this block changes that.
+**Watch `tradeLimitShare`.** One trade happens at a single price, so the limit is what stops round trips
+paying. At 0.1, buying a good and selling it straight back never makes money, and loses at least 11%
+wherever ideal stock is 10 or more. At about 0.2 a round trip can break even, and above that it can pay.
+The round-trip tests in `src/pricing.test.js` check the shipped value; run `npm test` after changing it.
 
 ## Adding a new tuning value
 

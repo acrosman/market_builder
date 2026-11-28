@@ -358,4 +358,4 @@ The game will (in future updates) use these production chains to simulate manufa
 
 ## Trading and Pricing
 
-The game features a dynamic pricing system that adjusts buy and sell prices based on supply and demand factors. Every order is quoted unit by unit, so large trades move the price against the trader. You can trade while landed on or docked at any world with a market. For detailed information about how market prices are calculated, see [Dynamic Pricing System](docs/DYNAMIC_PRICING.md).
+The game features a dynamic pricing system that adjusts buy and sell prices based on supply and demand factors. Each trade happens at the current price, and the price moves afterwards, so splitting a big order into several trades costs more. A market trades at most 10% of its ideal stock per transaction. You can trade while landed on or docked at any world with a market. For detailed information about how market prices are calculated, see [Dynamic Pricing System](docs/DYNAMIC_PRICING.md).
