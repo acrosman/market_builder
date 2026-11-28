@@ -523,15 +523,20 @@ function registerIpcHandlers(dependencies) {
   });
 
   // IPC: Open native file picker for save-game loading.
-  ipcMain.handle('open-load-game-dialog', async () => {
-    const { dialog } = require('electron');
+  // The dialog is attached to the window that asked for it. Attaching it to the main menu
+  // brought the menu to the front when loading from inside a game.
+  ipcMain.handle('open-load-game-dialog', async (event) => {
+    const { dialog, BrowserWindow } = require('electron');
+    const requestingWindow = typeof BrowserWindow?.fromWebContents === 'function' && event?.sender
+      ? BrowserWindow.fromWebContents(event.sender)
+      : null;
     const savePath = path.join(os.homedir(), 'market_builder', 'saves');
 
     if (!fs.existsSync(savePath)) {
       fs.mkdirSync(savePath, { recursive: true });
     }
 
-    const result = await dialog.showOpenDialog(getMainWindow(), {
+    const result = await dialog.showOpenDialog(requestingWindow || getMainWindow(), {
       defaultPath: savePath,
       filters: [
         { name: 'Save Files', extensions: ['json'] },

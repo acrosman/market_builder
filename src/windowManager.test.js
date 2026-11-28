@@ -4,6 +4,7 @@ const { registerIpcHandlers } = require('./windowManager');
 
 const mockShowOpenDialog = jest.fn();
 const mockShowMessageBox = jest.fn();
+const mockFromWebContents = jest.fn();
 const mockReadFileSync = jest.fn();
 const mockExistsSync = jest.fn();
 const mockMkdirSync = jest.fn();
@@ -22,6 +23,9 @@ jest.mock('electron', () => ({
   dialog: {
     showOpenDialog: (...args) => mockShowOpenDialog(...args),
     showMessageBox: (...args) => mockShowMessageBox(...args)
+  },
+  BrowserWindow: {
+    fromWebContents: (...args) => mockFromWebContents(...args)
   }
 }));
 
@@ -667,6 +671,20 @@ describe('windowManager IPC registration', () => {
     mockReadFileSync.mockImplementationOnce(() => { throw new Error('bad json'); });
     onHandlers['load-game'](event, '/tmp/save.json');
     expect(event.reply).toHaveBeenCalledWith('load-game-error', { reason: 'Error loading game' });
+  });
+
+  test('attaches the load dialog to the window that asked for it', async () => {
+    const { handleHandlers, dependencies } = registerWithMocks();
+    const gameWindow = { id: 'game-window' };
+    const sender = { getURL: () => 'file:///app/game.html' };
+    mockFromWebContents.mockReturnValueOnce(gameWindow);
+    mockShowOpenDialog.mockResolvedValueOnce({ canceled: true, filePaths: [] });
+
+    await handleHandlers['open-load-game-dialog']({ sender });
+
+    expect(mockFromWebContents).toHaveBeenCalledWith(sender);
+    expect(mockShowOpenDialog).toHaveBeenLastCalledWith(gameWindow, expect.any(Object));
+    expect(mockShowOpenDialog).not.toHaveBeenLastCalledWith(dependencies.getMainWindow(), expect.anything());
   });
 
   test('does not open a second window when a game window loads a save', () => {
