@@ -50,7 +50,8 @@ export default defineConfig([
     }
   },
   {
-    files: ['**/*.test.js', 'jest.setup.js'],
+    // app/testFixtures.js is shared jsdom test setup: it uses jest and Node's fs, never a page.
+    files: ['**/*.test.js', 'jest.setup.js', 'app/testFixtures.js'],
     languageOptions: {
       globals: { ...globals.jest, ...globals.node }
     }

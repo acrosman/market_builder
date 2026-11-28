@@ -1,0 +1,365 @@
+const modalManager = require('./modalManager');
+const companyModal = require('./companyModal');
+const gameHelpers = require('./gameHelpers');
+const {
+  setupModalDom,
+  createModalTestContext,
+  createMessageResolver,
+  createAppFileFetch
+} = require('./testFixtures');
+
+describe('companyModal', () => {
+  let mockApi;
+  let mockContext;
+  let messages;
+
+  /**
+   * Company state as the main process returns it from get-company-management-state.
+   * @param {Object} [overrides={}] - Fields to replace.
+   * @returns {Object} Company state.
+   */
+  function createCompanyState(overrides = {}) {
+    return {
+      name: 'Trade Guild',
+      description: 'Major trade house',
+      value: 500000,
+      totalCashReserves: 30000,
+      sharesIssued: 2500,
+      dividendRate: 3.5,
+      creditRating: 'AA',
+      interestRate: 5.0,
+      outstandingDebt: 40000,
+      ownedStellarObjects: [
+        { id: 10, name: 'Farm World', className: 'Planet', location: 3, locationName: 'Helios', value: 240000 }
+      ],
+      ships: ['Freighter'],
+      loans: [
+        { id: 1, principal: 50000, remainingBalance: 40000, interestRate: 5.0, repaymentRate: 2.0 }
+      ],
+      ...overrides
+    };
+  }
+
+  /**
+   * Route api.invoke: company state for the state channel, success for every action channel.
+   * @param {Object|null} state - Value for get-company-management-state.
+   * @returns {void}
+   */
+  function mockCompanyApi(state) {
+    mockApi.invoke.mockImplementation(async (channel) => {
+      if (channel === 'get-company-management-state') return state;
+      return { success: true };
+    });
+  }
+
+  /**
+   * Let click handlers' awaited IPC calls settle.
+   * @returns {Promise<void>}
+   */
+  const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+  beforeEach(() => {
+    setupModalDom();
+    ({ mockApi, mockContext } = createModalTestContext());
+    messages = createMessageResolver();
+    mockContext.resolveMessageText.mockImplementation(messages.resolve);
+    window.gameHelpers = gameHelpers;
+    global.fetch = createAppFileFetch();
+
+    modalManager.init(mockContext);
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+    document.body.innerHTML = '';
+    delete window.navigationHandlers;
+    delete window.gameHelpers;
+  });
+
+  describe('openCompanyManagementModal', () => {
+    test('loads and displays company management data', async () => {
+      mockCompanyApi(createCompanyState());
+
+      await companyModal.openCompanyManagementModal('Trade Guild');
+
+      expect(document.getElementById('modal-title').textContent).toBe('Company Management');
+      expect(document.getElementById('company-name-input').value).toBe('Trade Guild');
+      expect(document.getElementById('company-credit-rating').textContent).toBe('AA');
+      expect(document.getElementById('company-interest-rate').textContent).toBe('5.00%');
+      expect(document.getElementById('company-overview-total-value').textContent).toBe('500,000');
+      expect(document.getElementById('company-overview-cash-reserves').textContent).toBe('30,000');
+      expect(document.getElementById('company-owned-stellar-objects-list').textContent).toContain('Farm World');
+      expect(document.getElementById('company-fleet-list').textContent).toContain('Freighter');
+      expect(document.getElementById('company-loans-list').textContent).toContain('Loan #1');
+      expect(document.getElementById('company-loan-payment-select').options).toHaveLength(1);
+      expect(mockContext.refreshCompanyManagementButtons).toHaveBeenCalled();
+      expect(messages.missingKeys).toEqual([]);
+    });
+
+    test('fills static labels from the markup data-message attributes', async () => {
+      mockCompanyApi(createCompanyState());
+
+      await companyModal.openCompanyManagementModal('Trade Guild');
+
+      expect(document.getElementById('company-tab-profile').textContent).toBe('Profile');
+      expect(document.getElementById('company-tab-trade-routes').textContent).toBe('Trade Routes');
+      expect(document.getElementById('save-company-profile-btn').textContent).toBe('Save Profile');
+      expect(document.getElementById('take-company-loan-btn').textContent).not.toBe('');
+      expect(messages.missingKeys).toEqual([]);
+    });
+
+    test('shows empty-state lines when the company owns nothing and has no loans', async () => {
+      mockCompanyApi(createCompanyState({ ownedStellarObjects: [], ships: [], loans: [] }));
+
+      await companyModal.openCompanyManagementModal('Trade Guild');
+
+      expect(document.getElementById('company-owned-stellar-objects-list').textContent).toBe('No stellar objects owned.');
+      expect(document.getElementById('company-fleet-list').textContent).toBe('No ships owned.');
+      expect(document.getElementById('company-loans-list').textContent).not.toBe('');
+      expect(document.getElementById('company-loan-payment-select').options).toHaveLength(0);
+    });
+
+    test('leaves fields empty when the company state is unavailable', async () => {
+      mockCompanyApi(null);
+
+      await companyModal.openCompanyManagementModal('Missing Co');
+
+      expect(document.getElementById('company-name-input').value).toBe('');
+      expect(mockContext.refreshCompanyManagementButtons).not.toHaveBeenCalled();
+      expect(document.getElementById('game-modal').classList.contains('visible')).toBe(true);
+    });
+
+    test('opens on the profile tab and switches tabs on click', async () => {
+      mockCompanyApi(createCompanyState());
+
+      await companyModal.openCompanyManagementModal('Trade Guild');
+
+      expect(document.getElementById('company-tab-content-profile').classList.contains('hidden')).toBe(false);
+      expect(document.getElementById('company-tab-content-loans').classList.contains('hidden')).toBe(true);
+
+      document.getElementById('company-tab-loans').click();
+
+      expect(document.getElementById('company-tab-content-loans').classList.contains('hidden')).toBe(false);
+      expect(document.getElementById('company-tab-content-profile').classList.contains('hidden')).toBe(true);
+      expect(document.getElementById('company-tab-loans').getAttribute('aria-selected')).toBe('true');
+    });
+
+    test('arrow keys move between tabs and wrap around', async () => {
+      mockCompanyApi(createCompanyState());
+
+      await companyModal.openCompanyManagementModal('Trade Guild');
+
+      const profileTab = document.getElementById('company-tab-profile');
+      profileTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+
+      expect(document.getElementById('company-tab-content-trade-routes').classList.contains('hidden')).toBe(false);
+      expect(document.getElementById('company-tab-trade-routes').getAttribute('tabindex')).toBe('0');
+    });
+
+    test('save profile action invokes update-company-profile', async () => {
+      mockCompanyApi(createCompanyState());
+
+      await companyModal.openCompanyManagementModal('Trade Guild');
+      document.getElementById('company-name-input').value = 'Trade Guild Prime';
+      document.getElementById('company-description-input').value = 'Updated description';
+      document.getElementById('save-company-profile-btn').click();
+      await flush();
+
+      expect(mockApi.invoke).toHaveBeenCalledWith('update-company-profile', {
+        currentName: 'Trade Guild',
+        name: 'Trade Guild Prime',
+        description: 'Updated description'
+      });
+    });
+
+    test('Home, End and other keys on the tab list', async () => {
+      mockCompanyApi(createCompanyState());
+
+      await companyModal.openCompanyManagementModal('Trade Guild');
+      const financeTab = document.getElementById('company-tab-finance');
+
+      financeTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+      expect(document.getElementById('company-tab-trade-routes').getAttribute('aria-selected')).toBe('true');
+
+      financeTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+      expect(document.getElementById('company-tab-profile').getAttribute('aria-selected')).toBe('true');
+
+      financeTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      expect(document.getElementById('company-tab-loans').getAttribute('aria-selected')).toBe('true');
+
+      financeTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+      expect(document.getElementById('company-tab-loans').getAttribute('aria-selected')).toBe('true');
+    });
+
+    test.each([
+      ['set-company-dividend-btn', 'company-dividend-rate-input', '4', 'update-company-dividend-rate', { dividendRate: '4' }],
+      ['issue-company-shares-btn', 'company-issue-shares-input', '100', 'issue-company-shares', { shares: '100' }],
+      ['take-company-loan-btn', 'company-loan-amount-input', '9000', 'take-company-loan', { amount: '9000' }],
+      [
+        'set-company-loan-repayment-btn',
+        'company-loan-repayment-rate-input',
+        '3',
+        'set-company-loan-repayment-rate',
+        { loanId: '1', repaymentRate: '3' }
+      ]
+    ])('%s sends %s to %s and refreshes', async (buttonId, inputId, value, channel, fields) => {
+      mockCompanyApi(createCompanyState());
+
+      await companyModal.openCompanyManagementModal('Trade Guild');
+      document.getElementById(inputId).value = value;
+      mockApi.invoke.mockClear();
+      document.getElementById(buttonId).click();
+      await flush();
+
+      expect(mockApi.invoke).toHaveBeenCalledWith(channel, { companyName: 'Trade Guild', ...fields });
+      expect(mockApi.invoke).toHaveBeenCalledWith('get-company-management-state', { companyName: 'Trade Guild' });
+    });
+
+    test('a rename carries the new name into later requests', async () => {
+      mockCompanyApi(createCompanyState());
+
+      await companyModal.openCompanyManagementModal('Trade Guild');
+      mockCompanyApi(createCompanyState({ name: 'Trade Guild Prime' }));
+      document.getElementById('save-company-profile-btn').click();
+      await flush();
+      mockApi.invoke.mockClear();
+      document.getElementById('take-company-loan-btn').click();
+      await flush();
+
+      expect(mockApi.invoke).toHaveBeenCalledWith('take-company-loan', expect.objectContaining({
+        companyName: 'Trade Guild Prime'
+      }));
+    });
+
+    test('loan payment sends the selected loan and amount, then refreshes', async () => {
+      mockCompanyApi(createCompanyState());
+
+      await companyModal.openCompanyManagementModal('Trade Guild');
+      document.getElementById('company-tab-loans').click();
+      document.getElementById('company-loan-payment-amount-input').value = '500';
+      mockApi.invoke.mockClear();
+      document.getElementById('make-company-loan-payment-btn').click();
+      await flush();
+
+      expect(mockApi.invoke).toHaveBeenCalledWith('make-company-loan-payment', {
+        companyName: 'Trade Guild',
+        loanId: '1',
+        amount: '500'
+      });
+      expect(mockApi.invoke).toHaveBeenCalledWith('get-company-management-state', { companyName: 'Trade Guild' });
+    });
+  });
+
+  describe('openBuildingsModal', () => {
+    const mine = {
+      type: 'Mine',
+      image: 'images/buildings/mine.jpg',
+      buildCost: { credits: 500, goods: { metal: 10 } },
+      data: { mining: 5 },
+      isBuilt: false
+    };
+    const warehouse = {
+      type: 'Warehouse',
+      image: 'images/buildings/warehouse.jpg',
+      buildCost: { credits: 500 },
+      data: { storage: 1000 },
+      isBuilt: true
+    };
+
+    beforeEach(() => {
+      mockApi.getGameSettings.mockResolvedValue({ data_directory: 'data/default/en-us' });
+    });
+
+    test('renders building rows with built status and localized text', async () => {
+      await companyModal.openBuildingsModal({ id: 2, name: 'Farm World' }, [mine, warehouse]);
+
+      const rows = document.querySelectorAll('#buildings-list .building-item');
+      expect(rows).toHaveLength(2);
+      expect(document.getElementById('modal-title').textContent).toBe('Buildings');
+      expect(document.getElementById('buildings-heading').textContent).toBe('Buildings at Farm World');
+      expect(rows[0].querySelector('.building-cost').textContent).toBe('500 cr, 10 metal');
+      expect(rows[0].querySelector('.building-benefits').textContent).toBe('Mining +5');
+      expect(rows[0].querySelector('.building-image').getAttribute('src')).toBe('../data/default/en-us/images/buildings/mine.jpg');
+      expect(rows[0].querySelector('.building-image').alt).toBe('Mine image');
+      expect(rows[0].querySelector('.building-build-btn').classList.contains('hidden')).toBe(false);
+      expect(rows[0].querySelector('.building-build-btn').textContent).toBe('Build');
+      expect(rows[1].querySelector('.building-built-marker').classList.contains('hidden')).toBe(false);
+      expect(rows[1].querySelector('.building-built-marker').textContent).toBe('✓ Built');
+      expect(messages.missingKeys).toEqual([]);
+    });
+
+    test('calls navigation build handler when build is clicked', async () => {
+      window.navigationHandlers = { handleBuild: jest.fn() };
+
+      await companyModal.openBuildingsModal({ id: 2, name: 'Factory World' }, [mine]);
+      document.querySelector('#buildings-list .building-build-btn').click();
+
+      expect(window.navigationHandlers.handleBuild).toHaveBeenCalledWith('Mine');
+      expect(document.getElementById('game-modal').classList.contains('visible')).toBe(false);
+    });
+
+    test('falls back to construct-building IPC without navigation handlers', async () => {
+      await companyModal.openBuildingsModal({ id: 2, name: 'Factory World' }, [mine]);
+      document.querySelector('#buildings-list .building-build-btn').click();
+
+      expect(mockApi.send).toHaveBeenCalledWith('construct-building', 'Mine');
+    });
+
+    test('shows a message when nothing can be built', async () => {
+      await companyModal.openBuildingsModal({ id: 2, name: 'Rock' }, []);
+
+      expect(document.getElementById('buildings-list').textContent).toBe('No buildings available at this location.');
+      expect(mockApi.getGameSettings).not.toHaveBeenCalled();
+    });
+
+    test('hides the image when a building has none, and survives a settings error', async () => {
+      mockApi.getGameSettings.mockRejectedValue(new Error('settings unavailable'));
+
+      await companyModal.openBuildingsModal({ id: 2, name: 'Rock' }, [{ ...mine, image: '' }]);
+
+      expect(document.querySelector('.building-image').classList.contains('hidden')).toBe(true);
+      expect(window.logger.error).toHaveBeenCalled();
+      expect(document.querySelectorAll('.building-item')).toHaveLength(1);
+    });
+  });
+
+  describe('formatBuildingCost', () => {
+    test('formats credits only', async () => {
+      expect(await companyModal.formatBuildingCost({ credits: 2000 }, messages.resolve)).toBe('2,000 cr');
+    });
+
+    test('formats credits and goods', async () => {
+      const text = await companyModal.formatBuildingCost({ credits: 500, goods: { metal: 10, food: 2 } }, messages.resolve);
+      expect(text).toBe('500 cr, 10 metal, 2 food');
+    });
+
+    test('treats a missing cost as zero credits', async () => {
+      expect(await companyModal.formatBuildingCost(undefined, messages.resolve)).toBe('0 cr');
+    });
+  });
+
+  describe('formatBuildingBenefits', () => {
+    test('lists every non-zero effect in display order', async () => {
+      const text = await companyModal.formatBuildingBenefits(
+        { mining: 5, storage: 1000, bankSavings: 2, cannonBurstOutput: [10, 40], farming: 0 },
+        messages.resolve
+      );
+      expect(text).toBe('Storage +1000 • Cannon Output +40 • Savings Rate +2% • Mining +5');
+      expect(messages.missingKeys).toEqual([]);
+    });
+
+    test('says so when a building has no effects', async () => {
+      expect(await companyModal.formatBuildingBenefits({}, messages.resolve)).toBe('No direct production bonuses');
+    });
+  });
+
+  describe('getBuildingImageSrc', () => {
+    test('prefixes the data directory', () => {
+      expect(companyModal.getBuildingImageSrc('images/a.jpg', 'data/x')).toBe('../data/x/images/a.jpg');
+    });
+
+    test('returns empty string without an image', () => {
+      expect(companyModal.getBuildingImageSrc('', 'data/x')).toBe('');
+    });
+  });
+});

@@ -8,17 +8,39 @@ All interface code lives in this directory tree.
   - Ship status panel
   - Action buttons (context-sensitive: jump/dock/land/takeoff)
   - Console for messages (uses template system)
-  - Modals: player status, corporation status, jump planner
+  - Modals: player status, corporation status, jump planner, universe map (in `modalManager.js`); company management and build menu (`companyModal.js`); trade (`tradeModal.js`)
 - **images** - This is for universal game images, like the logo. These images cannot be overridden by the data directory content.
 
 ## Shared patterns
 
 - Load HTML templates from `app/templates/` or `app/modals/` via shared helpers (`window.gameHelpers.loadTemplate()` in renderer modules)
-- Use available shared helpers in `app/gameHelpers.js`: `loadTemplate(templatePath)`, `calculateCargoMass(cargo, goodsData)`, `replaceMessageVariables(message, vars)`
+- Use available shared helpers in `app/gameHelpers.js`: `loadTemplate(templatePath)`, `calculateCargoMass(cargo, goodsData)`, `replaceMessageVariables(message, vars)`, `applyMessageLabels(root, resolveMessageText)`
 - For new cross-module utility logic, add it to `app/gameHelpers.js` and export it via `window.gameHelpers` instead of duplicating per file
 - See Code Style: No HTML in JS rule
 - CSS files in `app/css/` (one per page + shared)
 - **Modal pattern**: Fetch from `app/modals/`, create overlay div, append modal content, add close handlers
+- **Renderer tests**: shared jsdom fixtures live in `app/testFixtures.js` (modal shell, mocked context, a message resolver backed by the real `game_messages.json`, and a fetch mock that serves the real files under `app/`)
+
+### Modal modules
+
+Every modal is its own module. `modalManager.js` holds only the shared machinery (`loadModal`, `closeModal`, `displayErrorMessage`, the overlay's close handlers) and delegates.
+
+- A new modal goes in its own file, `app/<name>Modal.js`, with its markup in `app/modals/`. Follow `companyModal.js` / `tradeModal.js`: an IIFE exporting `init(context)` plus its `open…` functions on `window.<name>Modal` and `module.exports`.
+- `modalManager.init()` passes each module the game context plus `loadModal` and `closeModal`. Register the new module there, add a delegating entry to the manager's API, and add its `<script>` to `game.html` **before** `modalManager.js`.
+- Callers always go through `window.modalManager.*`, never a modal module directly.
+- Player status, corporation status, universe map and jump planner still live in `modalManager.js`. They move out in a PR of their own with no other changes.
+
+### Localized labels in markup
+
+Static text in modal and template markup comes from `data-message` attributes holding a `game_messages.json` key:
+
+```html
+<h4 data-message="trade.buy_heading"></h4>
+```
+
+- `loadModal` fills every `[data-message]` element after the modal's `onLoad` runs, including rows `onLoad` appended. Anything added later must call `window.gameHelpers.applyMessageLabels(root, resolveMessageText)` itself.
+- Put the attribute on a leaf element: filling it replaces its children. Text with values in it (`Trading at {locationName}`) is set from JS with `resolveMessageText(key, vars)`.
+- A test in `modalManager.test.js` fails if any `data-message` key under `app/modals` or `app/templates` is missing from `game_messages.json`.
 - **Data directory pattern**: Thread `dataDir` parameter through constructors (defaults to `data/default/en-us`), use `path.join(__dirname, '..', dataDir, 'file.json')` for file access
 
 ### Template Loading Pattern

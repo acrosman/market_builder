@@ -64,11 +64,35 @@
     }
   }
 
+  /**
+   * Fill every element under `root` that carries a `data-message` attribute with its localized text.
+   * The attribute holds a `game_messages.json` key path, without the `message:` prefix. Elements
+   * with child elements are emptied, so put the attribute on a leaf element.
+   * @param {ParentNode} root - Element (or document) whose descendants are filled.
+   * @param {Function} resolveMessageText - Async resolver: `(messageKey) => Promise<string>`.
+   * @returns {Promise<void>}
+   * @example
+   * // <h4 data-message="trade.buy_heading"></h4>
+   * await window.gameHelpers.applyMessageLabels(modalBody, resolveMessageText);
+   */
+  async function applyMessageLabels(root, resolveMessageText) {
+    if (!root || typeof root.querySelectorAll !== 'function' || typeof resolveMessageText !== 'function') {
+      return;
+    }
+
+    const elements = Array.from(root.querySelectorAll('[data-message]'));
+    await Promise.all(elements.map(async (element) => {
+      const text = await resolveMessageText(element.dataset.message);
+      element.textContent = text || '';
+    }));
+  }
+
   const api = {
     calculateCargoMass,
     replaceMessageVariables,
     loadTemplate,
-    logClientError
+    logClientError,
+    applyMessageLabels
   };
 
   if (typeof window !== 'undefined') {

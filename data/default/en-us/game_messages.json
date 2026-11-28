@@ -60,6 +60,40 @@
     "capacity_exceeded": "Location can only accept {availableSpace} more passengers",
     "unload_success": "Unloaded {passengerCount} passengers (freed {cargoFreed} tons)"
   },
+  "trade": {
+    "modal_title": "Trade",
+    "heading": "Trading at {locationName}",
+    "buy_heading": "Available to Buy",
+    "sell_heading": "Your Cargo to Sell",
+    "no_goods": "No goods available for purchase.",
+    "no_market": "No market available.",
+    "cargo_empty": "Your cargo is empty.",
+    "available_quantity": "Available: {quantity}",
+    "cargo_quantity": "In Cargo: {quantity}",
+    "unit_price": "Price: {price} cr/unit",
+    "buy": "Buy",
+    "sell": "Sell",
+    "invalid_quantity": "Please enter a quantity greater than 0.",
+    "cargo_space_label": "Cargo Space:",
+    "cargo_space_value": "{used} / {capacity} tons",
+    "passengers": {
+      "seeking_heading": "Passengers Seeking Transport",
+      "load_count_label": "Number of passengers to load:",
+      "load_button": "Load Passengers",
+      "on_board_heading": "Passengers in Cargo",
+      "unload_count_label": "Number of passengers to unload:",
+      "unload_button": "Unload Passengers",
+      "unload_all_button": "Unload All",
+      "none_seeking": "No passengers seeking transport at this time.",
+      "none_available": "No passengers available.",
+      "seeking_count": "{count} passengers seeking transport.",
+      "load_mass": "({cargoNeeded} tons)",
+      "on_board": "You have {count} passengers on board.",
+      "unload_mass": "(frees {cargoFreed} tons)",
+      "invalid_load_count": "Please enter a number of passengers to load.",
+      "invalid_unload_count": "Please enter a valid number of passengers to unload."
+    }
+  },
   "save_load": {
     "saving": "Saving game...",
     "save_success": "Game saved successfully. Save file: {savePath}",
@@ -103,6 +137,33 @@
       "not_docked_or_landed": "You must be docked or landed to build",
       "not_controlled": "You do not control this stellar object",
       "no_active_game": "No active game"
+    },
+    "menu": {
+      "modal_title": "Buildings",
+      "heading": "Buildings at {locationName}",
+      "none_available": "No buildings available at this location.",
+      "built": "✓ Built",
+      "build": "Build",
+      "image_alt": "{buildingType} image",
+      "cost_credits": "{credits} cr",
+      "cost_with_goods": "{credits} cr, {goods}",
+      "cost_good": "{quantity} {goodName}",
+      "no_benefits": "No direct production bonuses",
+      "benefits": {
+        "storage": "Storage +{amount}",
+        "energy_storage": "Energy Storage +{amount}",
+        "shield_capacity": "Shield Capacity +{amount}",
+        "shield_recharge": "Shield Recharge +{amount}",
+        "cannon_output": "Cannon Output +{amount}",
+        "savings_rate": "Savings Rate +{amount}%",
+        "loan_capacity": "Loan Capacity +{amount}",
+        "factory_units": "Factory Units +{amount}",
+        "farming": "Farming +{amount}",
+        "mining": "Mining +{amount}",
+        "recycling": "Recycling +{amount}",
+        "water_purification": "Water Purification +{amount}",
+        "air_purification": "Air Purification +{amount}"
+      }
     }
   },
   "company_management": {
