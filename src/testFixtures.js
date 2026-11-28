@@ -1,0 +1,89 @@
+/**
+ * Shared test fixtures for main-process tests.
+ *
+ * Builds small games from real classes (`Universe`, `System`, `StellarObject`)
+ * rather than plain-object mocks, so tests that save, load or tick exercise the
+ * same code paths as the running game. Not a test file itself: Jest only runs
+ * `*.test.js`.
+ */
+const { Universe, System } = require('./universe');
+const { StellarObject } = require('./stellarObject');
+const { loadContent } = require('./contentCache');
+
+const TEST_DATA_DIRECTORY = 'data/default/en-us';
+
+/**
+ * Build complete player-creation data, as the player creation form sends it.
+ * @param {Object} [overrides] - Fields to replace.
+ * @returns {Object} Player data for `game.initializeGame()`.
+ * @example
+ * game.initializeGame(createTestPlayerData({ name: 'Ada' }));
+ */
+function createTestPlayerData(overrides = {}) {
+  return {
+    name: 'TestPlayer',
+    pronouns: { subject: 'they', object: 'them', possessive: 'their', reflexive: 'themself' },
+    description: 'Test player description',
+    corporation: {
+      name: 'Test Corp',
+      description: 'A test corporation'
+    },
+    ...overrides
+  };
+}
+
+/**
+ * Build minimal game settings.
+ * @param {Object} [overrides] - Settings to replace.
+ * @returns {Object} Settings for `new Game()`.
+ * @example
+ * const settings = createTestSettings({ starting_credits: 5000 });
+ */
+function createTestSettings(overrides = {}) {
+  return {
+    initial_ship: 'Cargo Hauler',
+    food_per_person: 1,
+    starting_credits: 1000,
+    data_directory: TEST_DATA_DIRECTORY,
+    ...overrides
+  };
+}
+
+/**
+ * Build a three-system universe of real objects:
+ * - system 1: an Earth-like planet (the starting system)
+ * - system 2: a Trading Post station
+ * - system 3: a Farm World, which `initializeGame()` gives to the player's company
+ *
+ * Systems are joined 1-2 (cost 3) and 2-3 (cost 5).
+ * @returns {Universe} Universe ready for `new Game()`.
+ * @example
+ * const game = new Game(createTestUniverse(), createTestSettings());
+ */
+function createTestUniverse() {
+  const stellarObjectsData = loadContent('stellarObjects', TEST_DATA_DIRECTORY);
+  const universe = new Universe();
+
+  const alpha = new System(1, 'Alpha');
+  const beta = new System(2, 'Beta');
+  const gamma = new System(3, 'Gamma');
+  alpha.connections = { 2: 3 };
+  beta.connections = { 1: 3, 3: 5 };
+  gamma.connections = { 2: 5 };
+  universe.systems.push(alpha, beta, gamma);
+
+  universe.stellarObjects.push(
+    new StellarObject(1, 'Planet', 'Earth-like', 1, stellarObjectsData.Planet, 'Terra', TEST_DATA_DIRECTORY),
+    new StellarObject(2, 'Space Station', 'Trading Post', 2, stellarObjectsData['Space Station'], 'Waypoint', TEST_DATA_DIRECTORY),
+    new StellarObject(3, 'Planet', 'Farm World', 3, stellarObjectsData.Planet, 'Harvest', TEST_DATA_DIRECTORY)
+  );
+
+  return universe;
+}
+
+module.exports = {
+  TEST_DATA_DIRECTORY,
+  createTestPlayerData,
+  createTestSettings,
+  createTestUniverse
+};

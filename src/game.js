@@ -1,5 +1,3 @@
-const fs = require('fs');
-const path = require('path');
 const { Corporation } = require('./corporation');
 const { EventBus } = require('./eventBus');
 const { Player } = require('./player');
@@ -10,6 +8,8 @@ const { createLogger } = require('./logger');
 const { createConstructionCreditSupport } = require('./stellarObject');
 const { loadContent } = require('./contentCache');
 const { loadInternals } = require('./internals');
+const { loadPassengers, unloadPassengers } = require('./passengers');
+const navigation = require('./navigation');
 
 const logger = createLogger('Game');
 
@@ -486,25 +486,6 @@ class Game {
   }
 
   /**
-   * Process one game turn.
-   * @returns {void}
-   * @example
-   * game.processTurn();
-   */
-  processTurn() {
-    this.setTurn(this.getTurn() + 1);
-
-    // Recharge ship energy
-    this.rechargeShipEnergy();
-
-    // Process NPC actions
-    this.processNPCActions();
-
-    // Update market conditions
-    this.updateMarkets();
-  }
-
-  /**
    * Advance game time by the specified number of ticks.
    * Events are emitted one at a time to allow subscribers to react to each tick.
    *
@@ -542,30 +523,6 @@ class Game {
     }
 
     return lastTickData;
-  }
-
-  /**
-   * Process all NPC actions for the current turn.
-   * @returns {void}
-   * @example
-   * game.processNPCActions();
-   */
-  processNPCActions() {
-    this.getNPCs().forEach(() => {
-      // TODO: Implement NPC behavior
-      // This will be expanded when we add AI behavior
-    });
-  }
-
-  /**
-   * Update market conditions across all systems.
-   * @returns {void}
-   * @example
-   * game.updateMarkets();
-   */
-  updateMarkets() {
-    // TODO: Implement market updates
-    // This will be implemented when we add the economic system
   }
 
   /**
@@ -729,213 +686,57 @@ class Game {
   }
 
   /**
-  * Take off from a planet or station (clear docked/landed state).
-  * @returns {Object} Result of the takeoff operation.
-  * @example
-  * const result = game.takeOff();
-  */
+   * Take off from the current docked or landed location. See `src/navigation.js`.
+   * @returns {Object} Result object with success status.
+   * @example
+   * const result = game.takeOff();
+   */
   takeOff() {
-    const player = this.getPlayer();
-    if (player.dockedAt === null && player.landedOn === null) {
-      return {
-        success: false,
-        reason: this.getMessage('navigation.reasons.not_docked_or_landed', {}, 'Not docked or landed')
-      };
-    }
-    player.dockedAt = null;
-    player.landedOn = null;
-
-    // Advance game time by 1 tick
-    this.advanceTicks(1, 'takeoff');
-
-    return {
-      success: true,
-      locationState: this.getCurrentLocationState()
-    };
+    return navigation.takeOff(this);
   }
 
   /**
-   * Check if a jump to the target system is valid.
-   * @param {number} targetSystemId - ID of the system to jump to.
-   * @returns {Object} Result of validation {valid: boolean, reason: string}.
+   * Check whether the player can jump to a system. See `src/navigation.js`.
+   * @param {number} targetSystemId - Destination system ID.
+   * @returns {Object} Result object with success status.
    * @example
-   * const { valid, reason } = game.validateJump(4);
+   * const result = game.validateJump(2);
    */
   validateJump(targetSystemId) {
-    const universe = this.getUniverse();
-    const player = this.getPlayer();
-
-    // Check if the target system exists
-    const targetSystem = universe.systems.find(s => s.id === targetSystemId);
-    if (!targetSystem) {
-      return {
-        valid: false,
-        reason: this.getMessage('navigation.reasons.target_system_missing', {}, 'Target system does not exist')
-      };
-    }
-
-    // Check if current system has a connection to the target system
-    const currentSystem = universe.systems.find(s => s.id === player.location);
-    if (!currentSystem.connections[targetSystemId]) {
-      return {
-        valid: false,
-        reason: this.getMessage('navigation.reasons.no_connection', {}, 'No direct connection to target system')
-      };
-    }
-
-    // Check if ship has enough energy for the jump
-    if (player.shipEnergy < player.energyPerJump) {
-      return {
-        valid: false,
-        reason: this.getMessage('navigation.reasons.insufficient_energy', {}, 'Not enough energy for jump')
-      };
-    }
-
-    return { valid: true };
+    return navigation.validateJump(this, targetSystemId);
   }
 
   /**
-   * Perform a jump to the target system.
-   * @param {number} targetSystemId - ID of the system to jump to.
-   * @returns {Object} Result of the jump operation.
+   * Jump to an adjacent system. See `src/navigation.js`.
+   * @param {number} targetSystemId - Destination system ID.
+   * @returns {Object} Result object with success status.
    * @example
-   * const result = game.jumpToSystem(4);
+   * const result = game.jumpToSystem(2);
    */
   jumpToSystem(targetSystemId) {
-    // Validate the jump
-    const validation = this.validateJump(targetSystemId);
-    if (!validation.valid) {
-      return { success: false, reason: validation.reason };
-    }
-
-    const player = this.getPlayer();
-
-    // Consume energy for the jump
-    player.shipEnergy -= player.energyPerJump;
-
-    // Get the current system to find tick cost for this jump
-    const currentSystem = this.getUniverse().systems.find(s => s.id === player.location);
-    const tickCost = currentSystem?.connections?.[targetSystemId] || 1;
-
-    // Update player location
-    player.moveTo(targetSystemId);
-
-    // Update player stats
-    player.stats.jumps += 1;
-
-    // Mark the new system as explored
-    this.addExploredSystem(player.location);
-
-    // Advance game time by the connection's tick cost
-    this.advanceTicks(tickCost, 'jump');
-
-    // Return the new location state
-    return {
-      success: true,
-      locationState: this.getCurrentLocationState()
-    };
+    return navigation.jumpToSystem(this, targetSystemId);
   }
 
   /**
-   * Dock at a station.
-   * @param {number} objectId - ID of the stellar object to dock at.
-   * @returns {Object} Result of the dock operation.
+   * Dock at a station in the current system. See `src/navigation.js`.
+   * @param {number} objectId - Station ID.
+   * @returns {Object} Result object with success status.
    * @example
-   * const result = game.dockAtStation(100);
+   * const result = game.dockAtStation(4);
    */
   dockAtStation(objectId) {
-    const player = this.getPlayer();
-
-    // Validate the object exists and is in the current system
-    const object = this.findStellarObject(objectId);
-    if (!object) {
-      return {
-        success: false,
-        reason: this.getMessage('navigation.reasons.station_missing', {}, 'Station does not exist')
-      };
-    }
-
-    if (object.location !== player.location) {
-      return {
-        success: false,
-        reason: this.getMessage('navigation.reasons.station_not_in_system', {}, 'Station is not in your current system')
-      };
-    }
-
-    // Check if object is a station
-    if (object.type !== 'Space Station') {
-      return {
-        success: false,
-        reason: this.getMessage('navigation.reasons.cannot_dock', {}, 'Cannot dock at this object')
-      };
-    }
-
-    // Dock at the station
-    player.dockedAt = objectId;
-    player.landedOn = null; // Clear landed status if previously landed
-    player.stats.trades += 1; // Increment trades stat when docking
-
-    // Fully recharge ship energy when docking
-    player.shipEnergy = player.shipMaxEnergy;
-
-    // Advance game time by 1 tick
-    this.advanceTicks(1, 'dock');
-
-    return {
-      success: true,
-      locationState: this.getCurrentLocationState(),
-      dockedObject: object
-    };
+    return navigation.dockAtStation(this, objectId);
   }
 
   /**
-   * Land on a planet or asteroid.
-   * @param {number} objectId - ID of the stellar object to land on.
-   * @returns {Object} Result of the land operation.
+   * Land on a planet or asteroid in the current system. See `src/navigation.js`.
+   * @param {number} objectId - Planet or asteroid ID.
+   * @returns {Object} Result object with success status.
    * @example
-   * const result = game.landOnPlanet(100);
+   * const result = game.landOnPlanet(3);
    */
   landOnPlanet(objectId) {
-    const player = this.getPlayer();
-    const object = this.findStellarObject(objectId);
-    if (!object) {
-      return {
-        success: false,
-        reason: this.getMessage('navigation.reasons.planet_missing', {}, 'Planet does not exist')
-      };
-    }
-
-    if (object.location !== player.location) {
-      return {
-        success: false,
-        reason: this.getMessage('navigation.reasons.planet_not_in_system', {}, 'Planet is not in your current system')
-      };
-    }
-
-    // Check if object is a planet or asteroid
-    if (object.type !== 'Planet' && object.type !== 'Asteroid') {
-      return {
-        success: false,
-        reason: this.getMessage('navigation.reasons.cannot_land', {}, 'Can only land on planets or asteroids')
-      };
-    }
-
-    // Land on the planet
-    player.landedOn = objectId;
-    player.dockedAt = null; // Clear docked status if previously docked
-    player.stats.trades += 1; // Increment trades stat when landing
-
-    // Fully recharge ship energy when landing
-    player.shipEnergy = player.shipMaxEnergy;
-
-    // Advance game time by 1 tick
-    this.advanceTicks(1, 'land');
-
-    return {
-      success: true,
-      locationState: this.getCurrentLocationState(),
-      landedObject: object
-    };
+    return navigation.landOnPlanet(this, objectId);
   }
 
   /**
@@ -980,7 +781,7 @@ class Game {
   }
 
   /**
-   * Load passengers from a stellar object.
+   * Load passengers from a stellar object. See `src/passengers.js`.
    * @param {number} stellarObjectId - ID of the stellar object.
    * @param {number} passengerCount - Number of passengers to load.
    * @returns {Object} Result object with success status and message.
@@ -988,115 +789,11 @@ class Game {
    * const result = game.loadPassengers(1, 10);
    */
   loadPassengers(stellarObjectId, passengerCount) {
-    const stellarObject = this.findStellarObject(stellarObjectId);
-    if (!stellarObject) {
-      return {
-        success: false,
-        message: this.getMessage('passengers.stellar_object_missing', {}, 'Stellar object not found')
-      };
-    }
-
-    const player = this.getPlayer();
-
-    // Check if player is docked or landed at the location
-    if (player.dockedAt !== stellarObjectId && player.landedOn !== stellarObjectId) {
-      return {
-        success: false,
-        message: this.getMessage(
-          'passengers.not_at_location',
-          {},
-          'You must be docked or landed at this location'
-        )
-      };
-    }
-
-    // Ensure passengerCount is a positive integer before any arithmetic runs
-    const requestedCount = parseInt(passengerCount, 10);
-    if (isNaN(requestedCount) || requestedCount <= 0) {
-      return {
-        success: false,
-        message: this.getMessage('passengers.invalid_count', {}, 'Invalid passenger count')
-      };
-    }
-
-    // Calculate available passengers. A zero or missing population limit (for
-    // example an Abandoned Station) makes the percentage NaN, which would slip
-    // past every comparison below and drive population negative.
-    const population = stellarObject.population;
-    if (!population || !(population.limit > 0)) {
-      return {
-        success: false,
-        message: this.getMessage(
-          'passengers.population_too_low',
-          {},
-          'Population is too low. People are not willing to leave.'
-        )
-      };
-    }
-
-    const populationPercent = (population.current / population.limit) * 100;
-
-    if (populationPercent < 25) {
-      return {
-        success: false,
-        message: this.getMessage(
-          'passengers.population_too_low',
-          {},
-          'Population is too low. People are not willing to leave.'
-        )
-      };
-    }
-
-    const willingPercent = ((populationPercent - 25) / 75) * 50;
-    const availablePassengers = Math.floor((population.current * willingPercent) / 100);
-
-    if (requestedCount > availablePassengers) {
-      return {
-        success: false,
-        message: this.getMessage(
-          'passengers.insufficient_available',
-          { availablePassengers },
-          `Only ${availablePassengers} passengers available`
-        )
-      };
-    }
-
-    // Check cargo capacity (10 people per ton)
-    const cargoNeeded = requestedCount / 10;
-    const currentCargo = this.calculateCargoUsed();
-    const shipsData = loadContent('ships', this.getDataDirectory());
-    const cargoCapacity = shipsData[player.ship].cargoCapacity;
-
-    if (currentCargo + cargoNeeded > cargoCapacity) {
-      return {
-        success: false,
-        message: this.getMessage(
-          'passengers.insufficient_cargo_space',
-          {
-            cargoNeeded: cargoNeeded.toFixed(2),
-            availableSpace: (cargoCapacity - currentCargo).toFixed(2)
-          },
-          `Insufficient cargo space. Need ${cargoNeeded.toFixed(2)} tons, only ${(cargoCapacity - currentCargo).toFixed(2)} available`
-        )
-      };
-    }
-
-    // Execute transaction
-    stellarObject.population.current -= requestedCount;
-    player.cargo.passengers = (player.cargo.passengers || 0) + requestedCount;
-
-    return {
-      success: true,
-      message: this.getMessage(
-        'passengers.load_success',
-        { passengerCount: requestedCount, cargoUsed: cargoNeeded.toFixed(2) },
-        `Loaded ${requestedCount} passengers (${cargoNeeded.toFixed(2)} tons)`
-      )
-    };
+    return loadPassengers(this, stellarObjectId, passengerCount);
   }
 
   /**
-   * Unload passengers at a stellar object.
+   * Unload passengers to a stellar object. See `src/passengers.js`.
    * @param {number} stellarObjectId - ID of the stellar object.
    * @param {number} passengerCount - Number of passengers to unload.
    * @returns {Object} Result object with success status and message.
@@ -1104,89 +801,7 @@ class Game {
    * const result = game.unloadPassengers(1, 10);
    */
   unloadPassengers(stellarObjectId, passengerCount) {
-    // Ensure passengerCount is a valid integer
-    const requestedCount = parseInt(passengerCount, 10);
-    const player = this.getPlayer();
-
-    // Check if player is landed or docked at the location
-    if (player.dockedAt !== stellarObjectId && player.landedOn !== stellarObjectId) {
-      return {
-        success: false,
-        message: this.getMessage(
-          'passengers.not_at_location',
-          {},
-          'You must be docked or landed at this location'
-        )
-      };
-    }
-
-    // Find the stellar object
-    const stellarObject = this.findStellarObject(stellarObjectId);
-    if (!stellarObject) {
-      return {
-        success: false,
-        message: this.getMessage('passengers.stellar_object_missing', {}, 'Stellar object not found')
-      };
-    }
-
-    // Check if player has passengers
-    const currentPassengers = player.cargo.passengers || 0;
-    if (currentPassengers === 0) {
-      return {
-        success: false,
-        message: this.getMessage('passengers.none_in_cargo', {}, 'No passengers in cargo')
-      };
-    }
-
-    if (isNaN(requestedCount) || requestedCount <= 0) {
-      return {
-        success: false,
-        message: this.getMessage('passengers.invalid_count', {}, 'Invalid passenger count')
-      };
-    }
-
-    if (requestedCount > currentPassengers) {
-      return {
-        success: false,
-        message: this.getMessage(
-          'passengers.insufficient_on_board',
-          { currentPassengers },
-          `You only have ${currentPassengers} passengers on board`
-        )
-      };
-    }
-
-    // Check population limit
-    if (stellarObject.population.current + requestedCount > stellarObject.population.limit) {
-      const availableSpace = stellarObject.population.limit - stellarObject.population.current;
-      return {
-        success: false,
-        message: this.getMessage(
-          'passengers.capacity_exceeded',
-          { availableSpace },
-          `Location can only accept ${availableSpace} more passengers`
-        )
-      };
-    }
-
-    // Execute transaction
-    stellarObject.population.current += requestedCount;
-    player.cargo.passengers -= requestedCount;
-
-    // Remove passengers from cargo if count reaches 0
-    if (player.cargo.passengers === 0) {
-      delete player.cargo.passengers;
-    }
-
-    const cargoFreed = (requestedCount / 10).toFixed(2);
-    return {
-      success: true,
-      message: this.getMessage(
-        'passengers.unload_success',
-        { passengerCount: requestedCount, cargoFreed },
-        `Unloaded ${requestedCount} passengers (freed ${cargoFreed} tons)`
-      )
-    };
+    return unloadPassengers(this, stellarObjectId, passengerCount);
   }
 
   /**
@@ -1216,252 +831,36 @@ class Game {
   }
 
   /**
-   * Get the current game state data for saving.
-   * @returns {Object} Save data object with plain serializable objects.
+   * Get the current game state as plain save data. See `src/persistence.js`.
+   * @returns {Object} Save data, JSON-safe.
    * @example
    * const saveData = game.getSaveData();
    */
   getSaveData() {
-    const universe = this.getUniverse();
-
-    // Convert universe to plain object to avoid circular references
-    const universeData = {
-      systems: universe.systems.map(sys => ({
-        id: sys.id,
-        name: sys.name,
-        connections: sys.connections,
-        image: sys.image
-      })),
-      stellarObjects: universe.stellarObjects.map(obj => ({
-        id: obj.id,
-        type: obj.type,
-        className: obj.className,
-        location: obj.location,
-        name: obj.name,
-        landedImage: obj.landedImage,
-        owner: obj.owner,
-        value: obj.value,
-        population: obj.population,
-        buildings: obj.buildings,
-        buildingsUnderConstruction: obj.buildingsUnderConstruction,
-        fighters: obj.fighters,
-        capabilities: obj.capabilities,
-        marketState: obj.marketState,
-        shipyardState: obj.shipyardState,
-        productivityModifiers: obj.productivityModifiers,
-        description: obj.description,
-        buildingCredits: obj.buildingCredits,
-        buildingLimit: obj.buildingLimit
-      }))
-    };
-
-    return {
-      universe: universeData,
-      player: this.getPlayer(),
-      corporations: this.getCorporations(),
-      npcs: this.getNPCs(),
-      turn: this.getTurn(),
-      ticks: this.getTicks(),
-      settings: this.getSettings(),
-      exploredSystems: this.getExploredSystems()
-    };
+    return require('./persistence').getSaveData(this);
   }
 
   /**
-   * Save the current game to a file in the repository saves/ directory.
+   * Save the game to the repository saves/ directory. See `src/persistence.js`.
    * @param {string} filename - Base filename (without extension).
    * @returns {string} Absolute path to the written save file.
    * @example
    * const savePath = game.saveGame('quicksave');
    */
   saveGame(filename) {
-    const saveDir = path.join(__dirname, '..', 'saves');
-    if (!fs.existsSync(saveDir)) fs.mkdirSync(saveDir, { recursive: true });
-    const savePath = path.join(saveDir, `${filename}.json`);
-    fs.writeFileSync(savePath, JSON.stringify(this.getSaveData(), null, 2), 'utf8');
-    return savePath;
+    return require('./persistence').saveGame(this, filename);
   }
 
   /**
-   * Load a saved game state.
-   * @param {Object|string} saveData - Saved game data, or a save filename without extension.
+   * Load a saved game. See `src/persistence.js`.
+   * @param {Object|string} saveData - Save data, or a save filename without extension.
    * @returns {Game} Loaded game instance.
+   * @throws {UnsupportedSaveError} When the save predates the current save format.
    * @example
    * const game = Game.loadGame('quicksave');
    */
   static loadGame(saveData) {
-    // If a filename (string) is provided, read the file from repository saves/ directory
-    if (typeof saveData === 'string') {
-      const savePath = path.join(__dirname, '..', 'saves', `${saveData}.json`);
-      if (!fs.existsSync(savePath)) {
-        throw new Error(`Save file not found: ${savePath}`);
-      }
-      saveData = JSON.parse(fs.readFileSync(savePath, 'utf8'));
-    }
-
-    const universe = Game.deserializeUniverse(saveData.universe);
-    const game = new Game(universe, saveData.settings);
-
-    game.setPlayer(Game.deserializePlayer(saveData.player, saveData.settings));
-    game.setNPCs(saveData.npcs || []);
-    game.setTurn(saveData.turn || 0);
-    game.setTicks(saveData.ticks || 0);
-    game.setExploredSystems(saveData.exploredSystems || []);
-
-    // Reconstruct corporations with proper Corporation instances
-    if (Array.isArray(saveData.corporations)) {
-      game.setCorporations(saveData.corporations.map(corpData => Game.deserializeCorporation(corpData)));
-
-      // Restore the player's corporation reference with the proper Corporation instance
-      const player = game.getPlayer();
-      if (player.corporation) {
-        const playerCorp = game.findCorporation(player.corporation.name);
-        if (playerCorp) {
-          player.corporation = playerCorp;
-        }
-      }
-    }
-
-    // Note: EventBus listeners are not persisted; they must be re-registered after load
-    game.subscribeStellarObjectsToTicks();
-
-    return game;
-  }
-
-  /**
-   * Rebuild a Universe instance from saved plain data.
-   * @param {Object} universeData - Serialized universe from a save file.
-   * @returns {Object} Universe instance with systems and stellar objects.
-   * @example
-   * const universe = Game.deserializeUniverse(saveData.universe);
-   */
-  static deserializeUniverse(universeData) {
-    const { Universe, System, StellarObject } = require('./universe');
-    const universe = new Universe();
-
-    universe.systems = (universeData.systems || []).map(sysData => {
-      const sys = new System(sysData.id, sysData.name);
-      sys.connections = sysData.connections || {};
-      sys.image = sysData.image || '';
-      return sys;
-    });
-
-    universe.stellarObjects = (universeData.stellarObjects || []).map(objData => {
-      const obj = new StellarObject(
-        objData.id,
-        objData.type,
-        objData.className,
-        objData.location,
-        {
-          market: objData.capabilities?.market || false,
-          buildings: objData.capabilities?.buildings || false,
-          shipyard: objData.capabilities?.shipyard || false,
-          shields: objData.capabilities?.shields || false,
-          cannons: objData.capabilities?.cannons || false,
-          fighters: objData.capabilities?.fighters || false,
-          resistance: objData.capabilities?.resistance || false,
-          classes: {
-            [objData.className]: {
-              description: objData.description,
-              populationLimit: objData.population?.limit || 0,
-              reproductionRate: objData.population?.growthRate || 0,
-              buildingCredits: objData.buildingCredits,
-              buildingLimit: objData.buildingLimit,
-              productivityModifiers: objData.productivityModifiers || {}
-            }
-          }
-        }
-      );
-
-      if (objData.name) obj.name = objData.name;
-      if (objData.landedImage) obj.landedImage = objData.landedImage;
-      if (objData.owner) obj.owner = objData.owner;
-      if (objData.value !== undefined) obj.value = objData.value;
-
-      // Restore population, buildings, and military state
-      if (objData.population) obj.population = { ...objData.population };
-      if (objData.buildings) obj.buildings = { ...objData.buildings };
-      if (objData.buildingsUnderConstruction) {
-        obj.buildingsUnderConstruction = [...objData.buildingsUnderConstruction];
-      }
-      if (objData.fighters !== undefined) obj.fighters = objData.fighters;
-
-      // Restore market and shipyard states
-      if (objData.marketState) obj.marketState = JSON.parse(JSON.stringify(objData.marketState));
-      if (objData.shipyardState) obj.shipyardState = JSON.parse(JSON.stringify(objData.shipyardState));
-
-      return obj;
-    });
-
-    return universe;
-  }
-
-  /**
-   * Rebuild a Player instance from saved plain data.
-   * @param {Object} playerData - Serialized player from a save file.
-   * @param {Object} settings - Game settings used to seed defaults.
-   * @returns {Object} Player instance.
-   * @example
-   * const player = Game.deserializePlayer(saveData.player, saveData.settings);
-   */
-  static deserializePlayer(playerData, settings) {
-    const savedPlayerData = playerData || {};
-    const player = new Player(savedPlayerData.name || 'Player', settings);
-
-    player.location = savedPlayerData.location ?? player.location;
-    player.ship = savedPlayerData.ship ?? player.ship;
-    player.credits = savedPlayerData.credits ?? player.credits;
-    player.cargo = savedPlayerData.cargo ?? player.cargo;
-    player.shipEnergy = savedPlayerData.shipEnergy ?? player.shipEnergy;
-    player.shipMaxEnergy = savedPlayerData.shipMaxEnergy ?? player.shipMaxEnergy;
-    player.energyPerJump = savedPlayerData.energyPerJump ?? player.energyPerJump;
-    player.energyRecharge = savedPlayerData.energyRecharge ?? player.energyRecharge;
-    player.dockedAt = savedPlayerData.dockedAt ?? null;
-    player.landedOn = savedPlayerData.landedOn ?? null;
-    player.pronouns = savedPlayerData.pronouns ?? player.pronouns;
-    player.description = savedPlayerData.description ?? player.description;
-    player.stats = { ...player.stats, ...savedPlayerData.stats };
-    player.corporation = savedPlayerData.corporation;
-
-    return player;
-  }
-
-  /**
-   * Rebuild a Corporation instance from saved plain data.
-   * @param {Object} corpData - Serialized corporation from a save file.
-   * @returns {Object} Corporation instance.
-   * @example
-   * const corporation = Game.deserializeCorporation(saveData.corporations[0]);
-   */
-  static deserializeCorporation(corpData) {
-    const corp = new Corporation(
-      corpData.name,
-      corpData.description,
-      corpData.isPlayerOwned,
-      corpData.cashReserves || 0
-    );
-
-    corp.stellarObjects = corpData.stellarObjects || [];
-    corp.ships = corpData.ships || [];
-    corp.goods = corpData.goods || {};
-    corp.dividendRate = corpData.dividendRate || 0;
-    corp.sharesIssued = corpData.sharesIssued || 0;
-    corp.loans = Array.isArray(corpData.loans) ? corpData.loans.map(loan => ({ ...loan })) : [];
-
-    const maxLoanId = corp.loans.reduce((maxId, loan) => {
-      const loanId = Number(loan?.id);
-      if (!Number.isFinite(loanId) || loanId < 0) {
-        return maxId;
-      }
-      return Math.max(maxId, loanId);
-    }, 0);
-
-    const savedNextLoanId = Number(corpData.nextLoanId);
-    corp.nextLoanId = Number.isFinite(savedNextLoanId) && savedNextLoanId > 0
-      ? savedNextLoanId
-      : Math.max(1, maxLoanId + 1);
-
-    return corp;
+    return require('./persistence').loadGame(saveData);
   }
 }
 

@@ -68,7 +68,9 @@
     "load_recent": "Loading most recent save: {savePath}",
     "load_success": "Game loaded successfully.",
     "load_failed": "Failed to load game: {reason}",
-    "load_dialog_error": "Error opening file dialog."
+    "load_dialog_error": "Error opening file dialog.",
+    "load_error": "the save file could not be read",
+    "unsupported_version": "this save was made by an older version of the game and can't be loaded. Start a new game to keep playing"
   },
   "jump_planner": {
     "sequence_start": "Starting jump sequence to System {destinationId}...",

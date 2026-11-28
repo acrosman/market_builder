@@ -115,8 +115,9 @@ app.on('activate', () => {
   // On OS X it's common to re-create a window in the app when the
   // dock icon is clicked and there are no other windows open.
   // This condition should only occur on Mac, where closing all
-  // windows doesn't quit the app.
-  if (mainWindow === null) {
+  // windows doesn't quit the app. Check for any open window, not just the menu: the menu
+  // is closed once a game starts, and clicking the dock icon mid-game must not reopen it.
+  if (BrowserWindow.getAllWindows().length === 0) {
     createWindow();
   }
 });
@@ -185,6 +186,13 @@ function openGameWindow() {
   gameWindow.loadURL(`file://${__dirname}/app/game.html`);
   if (isDev) {
     gameWindow.webContents.openDevTools();
+  }
+
+  // Once play starts the main menu has nothing left to do. Leaving it open let focus and
+  // dialogs land on it instead of the game window, so close it. The new-game setup window
+  // is its child, but it is already closed before this runs.
+  if (mainWindow) {
+    mainWindow.close();
   }
 }
 
