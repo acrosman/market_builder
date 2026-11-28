@@ -241,6 +241,8 @@ See also Code Style Section above.
 - `src/market.js` - Market initialization, trading, and dynamic pricing
 - `src/stellarObject.js` - Stellar object state and capabilities management
 - `src/eventBus.js` - Event system for game-wide notifications
+- `src/contentCache.js` - Cached, deep-frozen loader for `data/` content files; use instead of `fs.readFileSync` for game content
+- `src/internals.js` / `data/game_internals.json` - Language-independent tuning; new tuning values go here, not in `game_settings.json`
 - `app/gameHelpers.js` - Canonical shared renderer helper module (`loadTemplate()`, `calculateCargoMass()`, `replaceMessageVariables()`) - see `app/CLAUDE.md`
 - `jest.config.js` - Test configuration (dual environments)
 - `data/default/en-us/game_settings.json` - Game configuration

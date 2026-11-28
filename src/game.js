@@ -9,6 +9,7 @@ const { getLocalizedGameMessage } = require('./gameMessages');
 const { createLogger } = require('./logger');
 const { createConstructionCreditSupport } = require('./stellarObject');
 const { loadContent } = require('./contentCache');
+const { loadInternals } = require('./internals');
 
 const logger = createLogger('Game');
 
@@ -75,15 +76,20 @@ class Game {
    * Create a game session.
    * @param {Object} universe - Universe instance holding systems and stellar objects.
    * @param {Object} settings - Resolved game settings.
+   * @param {Object} [internals] - Language-independent tuning from
+   *   `data/game_internals.json`. Defaults to the shipped file; pass a fixture in tests.
    * @example
    * const game = new Game(universe, gameSettings);
+   * const tuned = new Game(universe, gameSettings, { schemaVersion: 1 });
    */
-  constructor(universe, settings) {
+  constructor(universe, settings, internals = loadInternals()) {
     assertObject(universe, 'universe');
     assertObject(settings, 'settings');
+    assertObject(internals, 'internals');
 
     this.universe = universe;
     this.settings = settings;
+    this.internals = internals;
     this.player = null;
     this.npcs = [];
     this.corporations = []; // List of all corporations in the game
@@ -115,6 +121,18 @@ class Game {
    */
   getSettings() {
     return this.settings;
+  }
+
+  /**
+   * Get the language-independent tuning for this game session.
+   * Read-only: the shipped file is a shared, frozen object, and internals are
+   * never saved, so a loaded game always uses the current file.
+   * @returns {Object} Internals from `data/game_internals.json`.
+   * @example
+   * const version = game.getInternals().schemaVersion;
+   */
+  getInternals() {
+    return this.internals;
   }
 
   /**
