@@ -594,7 +594,7 @@ describe('windowManager IPC registration', () => {
 
     mockWriteFileSync.mockImplementationOnce(() => { throw new Error('disk full'); });
     context.onHandlers['save-game'](event);
-    expect(event.reply).toHaveBeenCalledWith('save-game-result', { success: false, reason: 'Error saving game' });
+    expect(event.reply).toHaveBeenCalledWith('save-game-result', { success: false, reason: 'the game could not be written to disk' });
 
     nowSpy.mockRestore();
   });

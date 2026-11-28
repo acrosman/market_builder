@@ -209,11 +209,11 @@ function registerIpcHandlers(dependencies) {
   ipcMain.on('create-player', (event, playerData) => {
     if (!playerData.name || !playerData.pronouns || !playerData.description ||
       !playerData.corporation || !playerData.corporation.name || !playerData.corporation.description) {
-      event.reply('player-creation-error', { message: 'All fields are required' });
+      event.reply('player-creation-error', { message: getMessageText('errors.player_fields_required', {}, 'All fields are required') });
       return;
     }
     if (!currentUniverse) {
-      event.reply('player-creation-error', { message: 'Universe must be created first' });
+      event.reply('player-creation-error', { message: getMessageText('errors.universe_required', {}, 'Universe must be created first') });
       return;
     }
 
@@ -418,14 +418,14 @@ function registerIpcHandlers(dependencies) {
     logger.debug('[DEBUG calculate-jump-route] start:', start, 'destination:', destination);
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      return { success: false, reason: 'No active game' };
+      return { success: false, reason: getMessageText('errors.no_active_game', {}, 'No active game') };
     }
 
     const route = currentGame.getUniverse().findShortestPath(start, destination);
     logger.debug('[DEBUG calculate-jump-route] route result:', route);
 
     if (!route) {
-      return { success: false, reason: 'No route found between systems' };
+      return { success: false, reason: getMessageText('navigation.reasons.no_route', {}, 'No route found between systems') };
     }
 
     const playerState = currentGame.getPlayerState();
@@ -447,7 +447,7 @@ function registerIpcHandlers(dependencies) {
   ipcMain.on('jump-to-system', (event, targetSystemId) => {
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      event.reply('jump-result', { success: false, reason: 'No active game' });
+      event.reply('jump-result', { success: false, reason: getMessageText('errors.no_active_game', {}, 'No active game') });
       return;
     }
 
@@ -460,7 +460,7 @@ function registerIpcHandlers(dependencies) {
   ipcMain.on('dock-at-station', (event, objectId) => {
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      event.reply('dock-result', { success: false, reason: 'No active game' });
+      event.reply('dock-result', { success: false, reason: getMessageText('errors.no_active_game', {}, 'No active game') });
       return;
     }
 
@@ -473,7 +473,7 @@ function registerIpcHandlers(dependencies) {
   ipcMain.on('land-on-surface', (event, objectId) => {
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      event.reply('land-result', { success: false, reason: 'No active game' });
+      event.reply('land-result', { success: false, reason: getMessageText('errors.no_active_game', {}, 'No active game') });
       return;
     }
 
@@ -486,7 +486,7 @@ function registerIpcHandlers(dependencies) {
   ipcMain.on('take-off', (event) => {
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      event.reply('takeoff-result', { success: false, reason: 'No active game' });
+      event.reply('takeoff-result', { success: false, reason: getMessageText('errors.no_active_game', {}, 'No active game') });
       return;
     }
     const result = currentGame.takeOff();
@@ -502,7 +502,7 @@ function registerIpcHandlers(dependencies) {
   ipcMain.on('save-game', (event) => {
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      event.reply('save-game-result', { success: false, reason: 'No active game' });
+      event.reply('save-game-result', { success: false, reason: getMessageText('errors.no_active_game', {}, 'No active game') });
       return;
     }
 
@@ -520,7 +520,7 @@ function registerIpcHandlers(dependencies) {
       event.reply('save-game-result', { success: true, savePath: saveFilePath });
     } catch (error) {
       logger.error('Error saving game:', error);
-      event.reply('save-game-result', { success: false, reason: 'Error saving game' });
+      event.reply('save-game-result', { success: false, reason: getMessageText('errors.save_error', {}, 'the game could not be written to disk') });
     }
   });
 
@@ -740,7 +740,7 @@ function registerIpcHandlers(dependencies) {
   ipcMain.handle('load-passengers', (event, passengerData) => {
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      return { success: false, message: 'No active game' };
+      return { success: false, message: getMessageText('errors.no_active_game', {}, 'No active game') };
     }
 
     const { stellarObjectId, passengerCount } = passengerData;
@@ -751,7 +751,7 @@ function registerIpcHandlers(dependencies) {
   ipcMain.handle('unload-passengers', (event, passengerData) => {
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      return { success: false, message: 'No active game' };
+      return { success: false, message: getMessageText('errors.no_active_game', {}, 'No active game') };
     }
 
     const { stellarObjectId, passengerCount } = passengerData;

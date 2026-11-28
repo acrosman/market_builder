@@ -1,4 +1,5 @@
 const navigationHandlers = require('./navigationHandlers');
+const { createMessageResolver } = require('./testFixtures');
 
 describe('navigationHandlers', () => {
   let mockApi;
@@ -321,90 +322,117 @@ describe('navigationHandlers', () => {
       system: { connections: { 2: {}, 3: {} } },
       objects: []
     };
+    let messages;
 
-    test('creates jump buttons for each connected system', () => {
-      navigationHandlers.updateAvailableActions(baseLocationState);
+    beforeEach(() => {
+      messages = createMessageResolver();
+      mockContext.resolveMessageText.mockImplementation(messages.resolve);
+    });
+
+    test('creates jump buttons for each connected system', async () => {
+      await navigationHandlers.updateAvailableActions(baseLocationState);
       const buttons = document.querySelectorAll('#jump-buttons .action-btn');
       expect(buttons.length).toBe(2);
+      expect(buttons[0].textContent).toBe('Jump to System 2');
+      expect(buttons[0].dataset.targetSystem).toBe('2');
     });
 
-    test('jump buttons are enabled when in space', () => {
-      navigationHandlers.updateAvailableActions(baseLocationState);
-      document.querySelectorAll('#jump-buttons .action-btn').forEach(btn => {
-        expect(btn.disabled).toBe(false);
-      });
+    test('creates the buttons before their labels arrive', () => {
+      const pending = navigationHandlers.updateAvailableActions(baseLocationState);
+      expect(document.querySelectorAll('#jump-buttons .action-btn')).toHaveLength(2);
+      return pending;
     });
 
-    test('jump buttons are disabled when docked', () => {
-      const state = { ...baseLocationState, playerState: { dockedAt: 5, landedOn: null } };
-      state.objects = [{ id: 5, type: 'Space Station', name: 'Station', capabilities: {} }];
-      navigationHandlers.updateAvailableActions(state);
-      document.querySelectorAll('#jump-buttons .action-btn').forEach(btn => {
-        expect(btn.disabled).toBe(true);
-      });
-    });
-
-    test('creates dock button for Space Station when in space', () => {
-      const state = {
-        ...baseLocationState,
-        objects: [{ id: 5, type: 'Space Station', name: 'Station Alpha', capabilities: {} }]
-      };
-      navigationHandlers.updateAvailableActions(state);
-      const dockBtn = document.querySelector('#local-buttons [data-action="dock"]');
-      expect(dockBtn).not.toBeNull();
-      expect(dockBtn.textContent).toBe('Dock at Station Alpha');
-    });
-
-    test('creates land button for Planet when in space', () => {
-      const state = {
-        ...baseLocationState,
-        objects: [{ id: 10, type: 'Planet', name: 'New Terra', capabilities: {} }]
-      };
-      navigationHandlers.updateAvailableActions(state);
-      const landBtn = document.querySelector('#local-buttons [data-action="land"]');
-      expect(landBtn).not.toBeNull();
-      expect(landBtn.textContent).toBe('Land on New Terra');
-    });
-
-    test('creates land button for Asteroid when in space', () => {
-      const state = {
-        ...baseLocationState,
-        objects: [{ id: 11, type: 'Asteroid', name: 'Rock Omega', capabilities: {} }]
-      };
-      navigationHandlers.updateAvailableActions(state);
-      const landBtn = document.querySelector('#local-buttons [data-action="land"]');
-      expect(landBtn).not.toBeNull();
-    });
-
-    test('creates takeoff button when docked', () => {
-      const state = {
-        ...baseLocationState,
-        playerState: { dockedAt: 5, landedOn: null },
-        objects: [{ id: 5, type: 'Space Station', name: 'Station', capabilities: {} }]
-      };
-      navigationHandlers.updateAvailableActions(state);
-      const takeoffBtn = document.querySelector('#local-buttons [data-action="takeoff"]');
-      expect(takeoffBtn).not.toBeNull();
-    });
-
-    test('shows trade button when landed on market-capable object', () => {
+    test('labels the trade and take off buttons when landed', async () => {
       const state = {
         ...baseLocationState,
         playerState: { dockedAt: null, landedOn: 10 },
         objects: [{ id: 10, type: 'Planet', name: 'Market World', capabilities: { market: true } }]
       };
-      navigationHandlers.updateAvailableActions(state);
+      await navigationHandlers.updateAvailableActions(state);
+      expect(document.querySelector('[data-action="trade"]').textContent).toBe('Trade');
+      expect(document.querySelector('[data-action="takeoff"]').textContent).toBe('Take Off');
+      expect(messages.missingKeys).toEqual([]);
+    });
+
+    test('jump buttons are enabled when in space', async () => {
+      await navigationHandlers.updateAvailableActions(baseLocationState);
+      document.querySelectorAll('#jump-buttons .action-btn').forEach(btn => {
+        expect(btn.disabled).toBe(false);
+      });
+    });
+
+    test('jump buttons are disabled when docked', async () => {
+      const state = { ...baseLocationState, playerState: { dockedAt: 5, landedOn: null } };
+      state.objects = [{ id: 5, type: 'Space Station', name: 'Station', capabilities: {} }];
+      await navigationHandlers.updateAvailableActions(state);
+      document.querySelectorAll('#jump-buttons .action-btn').forEach(btn => {
+        expect(btn.disabled).toBe(true);
+      });
+    });
+
+    test('creates dock button for Space Station when in space', async () => {
+      const state = {
+        ...baseLocationState,
+        objects: [{ id: 5, type: 'Space Station', name: 'Station Alpha', capabilities: {} }]
+      };
+      await navigationHandlers.updateAvailableActions(state);
+      const dockBtn = document.querySelector('#local-buttons [data-action="dock"]');
+      expect(dockBtn).not.toBeNull();
+      expect(dockBtn.textContent).toBe('Dock at Station Alpha');
+      expect(messages.missingKeys).toEqual([]);
+    });
+
+    test('creates land button for Planet when in space', async () => {
+      const state = {
+        ...baseLocationState,
+        objects: [{ id: 10, type: 'Planet', name: 'New Terra', capabilities: {} }]
+      };
+      await navigationHandlers.updateAvailableActions(state);
+      const landBtn = document.querySelector('#local-buttons [data-action="land"]');
+      expect(landBtn).not.toBeNull();
+      expect(landBtn.textContent).toBe('Land on New Terra');
+    });
+
+    test('creates land button for Asteroid when in space', async () => {
+      const state = {
+        ...baseLocationState,
+        objects: [{ id: 11, type: 'Asteroid', name: 'Rock Omega', capabilities: {} }]
+      };
+      await navigationHandlers.updateAvailableActions(state);
+      const landBtn = document.querySelector('#local-buttons [data-action="land"]');
+      expect(landBtn).not.toBeNull();
+    });
+
+    test('creates takeoff button when docked', async () => {
+      const state = {
+        ...baseLocationState,
+        playerState: { dockedAt: 5, landedOn: null },
+        objects: [{ id: 5, type: 'Space Station', name: 'Station', capabilities: {} }]
+      };
+      await navigationHandlers.updateAvailableActions(state);
+      const takeoffBtn = document.querySelector('#local-buttons [data-action="takeoff"]');
+      expect(takeoffBtn).not.toBeNull();
+    });
+
+    test('shows trade button when landed on market-capable object', async () => {
+      const state = {
+        ...baseLocationState,
+        playerState: { dockedAt: null, landedOn: 10 },
+        objects: [{ id: 10, type: 'Planet', name: 'Market World', capabilities: { market: true } }]
+      };
+      await navigationHandlers.updateAvailableActions(state);
       const tradeBtn = document.querySelector('#local-buttons [data-action="trade"]');
       expect(tradeBtn).not.toBeNull();
     });
 
-    test('shows trade button when docked at a station with a market', () => {
+    test('shows trade button when docked at a station with a market', async () => {
       const state = {
         ...baseLocationState,
         playerState: { dockedAt: 5, landedOn: null },
         objects: [{ id: 5, type: 'Space Station', name: 'Trading Post', capabilities: { market: true } }]
       };
-      navigationHandlers.updateAvailableActions(state);
+      await navigationHandlers.updateAvailableActions(state);
       const tradeBtn = document.querySelector('#local-buttons [data-action="trade"]');
       expect(tradeBtn).not.toBeNull();
 
@@ -412,25 +440,25 @@ describe('navigationHandlers', () => {
       expect(mockContext.openTradeModal).toHaveBeenCalledWith(state.objects[0]);
     });
 
-    test('does not show trade button when landed on non-market object', () => {
+    test('does not show trade button when landed on non-market object', async () => {
       const state = {
         ...baseLocationState,
         playerState: { dockedAt: null, landedOn: 10 },
         objects: [{ id: 10, type: 'Planet', name: 'Barren World', capabilities: { market: false } }]
       };
-      navigationHandlers.updateAvailableActions(state);
+      await navigationHandlers.updateAvailableActions(state);
       const tradeBtn = document.querySelector('#local-buttons [data-action="trade"]');
       expect(tradeBtn).toBeNull();
     });
 
-    test('shows buildings modal button when buildable buildings are provided', () => {
+    test('shows buildings modal button when buildable buildings are provided', async () => {
       const state = {
         ...baseLocationState,
         playerState: { dockedAt: null, landedOn: 10 },
         objects: [{ id: 10, type: 'Planet', name: 'New Terra', capabilities: { market: false } }]
       };
       const buildableBuildings = [{ type: 'Mine' }, { type: 'Warehouse' }];
-      navigationHandlers.updateAvailableActions(state, buildableBuildings);
+      await navigationHandlers.updateAvailableActions(state, buildableBuildings);
       const buildingsButton = document.querySelector('#local-buttons [data-action="buildings"]');
       expect(buildingsButton).not.toBeNull();
       expect(buildingsButton.textContent).toBe('Buildings');
@@ -438,9 +466,9 @@ describe('navigationHandlers', () => {
       expect(mockContext.openBuildingsModal).toHaveBeenCalledWith(state.objects[0], buildableBuildings);
     });
 
-    test('clears previous buttons before rendering new ones', () => {
-      navigationHandlers.updateAvailableActions(baseLocationState);
-      navigationHandlers.updateAvailableActions(baseLocationState);
+    test('clears previous buttons before rendering new ones', async () => {
+      await navigationHandlers.updateAvailableActions(baseLocationState);
+      await navigationHandlers.updateAvailableActions(baseLocationState);
       const buttons = document.querySelectorAll('#jump-buttons .action-btn');
       expect(buttons.length).toBe(2); // not 4
     });

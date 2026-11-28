@@ -44,7 +44,16 @@
       "cannot_dock": "Cannot dock at this object",
       "planet_missing": "Planet does not exist",
       "planet_not_in_system": "Planet is not in your current system",
-      "cannot_land": "Can only land on planets or asteroids"
+      "cannot_land": "Can only land on planets or asteroids",
+      "no_route": "No route found between systems"
+    },
+    "actions": {
+      "jump": "Jump to System {systemId}",
+      "trade": "Trade",
+      "buildings": "Buildings",
+      "take_off": "Take Off",
+      "dock": "Dock at {objectName}",
+      "land": "Land on {objectName}"
     }
   },
   "passengers": {
@@ -243,6 +252,9 @@
   "errors": {
     "no_active_game": "No active game",
     "quote_failed": "Unable to price this trade",
-    "trade_failed": "Unable to complete this trade"
+    "trade_failed": "Unable to complete this trade",
+    "player_fields_required": "All fields are required",
+    "universe_required": "Universe must be created first",
+    "save_error": "the game could not be written to disk"
   }
 }

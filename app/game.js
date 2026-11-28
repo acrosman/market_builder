@@ -285,7 +285,7 @@ document.addEventListener(
       } catch (error) {
         window.logger.error('Error loading buildable buildings:', error);
       }
-      window.navigationHandlers.updateAvailableActions(locationState, buildableBuildings || []);
+      await window.navigationHandlers.updateAvailableActions(locationState, buildableBuildings || []);
     }
 
     /**
