@@ -764,4 +764,36 @@ describe('getUniqueName', () => {
     expect(typeof name).toBe('string');
     expect(name.length).toBeGreaterThan(0);
   });
+
+  describe('data directory', () => {
+    const fs = require('fs');
+    const path = require('path');
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test('reads name pools from the data directory it is given', () => {
+      const customDir = 'data/custom/xx-xx';
+      const readSpy = jest.spyOn(fs, 'readFileSync').mockImplementation((filePath) => {
+        expect(filePath.startsWith(path.join(__dirname, '..', customDir))).toBe(true);
+        return JSON.stringify({ names: ['Custom Pack World'] });
+      });
+
+      const name = getUniqueName('Planet', { nameSource: 'planets' }, customDir);
+
+      expect(readSpy).toHaveBeenCalledWith(
+        path.join(__dirname, '..', customDir, 'planet_names.json'),
+        'utf-8'
+      );
+      expect(name).toBe('Custom Pack World');
+    });
+
+    test('defaults to the en-us pack when no directory is given', () => {
+      const readSpy = jest.spyOn(fs, 'readFileSync');
+      getUniqueName('Planet', { nameSource: 'planets' });
+      expect(readSpy).toHaveBeenCalledWith(
+        path.join(__dirname, '..', 'data/default/en-us', 'planet_names.json'),
+        'utf-8'
+      );
+    });
+  });
 });

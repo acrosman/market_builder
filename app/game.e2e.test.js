@@ -225,7 +225,7 @@ describe('Game UI End-to-End Smoke Tests', () => {
       window.api.invoke.mockResolvedValueOnce('Taking off...')
         .mockResolvedValueOnce('Takeoff successful.');
 
-      const addMessageFn = (msg, vars = {}) => {
+      const addMessageFn = (msg) => {
         if (typeof msg === 'string' && msg.startsWith('message:')) {
           const messageKey = msg.replace('message:', '');
           (async () => {
@@ -460,7 +460,7 @@ describe('Game UI End-to-End Smoke Tests', () => {
               if (messages.title) {
                 addMessageFn(`=== ${messages.title} ===`);
               }
-              for (const [key, message] of Object.entries(messages).filter(([k]) => k !== 'title')) {
+              for (const [, message] of Object.entries(messages).filter(([k]) => k !== 'title')) {
                 const processedMessage = message.replace(/\{playerName\}/g, playerName);
                 addMessageFn(processedMessage);
               }
@@ -492,7 +492,7 @@ describe('Game UI End-to-End Smoke Tests', () => {
         .mockResolvedValueOnce('Welcome to Universe Market Builder!')
         .mockResolvedValueOnce('Type a command and press Enter to interact with the game.');
 
-      const addMessageFn = (msg, vars = {}) => {
+      const addMessageFn = (msg) => {
         if (typeof msg === 'string' && msg.startsWith('message:')) {
           const messageKey = msg.replace('message:', '');
           (async () => {
@@ -549,7 +549,7 @@ describe('Game UI End-to-End Smoke Tests', () => {
       });
       window.api.invoke.mockRejectedValue(new Error('Failed to load messages'));
 
-      const addMessageFn = (msg, vars = {}) => {
+      const addMessageFn = (msg) => {
         if (typeof msg === 'string' && msg.startsWith('message:')) {
           const messageKey = msg.replace('message:', '');
           (async () => {

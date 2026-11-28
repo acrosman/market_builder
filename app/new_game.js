@@ -99,7 +99,7 @@ function renderUniverseDiagram(universe) {
   d3.select(".universe-info").remove();
 
   // Create container for summary and key
-  const infoContainer = d3.select(".universe-view")
+  d3.select(".universe-view")
     .insert("div", "#universe-diagram")
     .attr("class", "universe-info");
 

@@ -1,5 +1,5 @@
 const { Corporation } = require('./corporation');
-const { Universe, System, StellarObject } = require('./universe');
+const { Universe } = require('./universe');
 
 describe('Corporation', () => {
   let corporation;

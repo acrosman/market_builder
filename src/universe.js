@@ -254,12 +254,15 @@ const usedStationNames = new Set();
  * Get a random unique name for a stellar object
  * @param {string} type - The type of object (Planet, Space Station, Asteroid)
  * @param {object} typeDetails - The stellar object type details from stellarObjects.json
+ * @param {string} [dataDirectory] - Data directory holding the name pools (defaults to data/default/en-us)
  * @returns {string} A unique name for the object
+ * @example
+ * const name = getUniqueName('Planet', stellarObjectsData.Planet, settings.data_directory);
  */
-function getUniqueName(type, typeDetails) {
+function getUniqueName(type, typeDetails, dataDirectory = 'data/default/en-us') {
   // These must be loaded each call to ensure fresh data for tests
-  const planetNamesData = loadDataFile('planet_names');
-  const stationNamesData = loadDataFile('station_names');
+  const planetNamesData = loadDataFile('planet_names', dataDirectory);
+  const stationNamesData = loadDataFile('station_names', dataDirectory);
   let nameList, usedNames;
   // Determine which name source to use
   const nameSource = typeDetails?.nameSource;
@@ -297,8 +300,6 @@ function createUniverse(systemCount, connectionCount, objectsCount) {
   const settings = loadDataFile('game_settings');
   const dataDir = settings.data_directory || 'data/default/en-us';
   const stellarObjectsData = loadDataFile('stellarObjects', dataDir);
-  const planetNamesData = loadDataFile('planet_names', dataDir);
-  const stationNamesData = loadDataFile('station_names', dataDir);
 
   // Create systems starting from 1
   for (let i = 1; i <= systemCount; i++) {
@@ -348,7 +349,7 @@ function createUniverse(systemCount, connectionCount, objectsCount) {
   if (settings.starting_system && settings.starting_system.required_objects) {
     settings.starting_system.required_objects.forEach(required => {
       const typeDetails = stellarObjectsData[required.type];
-      const name = getUniqueName(required.type, typeDetails);
+      const name = getUniqueName(required.type, typeDetails, dataDir);
       const obj = new StellarObject(
         objectId++,
         required.type,
@@ -374,7 +375,6 @@ function createUniverse(systemCount, connectionCount, objectsCount) {
 
   // Check if we need to ensure a Farm World exists outside system 1
   const needsFarmWorld = systemCount > 1 && remainingObjects > 0;
-  let farmWorldCreated = false;
 
   for (let i = 0; i < remainingObjects; i++) {
     // Randomly select a type and class
@@ -384,7 +384,6 @@ function createUniverse(systemCount, connectionCount, objectsCount) {
     if (needsFarmWorld && i === 0) {
       type = 'Planet';
       className = 'Farm World';
-      farmWorldCreated = true;
     } else {
       type = stellarTypes[Math.floor(Math.random() * stellarTypes.length)];
       const typeDetails = stellarObjectsData[type];
@@ -397,7 +396,7 @@ function createUniverse(systemCount, connectionCount, objectsCount) {
     // Assign to random system (but not system 1)
     const location = Math.floor(Math.random() * (systemCount - 1)) + 2;
 
-    const name = getUniqueName(type, typeDetails);
+    const name = getUniqueName(type, typeDetails, dataDir);
     const obj = new StellarObject(objectId++, type, className, location, typeDetails, name, dataDir);
 
     // Assign landed/port image

@@ -16,14 +16,12 @@ function createD3MockEl() {
       return this;
     }),
     text: jest.fn(function () { return this; }),
-    append: jest.fn(function () { return createD3MockEl(); }),
-    selectAll: jest.fn(function () { return createD3MockEl(); }),
+    append: jest.fn(() => createD3MockEl()),
+    selectAll: jest.fn(() => createD3MockEl()),
     data: jest.fn(function () { return this; }),
     join: jest.fn(function () { return this; }),
     node: jest.fn(() => ({ getBBox: () => ({ x: 0, y: 0, width: 100, height: 100 }) })),
-    transition: jest.fn(function () {
-      return { duration: jest.fn(function () { return { call: jest.fn() }; }) };
-    }),
+    transition: jest.fn(() => ({ duration: jest.fn(() => ({ call: jest.fn() })) })),
     remove: jest.fn(function () { return this; }),
     insert: jest.fn(function () { return this; })
   };

@@ -39,14 +39,14 @@ describe('Game Module', () => {
           location: 0,
           value: 0,
           owner: 'Independent',
-          calculateValue: function (baseValues) {
+          calculateValue: function (_baseValues) {
             this.value = 10000;
             return this.value;
           },
           setOwner: function (ownerName) {
             this.owner = ownerName || 'Independent';
           },
-          onTick: function (data) {
+          onTick: function (_data) {
             // Mock tick handler for tests
           }
         },
@@ -57,14 +57,14 @@ describe('Game Module', () => {
           location: 1,
           value: 0,
           owner: 'Independent',
-          calculateValue: function (baseValues) {
+          calculateValue: function (_baseValues) {
             this.value = 5000;
             return this.value;
           },
           setOwner: function (ownerName) {
             this.owner = ownerName || 'Independent';
           },
-          onTick: function (data) {
+          onTick: function (_data) {
             // Mock tick handler for tests
           }
         },
@@ -75,14 +75,14 @@ describe('Game Module', () => {
           location: 2,
           value: 0,
           owner: 'Independent',
-          calculateValue: function (baseValues) {
+          calculateValue: function (_baseValues) {
             this.value = 15000;
             return this.value;
           },
           setOwner: function (ownerName) {
             this.owner = ownerName || 'Independent';
           },
-          onTick: function (data) {
+          onTick: function (_data) {
             // Mock tick handler for tests
           }
         }
@@ -175,14 +175,14 @@ describe('Game Module', () => {
             location: 1,
             value: 0,
             owner: 'Independent',
-            calculateValue: function (baseValues) {
+            calculateValue: function (_baseValues) {
               this.value = 10000;
               return this.value;
             },
             setOwner: function (ownerName) {
               this.owner = ownerName || 'Independent';
             },
-            onTick: function (data) {
+            onTick: function (_data) {
               // Mock tick handler for tests
             }
           },
@@ -193,14 +193,14 @@ describe('Game Module', () => {
             location: 2,
             value: 0,
             owner: 'Independent',
-            calculateValue: function (baseValues) {
+            calculateValue: function (_baseValues) {
               this.value = 15000;
               return this.value;
             },
             setOwner: function (ownerName) {
               this.owner = ownerName || 'Independent';
             },
-            onTick: function (data) {
+            onTick: function (_data) {
               // Mock tick handler for tests
             }
           }
@@ -233,14 +233,14 @@ describe('Game Module', () => {
             location: 1,
             value: 0,
             owner: 'Independent',
-            calculateValue: function (baseValues) {
+            calculateValue: function (_baseValues) {
               this.value = 10000;
               return this.value;
             },
             setOwner: function (ownerName) {
               this.owner = ownerName || 'Independent';
             },
-            onTick: function (data) {
+            onTick: function (_data) {
               // Mock tick handler for tests
             }
           }
@@ -1392,7 +1392,6 @@ describe('Game Module', () => {
     beforeEach(() => {
       const { Universe, System } = require('./universe');
       const { StellarObject } = require('./stellarObject');
-      const { Market } = require('./market');
       const fs = require('fs');
       const path = require('path');
 

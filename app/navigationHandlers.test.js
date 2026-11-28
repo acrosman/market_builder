@@ -3,7 +3,6 @@ const navigationHandlers = require('./navigationHandlers');
 describe('navigationHandlers', () => {
   let mockApi;
   let mockContext;
-  let consoleDiv;
 
   beforeEach(() => {
     document.body.innerHTML = `
@@ -18,7 +17,6 @@ describe('navigationHandlers', () => {
       <button id="player-status-btn">Player Status</button>
       <button id="game-settings-btn">Game Settings</button>
     `;
-    consoleDiv = document.getElementById('game-console');
 
     mockApi = {
       send: jest.fn(),

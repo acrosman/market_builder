@@ -48,7 +48,7 @@ document.addEventListener(
                 addMessage(`=== ${messages.title} ===`);
               }
 
-              for (const [key, message] of Object.entries(messages).filter(([k]) => k !== 'title')) {
+              for (const [, message] of Object.entries(messages).filter(([k]) => k !== 'title')) {
                 const processedMessage = window.gameHelpers.replaceMessageVariables(message, { playerName, corporationName });
                 addMessage(processedMessage);
               }
@@ -314,7 +314,7 @@ document.addEventListener(
       if (playerState.dockedAt !== null) {
         const dockedObject = objects.find(obj => obj.id === playerState.dockedAt);
         statusText = `Status: Docked at ${dockedObject?.name || 'Station'}`;
-      } else if (playerState.landedOn != null) {
+      } else if (playerState.landedOn !== null && playerState.landedOn !== undefined) {
         const landedObject = objects.find(obj => obj.id === playerState.landedOn);
         statusText = `Status: Landed on ${landedObject?.name || 'Planet'}`;
       }
@@ -394,7 +394,6 @@ document.addEventListener(
       resolveMessageText,
       updateLocationDisplay,
       updateShipStatus,
-      displayStellarObjectProperties,
       executeJumpSequence: (route) => window.navigationHandlers.executeJumpSequence(route),
       refreshCompanyManagementButtons
     });
