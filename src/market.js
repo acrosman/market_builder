@@ -50,7 +50,6 @@ class Market {
       const stockGoods = (category, modifier) => {
         const goodsList = categories[category] || [];
         goodsList.forEach(goodName => {
-          const baseValue = goodsData[goodName].value;
           const goodType = goodsData[goodName].type;
 
           // Quantity based on productivity modifier (0-10 scale)
@@ -85,7 +84,6 @@ class Market {
       // Stock general category goods at moderate levels on all markets
       if (categories.general) {
         categories.general.forEach(goodName => {
-          const baseValue = goodsData[goodName].value;
           const goodType = goodsData[goodName].type;
 
           let baseQuantity = 0;
@@ -241,10 +239,12 @@ class Market {
    * @param {number} stellarObjectId - ID of the stellar object
    * @param {string} goodName - Name of the good to buy
    * @param {number} quantity - Quantity to buy
-   * @param {number} price - Price per unit (optional, will be recalculated for verification)
+   * @param {number} [_price] - Ignored. The market always recalculates the price server-side, so a
+   *   renderer-supplied price is never trusted. Kept so the IPC payload shape is unchanged until the
+   *   pricing rewrite replaces it with quotes.
    * @returns {Object} Result object with success status and message
    */
-  buyGood(player, stellarObjectId, goodName, quantity, price) {
+  buyGood(player, stellarObjectId, goodName, quantity, _price) {
     const stellarObject = this.universe.stellarObjects.find(obj => obj.id === stellarObjectId);
     if (!stellarObject) {
       return { success: false, message: 'Stellar object not found' };
@@ -309,10 +309,12 @@ class Market {
    * @param {number} stellarObjectId - ID of the stellar object
    * @param {string} goodName - Name of the good to sell
    * @param {number} quantity - Quantity to sell
-   * @param {number} price - Price per unit (optional, will be recalculated for verification)
+   * @param {number} [_price] - Ignored. The market always recalculates the price server-side, so a
+   *   renderer-supplied price is never trusted. Kept so the IPC payload shape is unchanged until the
+   *   pricing rewrite replaces it with quotes.
    * @returns {Object} Result object with success status and message
    */
-  sellGood(player, stellarObjectId, goodName, quantity, price) {
+  sellGood(player, stellarObjectId, goodName, quantity, _price) {
     const stellarObject = this.universe.stellarObjects.find(obj => obj.id === stellarObjectId);
     if (!stellarObject) {
       return { success: false, message: 'Stellar object not found' };

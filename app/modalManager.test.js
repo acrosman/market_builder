@@ -998,7 +998,7 @@ describe('modalManager', () => {
         `;
       const tradeItemHtml = '<div class="trade-item"><span id="good-name"></span><span id="good-quantity"></span><span id="good-price"></span><input id="trade-quantity-input" type="number" class="trade-quantity"><button id="trade-btn" class="trade-btn"></button></div>';
 
-      function setupTradeApi({ marketInventory = {}, cargo = {}, passengers = 0, population = { current: 100, limit: 1000 } } = {}) {
+      function setupTradeApi({ cargo = {}, passengers = 0 } = {}) {
         global.fetch
           .mockResolvedValueOnce({ ok: true, text: jest.fn().mockResolvedValue(tradeHtml) })
           .mockResolvedValue({ ok: true, text: jest.fn().mockResolvedValue(tradeItemHtml) });
@@ -1135,7 +1135,7 @@ describe('modalManager', () => {
           marketState: { inventory: { ore: 2 } },
           population: { current: 500, limit: 1000 }
         };
-        mockApi.invoke.mockImplementation(async (channel, data) => {
+        mockApi.invoke.mockImplementation(async (channel, _data) => {
           if (channel === 'get-ships-data') return { Freighter: { cargoCapacity: 100 } };
           if (channel === 'get-goods-data') return { ore: { label: 'Iron Ore', value: 50, finishedMass: { mass: 1, units: 'metric tons' } } };
           if (channel === 'get-market-price') return 55;
@@ -1174,7 +1174,7 @@ describe('modalManager', () => {
 
       test('loads passengers on success', async () => {
         setupTradeApi({ passengers: 0, population: { current: 500, limit: 1000 } });
-        mockApi.invoke.mockImplementation(async (channel, data) => {
+        mockApi.invoke.mockImplementation(async (channel, _data) => {
           if (channel === 'get-ships-data') return { Freighter: { cargoCapacity: 100 } };
           if (channel === 'get-goods-data') return {};
           if (channel === 'load-passengers') return { success: true, message: 'Passengers loaded' };
@@ -1194,7 +1194,7 @@ describe('modalManager', () => {
 
       test('unloads passengers on success', async () => {
         setupTradeApi({ passengers: 5, population: { current: 500, limit: 1000 } });
-        mockApi.invoke.mockImplementation(async (channel, data) => {
+        mockApi.invoke.mockImplementation(async (channel, _data) => {
           if (channel === 'get-ships-data') return { Freighter: { cargoCapacity: 100 } };
           if (channel === 'get-goods-data') return {};
           if (channel === 'unload-passengers') return { success: true, message: 'Passengers unloaded' };

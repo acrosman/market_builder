@@ -269,7 +269,9 @@
       return;
     }
 
-    if (locationState.playerState?.dockedAt != null || locationState.playerState?.landedOn != null) {
+    const dockedAt = locationState.playerState?.dockedAt;
+    const landedOn = locationState.playerState?.landedOn;
+    if ((dockedAt !== null && dockedAt !== undefined) || (landedOn !== null && landedOn !== undefined)) {
       _addMessage('message:commands.takeoff_required');
       return;
     }
@@ -378,8 +380,10 @@
     jumpButtons.innerHTML = '';
     localButtons.innerHTML = '';
 
-    const isDocked = locationState.playerState?.dockedAt != null;
-    const isLanded = locationState.playerState?.landedOn != null;
+    const dockedAt = locationState.playerState?.dockedAt;
+    const landedOn = locationState.playerState?.landedOn;
+    const isDocked = dockedAt !== null && dockedAt !== undefined;
+    const isLanded = landedOn !== null && landedOn !== undefined;
 
     Object.keys(locationState.system.connections).forEach(systemId => {
       const numSystemId = Number(systemId);

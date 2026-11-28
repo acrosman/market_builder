@@ -551,7 +551,7 @@ class Game {
    * game.processNPCActions();
    */
   processNPCActions() {
-    this.getNPCs().forEach(npc => {
+    this.getNPCs().forEach(() => {
       // TODO: Implement NPC behavior
       // This will be expanded when we add AI behavior
     });

@@ -5,7 +5,6 @@
   let _resolveMessageText;
   let _updateLocationDisplay;
   let _updateShipStatus;
-  let _displayStellarObjectProperties;
   let _executeJumpSequence;
   let _refreshCompanyManagementButtons;
 
@@ -23,7 +22,6 @@
    * @param {Function} context.resolveMessageText - Resolve a localized message string.
    * @param {Function} context.updateLocationDisplay - Refresh the location display.
    * @param {Function} context.updateShipStatus - Refresh the ship status panel.
-   * @param {Function} context.displayStellarObjectProperties - Display object details.
    * @param {Function} context.executeJumpSequence - Execute a multi-hop jump sequence.
    * @param {Function} context.refreshCompanyManagementButtons - Refresh company management buttons.
    */
@@ -33,7 +31,6 @@
     _resolveMessageText = context.resolveMessageText;
     _updateLocationDisplay = context.updateLocationDisplay;
     _updateShipStatus = context.updateShipStatus;
-    _displayStellarObjectProperties = context.displayStellarObjectProperties;
     _executeJumpSequence = context.executeJumpSequence;
     _refreshCompanyManagementButtons = context.refreshCompanyManagementButtons;
 
@@ -1191,7 +1188,9 @@
     const locationState = await _api.getLocationState();
     if (!locationState) return;
 
-    if (locationState.playerState?.dockedAt != null || locationState.playerState?.landedOn != null) {
+    const dockedAt = locationState.playerState?.dockedAt;
+    const landedOn = locationState.playerState?.landedOn;
+    if ((dockedAt !== null && dockedAt !== undefined) || (landedOn !== null && landedOn !== undefined)) {
       _addMessage('message:jump_planner.docked_or_landed');
       return;
     }

@@ -114,6 +114,8 @@ This is a **multi-process Electron app** with strict security boundaries:
 
 ### Code Style
 
+`npm run lint` lints the whole repo with `eslint.config.mjs`: `@eslint/js` recommended plus `eqeqeq`, `no-var`, `prefer-const`, `prefer-arrow-callback` and `no-unused-vars` (unused arguments are allowed when prefixed `_`). Formatting is Prettier's job (`.prettierrc`); no stylistic lint rules are enabled.
+
 - **Strict equality only**: Use `===` and `!==` (never `==` or `!=`)
 - **No HTML in JS**: Always load templates via shared helpers, never string concatenation or `innerHTML` with template literals
   - ❌ **NEVER**: `element.innerHTML = '<div>...' + variable + '...</div>'`

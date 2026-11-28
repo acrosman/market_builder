@@ -14,7 +14,7 @@
   ],
   "scripts": {
     "start": "electron .",
-    "lint": "eslint src app",
+    "lint": "eslint .",
     "test": "jest",
     "test:coverage": "jest --coverage"
   },
@@ -30,13 +30,12 @@
   },
   "homepage": "https://github.com/acrosman/market_builder#readme",
   "devDependencies": {
-    "@eslint/eslintrc": "^3.3.1",
     "@eslint/js": "^9.27.0",
     "electron": "^42",
     "eslint": "^9.27.0",
+    "globals": "^14.0.0",
     "jest": "^30.0.3",
     "jest-environment-jsdom": "^30.2.0",
-    "neostandard": "^0.12.1",
     "prettier": "^3.5.3"
   }
 }

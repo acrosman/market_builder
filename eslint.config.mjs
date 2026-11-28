@@ -1,15 +1,71 @@
-import { defineConfig } from "eslint/config";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import js from "@eslint/js";
-import { FlatCompat } from "@eslint/eslintrc";
+import { defineConfig } from 'eslint/config';
+import js from '@eslint/js';
+import globals from 'globals';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const compat = new FlatCompat({
-    baseDirectory: __dirname,
-    recommendedConfig: js.configs.recommended,
-    allConfig: js.configs.all
-});
-
-export default defineConfig([{}]);
+/**
+ * ESLint flat config.
+ *
+ * Correctness rules come from `@eslint/js` recommended. The extra rules enforce
+ * conventions CLAUDE.md already states. Formatting is left to Prettier
+ * (`.prettierrc`), so no stylistic rules are enabled here.
+ */
+export default defineConfig([
+  {
+    ignores: ['coverage/**', 'node_modules/**', 'saves/**']
+  },
+  js.configs.recommended,
+  {
+    files: ['**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'commonjs'
+    },
+    rules: {
+      // CLAUDE.md: strict equality only.
+      eqeqeq: ['error', 'always'],
+      // CLAUDE.md: const for immutable, let for mutable, never var.
+      'no-var': 'error',
+      'prefer-const': 'error',
+      // CLAUDE.md: arrow functions for anonymous functions and callbacks.
+      'prefer-arrow-callback': 'error',
+      // Unused catch bindings are allowed (`catch (error)` is the house style), and so are
+      // arguments prefixed with `_`, for callbacks and mocks that must match a signature.
+      'no-unused-vars': ['error', { caughtErrors: 'none', argsIgnorePattern: '^_' }]
+    }
+  },
+  {
+    // Main process, shared helpers, and tooling run in Node.
+    files: ['main.js', 'src/**/*.js', 'shared/**/*.js', 'jest.config.js', 'jest.setup.js', 'app/preload.js'],
+    languageOptions: {
+      globals: { ...globals.node }
+    }
+  },
+  {
+    // Renderer modules run in the browser. They guard `module.exports` so Jest can load
+    // them, and use the d3 bundle loaded by the page.
+    files: ['app/**/*.js'],
+    ignores: ['app/preload.js'],
+    languageOptions: {
+      globals: { ...globals.browser, ...globals.commonjs, d3: 'readonly' }
+    }
+  },
+  {
+    files: ['**/*.test.js', 'jest.setup.js'],
+    languageOptions: {
+      globals: { ...globals.jest, ...globals.node }
+    }
+  },
+  {
+    // jest.setup.js runs in the jsdom project (app tests), so it sees browser globals.
+    files: ['jest.setup.js'],
+    languageOptions: {
+      globals: { ...globals.browser }
+    }
+  },
+  {
+    files: ['**/*.mjs'],
+    languageOptions: {
+      sourceType: 'module'
+    }
+  }
+]);

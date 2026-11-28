@@ -214,7 +214,7 @@ describe('New Game Form', () => {
       };
 
       // Simulate universe-created event
-      const handler = jest.fn((payload) => {
+      const handler = jest.fn(() => {
         generateBtn.disabled = false;
         generateBtn.textContent = 'Generate Universe';
       });
@@ -241,7 +241,7 @@ describe('New Game Form', () => {
       };
 
       // Simulate showing proceed button
-      const handler = jest.fn((payload) => {
+      const handler = jest.fn(() => {
         proceedBtn.style.display = 'block';
         proceedBtn.disabled = false;
       });
@@ -340,15 +340,15 @@ describe('New Game Module Integration', () => {
       attr: jest.fn(function () { return this; }),
       style: jest.fn(function () { return this; }),
       call: jest.fn(function () { return this; }),
-      append: jest.fn(function () { return chain(); }),
-      insert: jest.fn(function () { return chain(); }),
-      selectAll: jest.fn(function () { return chain(); }),
+      append: jest.fn(() => chain()),
+      insert: jest.fn(() => chain()),
+      selectAll: jest.fn(() => chain()),
       remove: jest.fn(function () { return this; }),
       data: jest.fn(function () { return this; }),
-      join: jest.fn(function () { return chain(); }),
+      join: jest.fn(() => chain()),
       on: jest.fn(function () { return this; }),
       text: jest.fn(function () { return this; }),
-      transition: jest.fn(function () { return chain(); }),
+      transition: jest.fn(() => chain()),
       duration: jest.fn(function () { return this; }),
       node: jest.fn(() => ({ getBBox: jest.fn(() => ({ x: 0, y: 0, width: 100, height: 100 })) }))
     });
@@ -357,8 +357,8 @@ describe('New Game Module Integration', () => {
       select: jest.fn(() => chain()),
       scaleOrdinal: jest.fn(() => {
         const scale = jest.fn(() => '#111');
-        scale.domain = jest.fn(function () { return scale; });
-        scale.range = jest.fn(function () { return scale; });
+        scale.domain = jest.fn(() => scale);
+        scale.range = jest.fn(() => scale);
         return scale;
       }),
       schemeCategory10: ['#111', '#222', '#333'],
