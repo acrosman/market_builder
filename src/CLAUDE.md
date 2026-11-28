@@ -21,8 +21,9 @@ Overview of src files. These are backend modules that only run on the main proce
       use `addNPC()`/`addCorporation()`/`addExploredSystem()` to append
   - **Messages**: `getMessage(key, vars, fallback)` resolves localized result text from
     `game_messages.json`. All `reason`/`message` values returned to the renderer go through it.
-  - **Serialization**: `getSaveData()`, `saveGame()`, and `static loadGame()`, with
-    `static deserializeUniverse()`, `static deserializePlayer()`, `static deserializeCorporation()`
+  - **Serialization**: `getSaveData()`, `saveGame()` and `static loadGame()` delegate to
+    `src/persistence.js`. Passengers delegate to `src/passengers.js`, and take off / jump / dock / land
+    delegate to `src/navigation.js`; each module takes the game as its first argument
 
 - **src/trader.js** - Base class for entities that trade and move
   - `Trader` class: Common functionality for Player and NPC
@@ -73,6 +74,28 @@ Overview of src files. These are backend modules that only run on the main proce
   - Determines which goods to stock based on productivity modifiers
   - Dynamic pricing based on supply/demand
   - Integrates with stellar objects' productivity ratings
+
+- **src/persistence.js** - Save and load
+  - `getSaveData(game)`, `saveGame(game, filename)`, `loadGame(saveDataOrFilename)`
+  - Saves carry `saveVersion` (`SAVE_VERSION`). A save without the current version is refused with
+    `UnsupportedSaveError` (`code: 'UNSUPPORTED_SAVE_VERSION'`), which the interface shows as
+    `save_load.unsupported_version`. This is not the same as `schemaVersion` in `data/game_internals.json`,
+    which versions the shipped tuning file and is never saved
+  - The player's company is saved by name (`corporationName`) and re-linked on load
+
+- **src/serialization.js** - `toPlainData()` / `restoreFields()`, behind every persisted class
+  - **Every persisted class implements `toJSON()` and `static fromJSON()` with these helpers.**
+    `toJSON` saves all of the instance's own fields; `fromJSON` builds the object with its constructor and
+    restores every saved field. Name only the exceptions: values derived from content (recomputed on load,
+    e.g. `StellarObject.populationGrowthDivisor`) and references to other objects (saved by name)
+  - This replaces hand-written field lists, which silently dropped any field nobody added to them (#39).
+    **Don't write a field list for a persisted class.** The round-trip tests in `src/persistence.test.js`
+    fail if a field is lost
+  - Persisted classes: `Player`, `NPC`, `Corporation`, `System`, `StellarObject`
+
+- **src/testFixtures.js** - Shared test fixtures from real classes: `createTestPlayerData()`,
+  `createTestSettings()`, `createTestUniverse()` (three real systems and stellar objects). Prefer these to
+  plain-object mocks in tests that save, load or tick
 
 - **src/contentCache.js** - Cached loader for content files under `data/`
   - `loadContent(fileName, dataDirectory)` returns parsed, deep-frozen JSON, cached by path

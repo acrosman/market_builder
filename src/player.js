@@ -1,5 +1,6 @@
 const { loadContent } = require('./contentCache');
 const { Trader } = require('./trader');
+const { toPlainData, restoreFields } = require('./serialization');
 
 /**
  * Represents a player in the game
@@ -107,6 +108,36 @@ class Player extends Trader {
     });
 
     return controlledStellarObjectIds.has(stellarObjectId);
+  }
+
+  /**
+   * Serialize the player for a save file.
+   * Saves every own field except the live corporation reference, which is saved
+   * by name and re-linked on load so the save holds one copy of each company.
+   * @returns {Object} Plain, JSON-safe player data.
+   * @example
+   * const data = player.toJSON();
+   */
+  toJSON() {
+    return toPlainData(this, {
+      exclude: ['corporation'],
+      extra: { corporationName: this.corporation?.name ?? null }
+    });
+  }
+
+  /**
+   * Rebuild a player from saved data.
+   * The constructor seeds defaults from settings and ship data; every saved field
+   * then overwrites them. `corporationName` is left for the caller to re-link.
+   * @param {Object} data - Data from `toJSON()`.
+   * @param {Object} settings - Game settings, used to build the base player.
+   * @returns {Player} Restored player, without its corporation link.
+   * @example
+   * const player = Player.fromJSON(saveData.player, saveData.settings);
+   */
+  static fromJSON(data, settings) {
+    const player = new Player(data.name ?? data.id, settings);
+    return restoreFields(player, data, { exclude: ['corporationName'] });
   }
 }
 

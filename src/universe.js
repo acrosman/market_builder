@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { StellarObject } = require('./stellarObject');
 const { createLogger } = require('./logger');
+const { toPlainData, restoreFields } = require('./serialization');
 
 const logger = createLogger('Universe');
 
@@ -169,6 +170,27 @@ class System {
     this.name = name;
     this.connections = {}; // Map of systemId -> tick cost for jump to that system
     this.image = ''; // Will be set during universe creation
+  }
+
+  /**
+   * Serialize the system for a save file.
+   * @returns {Object} Plain, JSON-safe system data.
+   * @example
+   * const data = system.toJSON();
+   */
+  toJSON() {
+    return toPlainData(this);
+  }
+
+  /**
+   * Rebuild a system from saved data.
+   * @param {Object} data - Data from `toJSON()`.
+   * @returns {System} Restored system.
+   * @example
+   * const system = System.fromJSON(saveData.universe.systems[0]);
+   */
+  static fromJSON(data) {
+    return restoreFields(new System(data.id, data.name), data);
   }
 }
 

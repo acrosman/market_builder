@@ -1,4 +1,5 @@
 const { loadContent } = require('./contentCache');
+const { toPlainData, restoreFields } = require('./serialization');
 
 /**
  * Normalize a credit amount, rejecting non-finite or non-positive values.
@@ -693,40 +694,28 @@ class StellarObject {
   }
 
   /**
-   * Get a serializable representation of this object for saving
-   * @returns {Object} Serializable object
+   * Serialize the stellar object for a save file.
+   * Saves every own field except `populationGrowthDivisor`, which is derived from
+   * `game_settings.json` and recomputed on load so a settings change applies.
+   * @returns {Object} Plain, JSON-safe stellar object data.
+   * @example
+   * const data = stellarObject.toJSON();
    */
   toJSON() {
-    return {
-      id: this.id,
-      type: this.type,
-      className: this.className,
-      location: this.location,
-      name: this.name,
-      landedImage: this.landedImage,
-      owner: this.owner,
-      value: this.value,
-      description: this.description,
-      buildingCredits: this.buildingCredits,
-      buildingLimit: this.buildingLimit,
-      capabilities: this.capabilities,
-      population: this.population,
-      buildings: this.buildings,
-      buildingsUnderConstruction: this.buildingsUnderConstruction,
-      fighters: this.fighters,
-      marketState: this.marketState,
-      shipyardState: this.shipyardState,
-      productivityModifiers: this.productivityModifiers,
-      dataDir: this.dataDir
-    };
+    return toPlainData(this, { exclude: ['populationGrowthDivisor'] });
   }
 
   /**
-   * Create a StellarObject from a saved JSON representation
-   * @param {Object} data - Serialized stellar object data
-   * @param {Object} typeDetails - Configuration data from stellarObjects.json
-   * @param {string} dataDir - Data directory path
-   * @returns {StellarObject} Restored stellar object
+   * Rebuild a stellar object from saved data.
+   * The constructor rebuilds derived values from the class configuration, then
+   * every saved field overwrites them, so state that changes in play (building
+   * credits, population, market stock) survives a load.
+   * @param {Object} data - Data from `toJSON()`.
+   * @param {Object} typeDetails - Configuration for `data.type` from stellarObjects.json.
+   * @param {string} [dataDir] - Data directory used when the save doesn't record one.
+   * @returns {StellarObject} Restored stellar object.
+   * @example
+   * const obj = StellarObject.fromJSON(data, stellarObjectsData[data.type]);
    */
   static fromJSON(data, typeDetails, dataDir = 'data/default/en-us') {
     const obj = new StellarObject(
@@ -736,22 +725,9 @@ class StellarObject {
       data.location,
       typeDetails,
       data.name,
-      dataDir
+      data.dataDir || dataDir
     );
-
-    // Restore saved state
-    obj.landedImage = data.landedImage || '';
-    obj.owner = data.owner || 'Independent';
-    obj.value = data.value || 0;
-    obj.population = data.population || obj.population;
-    obj.buildings = data.buildings || {};
-    obj.buildingsUnderConstruction = data.buildingsUnderConstruction || [];
-    obj.fighters = data.fighters || 0;
-    obj.marketState = data.marketState || obj.marketState;
-    obj.shipyardState = data.shipyardState || obj.shipyardState;
-    obj.dataDir = data.dataDir || dataDir;
-
-    return obj;
+    return restoreFields(obj, data, { exclude: ['populationGrowthDivisor'] });
   }
 }
 

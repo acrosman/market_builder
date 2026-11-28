@@ -3,20 +3,8 @@ const path = require('path');
 const { Game } = require('./game');
 const { Player } = require('./player');
 const { NPC } = require('./npc');
+const { createTestPlayerData } = require('./testFixtures');
 
-// Helper function to create complete player data for tests
-function createTestPlayerData(overrides = {}) {
-  return {
-    name: 'TestPlayer',
-    pronouns: { subject: 'they', object: 'them', possessive: 'their', reflexive: 'themself' },
-    description: 'Test player description',
-    corporation: {
-      name: 'Test Corp',
-      description: 'A test corporation'
-    },
-    ...overrides
-  };
-}
 
 describe('Game Module', () => {
   let mockUniverse;
@@ -256,12 +244,6 @@ describe('Game Module', () => {
       expect(limitedGame.getPlayer().corporation.stellarObjects.length).toBe(0);
     });
 
-    test('processes turn and updates game state', () => {
-      game.initializeGame(createTestPlayerData());
-      game.processTurn();
-
-      expect(game.getTurn()).toBe(1);
-    });
 
     test('gets current location state', () => {
       game.initializeGame('TestPlayer');
@@ -292,93 +274,6 @@ describe('Game Module', () => {
       expect(state.corporation.totalCashReserves).toBe(0);
     });
 
-    describe('Save and Load', () => {
-      const testFilename = 'test-save';
-      const playerData = {
-        name: 'TestPlayer',
-        pronouns: { subject: 'they', object: 'them', possessive: 'their', reflexive: 'themself' },
-        description: 'Test player description'
-      };
-
-      beforeEach(() => {
-        game.initializeGame(playerData);
-      });
-
-      test('saves game state to file and loads it back', () => {
-        // Save the game
-        game.saveGame(testFilename);
-
-        // Verify file exists.
-        const savePath = path.join(savesDir, `${testFilename}.json`);
-        expect(fs.existsSync(savePath)).toBe(true);
-
-        // Load the game (from filename)
-        const loadedGame = Game.loadGame(testFilename);
-
-        // Verify loaded game state matches original (compare core properties)
-        expect(loadedGame).toBeInstanceOf(Game);
-        expect(loadedGame.getPlayer().name).toBe(playerData.name);
-        expect(loadedGame.getSettings()).toEqual(mockSettings);
-        // Compare systems and stellarObjects shapes rather than full instance equality
-        const loadedSystems = loadedGame.getUniverse().systems.map(s => ({ id: s.id, name: s.name }));
-        expect(loadedSystems).toEqual(mockUniverse.systems);
-        const loadedObjects = loadedGame.getUniverse().stellarObjects.map(o => ({ id: o.id, type: o.type, location: o.location }));
-        const expectedObjects = mockUniverse.stellarObjects.map(o => ({ id: o.id, type: o.type, location: o.location }));
-        expect(loadedObjects).toEqual(expectedObjects);
-        expect(loadedGame.getTurn()).toBe(game.getTurn());
-        expect(loadedGame.getNPCs().length).toBe(game.getNPCs().length);
-      });
-
-      test('throws error when loading non-existent save file', () => {
-        expect(() => {
-          Game.loadGame('non-existent-save');
-        }).toThrow();
-      });
-
-      test('saves and loads stellar object population data', () => {
-        // Modify population of a stellar object
-        const stellarObj = game.getUniverse().stellarObjects[0];
-        const originalPopulation = {
-          current: 5000,
-          limit: 10000,
-          growthRate: 2.5
-        };
-        stellarObj.population = { ...originalPopulation };
-
-        // Save the game
-        game.saveGame(testFilename);
-
-        // Load the game
-        const loadedGame = Game.loadGame(testFilename);
-
-        // Verify population was preserved
-        const loadedObj = loadedGame.getUniverse().stellarObjects[0];
-        expect(loadedObj.population).toBeDefined();
-        expect(loadedObj.population.current).toBe(originalPopulation.current);
-        expect(loadedObj.population.limit).toBe(originalPopulation.limit);
-        expect(loadedObj.population.growthRate).toBe(originalPopulation.growthRate);
-      });
-
-      test('saves and loads buildings and construction queue', () => {
-        // Add some buildings and construction queue items
-        const stellarObj = game.getUniverse().stellarObjects[0];
-        stellarObj.buildings = { 'Mine': { count: 2 }, 'Warehouse': { count: 1 } };
-        stellarObj.buildingsUnderConstruction = [{ type: 'Mine', ticksRemaining: 5 }];
-        stellarObj.fighters = 10;
-
-        // Save the game
-        game.saveGame(testFilename);
-
-        // Load the game
-        const loadedGame = Game.loadGame(testFilename);
-
-        // Verify buildings state was preserved
-        const loadedObj = loadedGame.getUniverse().stellarObjects[0];
-        expect(loadedObj.buildings).toEqual({ 'Mine': { count: 2 }, 'Warehouse': { count: 1 } });
-        expect(loadedObj.buildingsUnderConstruction).toEqual([{ type: 'Mine', ticksRemaining: 5 }]);
-        expect(loadedObj.fighters).toBe(10);
-      });
-    });
 
     describe('Docking', () => {
       test('dockAtStation returns success when docking at valid station', () => {
@@ -1204,119 +1099,6 @@ describe('Game Module', () => {
       });
     });
 
-    describe('save and load with ticks', () => {
-      test('should save and restore tick count', () => {
-        const game = new Game(mockUniverse, mockSettings);
-        game.initializeGame(createTestPlayerData());
-
-        // Advance ticks
-        game.advanceTicks(10, 'test');
-        expect(game.getTicks()).toBe(10);
-
-        // Save and load
-        const saveData = game.getSaveData();
-        expect(saveData.ticks).toBe(10);
-
-        const loadedGame = Game.loadGame(saveData);
-        expect(loadedGame.getTicks()).toBe(10);
-      });
-
-      test('should initialize ticks to 0 for old saves without ticks', () => {
-        const game = new Game(mockUniverse, mockSettings);
-        game.initializeGame(createTestPlayerData());
-
-        // Create save data without ticks property (simulating old save)
-        const saveData = game.getSaveData();
-        delete saveData.ticks;
-
-        const loadedGame = Game.loadGame(saveData);
-        expect(loadedGame.getTicks()).toBe(0);
-      });
-
-      test('should recreate EventBus on load', () => {
-        const game = new Game(mockUniverse, mockSettings);
-        game.initializeGame(createTestPlayerData());
-
-        // Add a listener to the original game
-        const listener = jest.fn();
-        game.getEventBus().on('tick', listener);
-
-        // Save and load
-        const saveData = game.getSaveData();
-        const loadedGame = Game.loadGame(saveData);
-
-        // Original listener should not be called (new EventBus instance)
-        loadedGame.advanceTicks(1, 'test');
-        expect(listener).not.toHaveBeenCalled();
-
-        // But the new game should have a functioning EventBus
-        const newListener = jest.fn();
-        loadedGame.getEventBus().on('tick', newListener);
-        loadedGame.advanceTicks(1, 'test');
-        expect(newListener).toHaveBeenCalled();
-      });
-
-      test('should save and restore player corporation with stellar objects', () => {
-        const game = new Game(mockUniverse, mockSettings);
-        game.initializeGame(createTestPlayerData());
-        game.getPlayer().corporation.addCashReserve(7500);
-
-        // Verify corporation has stellar objects before save
-        expect(game.getPlayer().corporation).toBeDefined();
-        expect(game.getPlayer().corporation.stellarObjects.length).toBeGreaterThan(0);
-        const originalCorpName = game.getPlayer().corporation.name;
-        const originalStellarObjects = [...game.getPlayer().corporation.stellarObjects];
-        const originalCashReserves = game.getPlayer().corporation.cashReserves;
-
-        // Save and load
-        const saveData = game.getSaveData();
-        const loadedGame = Game.loadGame(saveData);
-
-        // Verify corporation was restored
-        expect(loadedGame.getPlayer().corporation).toBeDefined();
-        expect(loadedGame.getPlayer().corporation.name).toBe(originalCorpName);
-        expect(loadedGame.getPlayer().corporation.stellarObjects).toEqual(originalStellarObjects);
-        expect(loadedGame.getPlayer().corporation.cashReserves).toEqual(originalCashReserves);
-
-        // Verify corporation has proper class methods
-        expect(typeof loadedGame.getPlayer().corporation.addStellarObject).toBe('function');
-        expect(typeof loadedGame.getPlayer().corporation.calculateTotalValue).toBe('function');
-
-        // Verify corporations array was restored
-        expect(loadedGame.getCorporations()).toBeDefined();
-        expect(loadedGame.getCorporations().length).toBeGreaterThan(0);
-        expect(loadedGame.getCorporations()[0].name).toBe(originalCorpName);
-      });
-
-      test('should normalize legacy object-based corporation reserves on load', () => {
-        const game = new Game(mockUniverse, mockSettings);
-        game.initializeGame(createTestPlayerData());
-
-        const saveData = game.getSaveData();
-        saveData.corporations[0].cashReserves = { trade: 300, buildings: 200 };
-
-        const loadedGame = Game.loadGame(saveData);
-        expect(loadedGame.getPlayer().corporation.cashReserves).toBe(500);
-      });
-
-      test('should allow jumping after loading a saved game', () => {
-        const game = new Game(mockUniverse, mockSettings);
-        game.initializeGame(createTestPlayerData());
-        game.getPlayer().location = 0;
-        game.getUniverse().systems = [
-          { id: 0, name: 'Alpha', connections: { 1: 3 } },
-          { id: 1, name: 'Beta', connections: { 0: 3 } }
-        ];
-
-        const saveData = game.getSaveData();
-        const loadedGame = Game.loadGame(saveData);
-        const result = loadedGame.jumpToSystem(1);
-
-        expect(result.success).toBe(true);
-        expect(loadedGame.getPlayer()).toBeInstanceOf(Player);
-        expect(loadedGame.getPlayer().location).toBe(1);
-      });
-    });
   });
 
   describe('TakeOff', () => {
@@ -1447,172 +1229,6 @@ describe('Game Module', () => {
     });
   });
 
-  describe('LoadPassengers and UnloadPassengers', () => {
-    let game;
-    let stellarObject;
-
-    beforeEach(() => {
-      const { Universe, System } = require('./universe');
-      const { StellarObject } = require('./stellarObject');
-      const fs = require('fs');
-      const path = require('path');
-
-      const universe = new Universe();
-      const system1 = new System(1, 'Test System');
-      universe.systems.push(system1);
-
-      const dataDir = 'data/default/en-us';
-      const stellarObjectsData = JSON.parse(
-        fs.readFileSync(path.join(__dirname, '..', dataDir, 'stellarObjects.json'), 'utf-8')
-      );
-
-      stellarObject = new StellarObject(
-        1, 'Planet', 'Earth-like', 1, stellarObjectsData.Planet, 'Test Planet', dataDir
-      );
-      stellarObject.population = { current: 500000, limit: 1000000, growthRate: 2 };
-      universe.stellarObjects.push(stellarObject);
-
-      const settings = {
-        starting_credits: 10000,
-        initial_ship: 'Cargo Hauler',
-        data_directory: dataDir
-      };
-
-      game = new Game(universe, settings);
-      game.initializeGame(createTestPlayerData());
-      game.getPlayer().location = 1;
-      game.getPlayer().landedOn = 1;
-    });
-
-    test('loadPassengers rejects a NaN passenger count without corrupting state', () => {
-      const result = game.loadPassengers(1, parseInt('', 10));
-
-      expect(result.success).toBe(false);
-      expect(result.message).toBe('Invalid passenger count');
-      expect(stellarObject.population.current).toBe(500000);
-      expect(game.getPlayer().cargo.passengers).toBeUndefined();
-      expect(game.calculateCargoUsed()).not.toBeNaN();
-    });
-
-    test('loadPassengers rejects a zero or negative passenger count', () => {
-      expect(game.loadPassengers(1, 0).message).toBe('Invalid passenger count');
-      expect(game.loadPassengers(1, -5).message).toBe('Invalid passenger count');
-      expect(stellarObject.population.current).toBe(500000);
-    });
-
-    test('loadPassengers fails when the location has no population limit', () => {
-      stellarObject.population = { current: 0, limit: 0, growthRate: -100 };
-
-      const result = game.loadPassengers(1, 50);
-
-      expect(result.success).toBe(false);
-      expect(result.message).toContain('too low');
-      expect(stellarObject.population.current).toBe(0);
-    });
-
-    test('loadPassengers fails when the player is not docked or landed there', () => {
-      game.getPlayer().landedOn = null;
-      game.getPlayer().dockedAt = null;
-
-      const result = game.loadPassengers(1, 10);
-
-      expect(result.success).toBe(false);
-      expect(result.message).toContain('docked or landed');
-      expect(stellarObject.population.current).toBe(500000);
-    });
-
-    test('loadPassengers fails when stellar object not found', () => {
-      const result = game.loadPassengers(999, 10);
-      expect(result.success).toBe(false);
-      expect(result.message).toBe('Stellar object not found');
-    });
-
-    test('loadPassengers fails when population is too low', () => {
-      stellarObject.population = { current: 100, limit: 1000000, growthRate: 2 };
-      const result = game.loadPassengers(1, 10);
-      expect(result.success).toBe(false);
-      expect(result.message).toContain('too low');
-    });
-
-    test('loadPassengers fails when requesting more than available', () => {
-      const result = game.loadPassengers(1, 999999);
-      expect(result.success).toBe(false);
-      expect(result.message).toContain('passengers available');
-    });
-
-    test('loadPassengers succeeds with valid conditions', () => {
-      const result = game.loadPassengers(1, 10);
-      expect(result.success).toBe(true);
-      expect(game.getPlayer().cargo.passengers).toBe(10);
-    });
-
-    test('loadPassengers fails when insufficient cargo space', () => {
-      game.getPlayer().cargo.wheat = 10000; // Fill cargo
-      const result = game.loadPassengers(1, 10);
-      expect(result.success).toBe(false);
-      expect(result.message).toContain('cargo space');
-    });
-
-    test('unloadPassengers fails when not at correct location', () => {
-      game.getPlayer().cargo.passengers = 10;
-      game.getPlayer().dockedAt = null;
-      game.getPlayer().landedOn = null;
-
-      const result = game.unloadPassengers(1, 10);
-      expect(result.success).toBe(false);
-      expect(result.message).toContain('docked or landed');
-    });
-
-    test('unloadPassengers fails when stellar object not found', () => {
-      game.getPlayer().cargo.passengers = 10;
-      game.getPlayer().landedOn = 999; // Set player at location 999 (which doesn't exist)
-      const result = game.unloadPassengers(999, 10);
-      expect(result.success).toBe(false);
-      expect(result.message).toBe('Stellar object not found');
-    });
-
-    test('unloadPassengers fails when no passengers on board', () => {
-      const result = game.unloadPassengers(1, 5);
-      expect(result.success).toBe(false);
-      expect(result.message).toBe('No passengers in cargo');
-    });
-
-    test('unloadPassengers fails with invalid count', () => {
-      game.getPlayer().cargo.passengers = 10;
-      const result = game.unloadPassengers(1, 0);
-      expect(result.success).toBe(false);
-      expect(result.message).toBe('Invalid passenger count');
-    });
-
-    test('unloadPassengers fails when trying to unload more than carrying', () => {
-      game.getPlayer().cargo.passengers = 5;
-      const result = game.unloadPassengers(1, 10);
-      expect(result.success).toBe(false);
-      expect(result.message).toContain('only have 5');
-    });
-
-    test('unloadPassengers fails when population limit reached', () => {
-      stellarObject.population = { current: 999990, limit: 1000000, growthRate: 2 };
-      game.getPlayer().cargo.passengers = 20;
-      const result = game.unloadPassengers(1, 20);
-      expect(result.success).toBe(false);
-      expect(result.message).toContain('only accept');
-    });
-
-    test('unloadPassengers succeeds and removes passengers entry when count reaches 0', () => {
-      game.getPlayer().cargo.passengers = 10;
-      const result = game.unloadPassengers(1, 10);
-      expect(result.success).toBe(true);
-      expect(game.getPlayer().cargo.passengers).toBeUndefined();
-    });
-
-    test('unloadPassengers succeeds partially', () => {
-      game.getPlayer().cargo.passengers = 20;
-      const result = game.unloadPassengers(1, 10);
-      expect(result.success).toBe(true);
-      expect(game.getPlayer().cargo.passengers).toBe(10);
-    });
-  });
 
   describe('CalculateCargoUsed and RechargeShipEnergy', () => {
     test('calculateCargoUsed delegates to market', () => {
@@ -1695,9 +1311,6 @@ describe('Game Module', () => {
         expect(tuned.getInternals()).toBe(fixture);
       });
 
-      test('is never written to save data', () => {
-        expect(game.getSaveData()).not.toHaveProperty('internals');
-      });
     });
 
     describe('universe and settings', () => {

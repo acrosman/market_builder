@@ -92,7 +92,7 @@ This is a **multi-process Electron app** with strict security boundaries:
 - Tests colocated: `*.test.js` next to source files
 - Node environment: `src/**/*.test.js`, `main.test.js`
 - JSDOM environment: `app/**/*.test.js` (simulates browser)
-- Helper pattern: See `createTestPlayerData()` in `src/game.test.js`
+- Helper pattern: shared fixtures live in `src/testFixtures.js` (`createTestPlayerData()`, `createTestSettings()`, `createTestUniverse()`, built from real classes)
 - E2E test: `app/game.e2e.test.js` (integration-style test)
 
 ### Debugging IPC Issues
@@ -108,6 +108,7 @@ This is a **multi-process Electron app** with strict security boundaries:
 - Flow: Universe created → Player created → `currentGame = new Game(universe, settings)` → `initializeGame(playerData)`
 - State access: `currentGame.getCurrentLocationState()`, `currentGame.getPlayerState()`
 - Save/load: `main.js` handles file I/O, serializes game state to JSON in `saves/` directory
+- Save/load lives in `src/persistence.js`. Persisted classes serialize themselves through `toJSON()`/`fromJSON()` built on `src/serialization.js`, never through hand-written field lists (see `src/CLAUDE.md`). Saves carry a `saveVersion`; older saves are refused with `save_load.unsupported_version`.
 - If save file reading fails or JSON parsing fails during `loadGame()`, do not set `currentGame`; send a dedicated IPC error event (for example `load-game-error`) and have the renderer display an error via an existing save/load failure message key in `game_messages.json`.
 
 ## Project-Specific Conventions
@@ -194,7 +195,7 @@ When modifying code:
 3. Add tests for new functionality (colocate in same directory).
 4. Create the new functionality.
 5. Mock external dependencies (universe, settings) and use helper functions to create test data rather than relying on full game initialization
-6. Create reusable test helpers when possible. Extract common mock setup into helper functions (see `createTestPlayerData()`) rather than duplicating across test files
+6. Create reusable test helpers when possible. Extract common mock setup into helper functions (see `src/testFixtures.js`) rather than duplicating across test files
 7. Test both success and error paths
 8. Verify tests pass after changes
 9. Commit changes.

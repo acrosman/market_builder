@@ -1,3 +1,5 @@
+const { toPlainData, restoreFields } = require('./serialization');
+
 /**
  * Represents a Corporation in Universe Market Builder.
  * Corporations own assets (stellar objects, ships, goods) and track their total value.
@@ -417,6 +419,27 @@ class Corporation {
       creditRating: this.getCreditRating(),
       interestRate: this.getInterestRate()
     };
+  }
+
+  /**
+   * Serialize the corporation for a save file.
+   * @returns {Object} Plain, JSON-safe corporation data.
+   * @example
+   * const data = corporation.toJSON();
+   */
+  toJSON() {
+    return toPlainData(this);
+  }
+
+  /**
+   * Rebuild a corporation from saved data, restoring every saved field.
+   * @param {Object} data - Data from `toJSON()`.
+   * @returns {Corporation} Restored corporation.
+   * @example
+   * const corporation = Corporation.fromJSON(saveData.corporations[0]);
+   */
+  static fromJSON(data) {
+    return restoreFields(new Corporation(data.name, data.description, data.isPlayerOwned), data);
   }
 }
 
