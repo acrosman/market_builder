@@ -87,7 +87,8 @@ The game uses a tick-based time system to track the passage of time:
   - Taking off: 1 tick
 - The tick count is displayed in the ship's clock interface
 - Each tick advances emits a `tick` event on the EventBus with data:
-  - `ticks` - Current total tick count
+  - `ticks` - Current total tick count (the cumulative game clock)
+  - `delta` - Ticks elapsed in this event (always 1). Time-based systems must use `delta`, not `ticks`
   - `action` - The action that triggered the tick (e.g., 'jump', 'dock', 'land', 'takeoff')
 
 The EventBus allows game systems to react to the passage of time by subscribing to tick events.
