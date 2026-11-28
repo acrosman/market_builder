@@ -110,3 +110,6 @@ dist
 
 # Ignore saved game files.
 saves/
+
+# Ignore Claude memory.
+.claude
