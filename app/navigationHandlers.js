@@ -403,7 +403,7 @@
       const currentObjectId = isDocked ? locationState.playerState.dockedAt : locationState.playerState.landedOn;
       const currentObject = locationState.objects.find(obj => obj.id === currentObjectId);
 
-      if (isLanded && currentObject && currentObject.capabilities?.market) {
+      if (currentObject && currentObject.capabilities?.market) {
         const tradeButton = document.createElement('button');
         tradeButton.className = 'action-btn';
         tradeButton.dataset.action = 'trade';

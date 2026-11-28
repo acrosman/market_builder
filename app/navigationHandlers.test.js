@@ -398,6 +398,20 @@ describe('navigationHandlers', () => {
       expect(tradeBtn).not.toBeNull();
     });
 
+    test('shows trade button when docked at a station with a market', () => {
+      const state = {
+        ...baseLocationState,
+        playerState: { dockedAt: 5, landedOn: null },
+        objects: [{ id: 5, type: 'Space Station', name: 'Trading Post', capabilities: { market: true } }]
+      };
+      navigationHandlers.updateAvailableActions(state);
+      const tradeBtn = document.querySelector('#local-buttons [data-action="trade"]');
+      expect(tradeBtn).not.toBeNull();
+
+      tradeBtn.click();
+      expect(mockContext.openTradeModal).toHaveBeenCalledWith(state.objects[0]);
+    });
+
     test('does not show trade button when landed on non-market object', () => {
       const state = {
         ...baseLocationState,

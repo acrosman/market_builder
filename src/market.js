@@ -1,23 +1,78 @@
 const { createLogger } = require('./logger');
 const { loadContent } = require('./contentCache');
+const { loadInternals } = require('./internals');
+const { getLocalizedGameMessage } = require('./gameMessages');
+const { quote } = require('./pricing');
 
 const logger = createLogger('Market');
 
 /**
- * Market manager for handling trading and pricing in the game
+ * Market manager: stocks markets at the start of a game and carries out trades.
+ * Every price comes from `quote()` in `src/pricing.js`.
  */
 class Market {
-  constructor(universe, settings) {
+  /**
+   * @param {Object} universe - Universe whose stellar objects hold the markets.
+   * @param {Object} settings - Game settings (`data_directory`).
+   * @param {Object} [internals=loadInternals()] - Parsed `data/game_internals.json` (pricing tuning).
+   * @example
+   * const market = new Market(universe, settings, game.getInternals());
+   */
+  constructor(universe, settings, internals = loadInternals()) {
     this.universe = universe;
     this.settings = settings;
+    this.internals = internals;
+  }
+
+  /**
+   * Active data directory.
+   * @returns {string} Data directory path.
+   * @example
+   * loadContent('goods', market.getDataDirectory());
+   */
+  getDataDirectory() {
+    return this.settings.data_directory || 'data/default/en-us';
+  }
+
+  /**
+   * Parsed goods.json (cached, read-only).
+   * @returns {Object} Goods by id.
+   * @example
+   * const wheat = market.getGoodsData().wheat;
+   */
+  getGoodsData() {
+    return loadContent('goods', this.getDataDirectory());
+  }
+
+  /**
+   * Resolve a `market.*` message from game_messages.json.
+   * @param {string} key - Key under `market`.
+   * @param {Object} [vars={}] - Token values.
+   * @param {string} [fallback=''] - Text used if the key is missing.
+   * @returns {string} Localized text.
+   * @example
+   * market.getMessage('no_market', {}, 'No market available at this location');
+   */
+  getMessage(key, vars = {}, fallback = '') {
+    return getLocalizedGameMessage(this.getDataDirectory(), `market.${key}`, vars, fallback, { logger });
+  }
+
+  /**
+   * Find a stellar object by id.
+   * @param {number} stellarObjectId - Object id.
+   * @returns {Object|undefined} The stellar object.
+   * @example
+   * const world = market.findStellarObject(3);
+   */
+  findStellarObject(stellarObjectId) {
+    return this.universe.stellarObjects.find(obj => obj.id === stellarObjectId);
   }
 
   /**
    * Initialize market conditions across all systems
    */
   initializeMarkets() {
-    const dataDir = this.settings.data_directory || 'data/default/en-us';
-    const goodsData = loadContent('goods', dataDir);
+    const goodsData = this.getGoodsData();
 
     // Categorize goods dynamically based on their category field from goods.json
     const categorizeGoods = () => {
@@ -108,243 +163,148 @@ class Market {
   }
 
   /**
-   * Calculate dynamic market price for a good based on fuzzy logic
-   * Considers: base value, local supply, production capability, and market type
-   * @param {Object} stellarObject - The stellar object with the market
-   * @param {string} goodName - Name of the good
-   * @param {string} priceType - 'buy' (player buying from market) or 'sell' (player selling to market)
-   * @returns {number} Calculated price per unit
+   * Turn a pricing failure into a localized result for the renderer.
+   * @param {{reason: string, vars: Object}} failure - From `quote()`.
+   * @returns {{success: false, reason: string, message: string}} Failure result.
    */
-  calculateMarketPrice(stellarObject, goodName, priceType = 'buy') {
-    logger.debug('[DEBUG calculateMarketPrice] stellarObject:', stellarObject?.id, 'goodName:', goodName, 'priceType:', priceType);
-    const dataDir = this.settings.data_directory || 'data/default/en-us';
-    const goodsData = loadContent('goods', dataDir);
-    const good = goodsData[goodName];
-
-    if (!good) return 0;
-
-    const baseValue = good.value;
-    const category = good.category;
-    const goodType = good.type;
-
-    // Get current inventory level
-    const currentStock = stellarObject.marketState?.inventory[goodName] || 0;
-
-    // Determine production capability for this good
-    const productivityModifier = stellarObject.productivityModifiers?.[category] || 0;
-    logger.debug('[DEBUG calculateMarketPrice] baseValue:', baseValue, 'currentStock:', currentStock, 'productivityModifier:', productivityModifier);
-
-    // Calculate ideal stock levels based on productivity and good type
-    let idealStock = 0;
-    if (category === 'general' || category === 'military') {
-      // General goods have moderate ideal stock
-      idealStock = goodType === 'raw' ? 100 : goodType === 'intermediate' ? 50 : 25;
-    } else {
-      // Category-specific goods based on productivity
-      if (goodType === 'raw') {
-        idealStock = productivityModifier * 50;
-      } else if (goodType === 'intermediate') {
-        idealStock = productivityModifier * 20;
-      } else {
-        idealStock = productivityModifier * 10;
-      }
-    }
-
-    // Supply factor: how current stock compares to ideal
-    // Low stock = higher prices, high stock = lower prices
-    let supplyFactor = 1.0;
-    if (idealStock > 0) {
-      const stockRatio = currentStock / idealStock;
-
-      if (stockRatio < 0.25) {
-        // Very low supply: 1.5x to 2.0x price
-        supplyFactor = 2.0 - (stockRatio * 2);
-      } else if (stockRatio < 0.5) {
-        // Low supply: 1.25x to 1.5x price
-        supplyFactor = 1.5 - ((stockRatio - 0.25) * 1.0);
-      } else if (stockRatio < 1.0) {
-        // Below ideal: 1.0x to 1.25x price
-        supplyFactor = 1.25 - ((stockRatio - 0.5) * 0.5);
-      } else if (stockRatio < 2.0) {
-        // Above ideal: 0.8x to 1.0x price
-        supplyFactor = 1.0 - ((stockRatio - 1.0) * 0.2);
-      } else {
-        // Oversupply: 0.6x to 0.8x price
-        supplyFactor = Math.max(0.6, 0.8 - ((stockRatio - 2.0) * 0.1));
-      }
-    } else if (currentStock > 0) {
-      // No local production but have stock - slightly elevated prices
-      supplyFactor = 1.2;
-    } else {
-      // No production, no stock - not available for purchase
-      return 0;
-    }
-
-    // Production factor: local production capability affects price
-    // High production = lower prices (abundant), low production = higher prices (imported)
-    let productionFactor = 1.0;
-    if (category !== 'general' && category !== 'military') {
-      if (productivityModifier >= 8) {
-        productionFactor = 0.7; // Excellent local production
-      } else if (productivityModifier >= 6) {
-        productionFactor = 0.85; // Good local production
-      } else if (productivityModifier >= 4) {
-        productionFactor = 1.0; // Moderate local production
-      } else if (productivityModifier >= 2) {
-        productionFactor = 1.15; // Limited local production
-      } else if (productivityModifier > 0) {
-        productionFactor = 1.3; // Very limited local production
-      } else {
-        productionFactor = 1.5; // No local production (imported goods)
-      }
-    }
-
-    // Calculate final buy price
-    let finalPrice = Math.round(baseValue * supplyFactor * productionFactor);
-    logger.debug('[DEBUG calculateMarketPrice] supplyFactor:', supplyFactor, 'productionFactor:', productionFactor, 'finalPrice:', finalPrice);
-
-    // For selling to the market, players get 50-80% of the buy price
-    if (priceType === 'sell') {
-      // Better deals when market has low stock (needs goods)
-      // Worse deals when market has high stock (oversupplied)
-      let sellRatio = 0.65; // Base 65% of buy price
-
-      if (idealStock > 0) {
-        const stockRatio = currentStock / idealStock;
-        if (stockRatio < 0.5) {
-          // Market desperately needs this good: 70-80%
-          sellRatio = 0.8 - (stockRatio * 0.2);
-        } else if (stockRatio < 1.0) {
-          // Market wants this good: 65-70%
-          sellRatio = 0.7 - ((stockRatio - 0.5) * 0.1);
-        } else if (stockRatio < 2.0) {
-          // Market somewhat oversupplied: 55-65%
-          sellRatio = 0.65 - ((stockRatio - 1.0) * 0.1);
-        } else {
-          // Market very oversupplied: 50-55%
-          sellRatio = Math.max(0.5, 0.55 - ((stockRatio - 2.0) * 0.025));
-        }
-      }
-
-      finalPrice = Math.round(finalPrice * sellRatio);
-    }
-
-    logger.debug('[DEBUG calculateMarketPrice] FINAL PRICE:', finalPrice, 'for', goodName, priceType);
-    return Math.max(1, finalPrice); // Minimum price of 1 credit
+  describeQuoteFailure(failure) {
+    return { success: false, reason: failure.reason, message: this.getMessage(failure.reason, failure.vars, failure.reason) };
   }
 
   /**
-   * Buy goods from a stellar object
-   * @param {Object} player - The player making the purchase
-   * @param {number} stellarObjectId - ID of the stellar object
-   * @param {string} goodName - Name of the good to buy
-   * @param {number} quantity - Quantity to buy
-   * @param {number} [_price] - Ignored. The market always recalculates the price server-side, so a
-   *   renderer-supplied price is never trusted. Kept so the IPC payload shape is unchanged until the
-   *   pricing rewrite replaces it with quotes.
-   * @returns {Object} Result object with success status and message
+   * Price an order at a stellar object without carrying it out.
+   * @param {number} stellarObjectId - Object id.
+   * @param {string} goodName - Good id.
+   * @param {number} quantity - Units (a positive integer).
+   * @param {'buy'|'sell'} side - The trader's side.
+   * @returns {Object} The quote (see `quote()` in `src/pricing.js`), or
+   *   `{ success: false, reason, message }` with a localized message.
+   * @example
+   * const q = market.quoteTrade(3, 'wheat', 10, 'buy');
    */
-  buyGood(player, stellarObjectId, goodName, quantity, _price) {
-    const stellarObject = this.universe.stellarObjects.find(obj => obj.id === stellarObjectId);
+  quoteTrade(stellarObjectId, goodName, quantity, side) {
+    const stellarObject = this.findStellarObject(stellarObjectId);
     if (!stellarObject) {
-      return { success: false, message: 'Stellar object not found' };
+      return this.describeQuoteFailure({ reason: 'stellar_object_missing', vars: {} });
     }
 
-    if (!stellarObject.marketState) {
-      return { success: false, message: 'No market available at this location' };
+    const result = quote(stellarObject, goodName, quantity, side, this.getGoodsData(), this.internals);
+    return result.success ? result : this.describeQuoteFailure(result);
+  }
+
+  /**
+   * Check the trader is docked at or landed on the market, then quote the order.
+   * @param {Object} trader - Player with `dockedAt` / `landedOn`.
+   * @param {number} stellarObjectId - Object id.
+   * @param {string} goodName - Good id.
+   * @param {number} quantity - Units.
+   * @param {'buy'|'sell'} side - The trader's side.
+   * @returns {{failure: Object}|{stellarObject: Object, quoted: Object}} A failure result, or the market
+   *   and its quote.
+   */
+  prepareTrade(trader, stellarObjectId, goodName, quantity, side) {
+    const stellarObject = this.findStellarObject(stellarObjectId);
+    if (!stellarObject) {
+      return { failure: this.describeQuoteFailure({ reason: 'stellar_object_missing', vars: {} }) };
+    }
+    if (trader.dockedAt !== stellarObjectId && trader.landedOn !== stellarObjectId) {
+      return { failure: this.describeQuoteFailure({ reason: 'not_at_location', vars: {} }) };
     }
 
-    // Check if good is available
-    const availableQuantity = stellarObject.marketState.inventory[goodName] || 0;
-    if (availableQuantity < quantity) {
-      return { success: false, message: `Only ${availableQuantity} units available` };
+    const quoted = quote(stellarObject, goodName, quantity, side, this.getGoodsData(), this.internals);
+    if (!quoted.success) {
+      return { failure: this.describeQuoteFailure(quoted) };
+    }
+    return { stellarObject, quoted };
+  }
+
+  /**
+   * Buy goods from the market the player is docked at or landed on, at the quoted total.
+   * @param {Object} player - The buyer.
+   * @param {number} stellarObjectId - Object id.
+   * @param {string} goodName - Good id.
+   * @param {number} quantity - Units (a positive integer).
+   * @returns {{success: boolean, reason?: string, message: string, total?: number}} Result.
+   * @example
+   * const result = market.buyGood(player, 3, 'wheat', 10);
+   */
+  buyGood(player, stellarObjectId, goodName, quantity) {
+    const prepared = this.prepareTrade(player, stellarObjectId, goodName, quantity, 'buy');
+    if (prepared.failure) return prepared.failure;
+    const { stellarObject, quoted } = prepared;
+
+    if (!player.canAfford(quoted.total)) {
+      return this.describeQuoteFailure({ reason: 'insufficient_credits', vars: { total: quoted.total } });
     }
 
-    // Calculate dynamic price
-    const actualPrice = this.calculateMarketPrice(stellarObject, goodName, 'buy');
-    const totalCost = quantity * actualPrice;
-
-    if (!player.canAfford(totalCost)) {
-      return { success: false, message: `Insufficient credits. Need ${totalCost} credits` };
-    }
-
-    // Calculate cargo space needed
-    const dataDir = this.settings.data_directory || 'data/default/en-us';
-    const goodsData = loadContent('goods', dataDir);
-    const good = goodsData[goodName];
-    if (!good) {
-      return { success: false, message: 'Unknown good' };
-    }
-
-    const mass = good.finishedMass.mass;
-    const units = good.finishedMass.units;
-    let cargoNeeded = 0;
-    if (units === 'metric tons') {
-      cargoNeeded = mass * quantity;
-    } else if (units === 'kilograms') {
-      cargoNeeded = (mass * quantity) / 1000;
-    }
-
-    // Check cargo capacity
+    const good = this.getGoodsData()[goodName];
+    const cargoNeeded = this.calculateGoodMass(good, quantity);
     const currentCargo = this.calculateCargoUsed(player);
-    const shipsData = loadContent('ships', dataDir);
-    const shipData = shipsData[player.ship];
-    const cargoCapacity = shipData.cargoCapacity;
+    const cargoCapacity = loadContent('ships', this.getDataDirectory())[player.ship].cargoCapacity;
 
     if (currentCargo + cargoNeeded > cargoCapacity) {
-      return { success: false, message: `Insufficient cargo space. Need ${cargoNeeded.toFixed(2)} tons, only ${(cargoCapacity - currentCargo).toFixed(2)} available` };
+      return this.describeQuoteFailure({
+        reason: 'insufficient_cargo_space',
+        vars: { cargoNeeded: cargoNeeded.toFixed(2), availableSpace: (cargoCapacity - currentCargo).toFixed(2) }
+      });
     }
 
-    // Execute transaction
-    player.removeCredits(totalCost);
-    stellarObject.marketState.inventory[goodName] -= quantity;
+    player.removeCredits(quoted.total);
+    stellarObject.adjustMarketStock(goodName, -quantity);
     player.addCargo(goodName, quantity);
 
-    return { success: true, message: `Bought ${quantity} units of ${good.label || goodName} for ${totalCost} credits` };
+    return {
+      success: true,
+      total: quoted.total,
+      message: this.getMessage('buy_success', { quantity, goodName: good.label || goodName, total: quoted.total })
+    };
   }
 
   /**
-   * Sell goods to a stellar object
-   * @param {Object} player - The player making the sale
-   * @param {number} stellarObjectId - ID of the stellar object
-   * @param {string} goodName - Name of the good to sell
-   * @param {number} quantity - Quantity to sell
-   * @param {number} [_price] - Ignored. The market always recalculates the price server-side, so a
-   *   renderer-supplied price is never trusted. Kept so the IPC payload shape is unchanged until the
-   *   pricing rewrite replaces it with quotes.
-   * @returns {Object} Result object with success status and message
+   * Sell goods to the market the player is docked at or landed on, at the quoted total.
+   * @param {Object} player - The seller.
+   * @param {number} stellarObjectId - Object id.
+   * @param {string} goodName - Good id.
+   * @param {number} quantity - Units (a positive integer).
+   * @returns {{success: boolean, reason?: string, message: string, total?: number}} Result.
+   * @example
+   * const result = market.sellGood(player, 3, 'wheat', 10);
    */
-  sellGood(player, stellarObjectId, goodName, quantity, _price) {
-    const stellarObject = this.universe.stellarObjects.find(obj => obj.id === stellarObjectId);
-    if (!stellarObject) {
-      return { success: false, message: 'Stellar object not found' };
-    }
+  sellGood(player, stellarObjectId, goodName, quantity) {
+    const prepared = this.prepareTrade(player, stellarObjectId, goodName, quantity, 'sell');
+    if (prepared.failure) return prepared.failure;
+    const { stellarObject, quoted } = prepared;
 
-    if (!stellarObject.marketState) {
-      return { success: false, message: 'No market available at this location' };
-    }
-
-    // Check if player has the goods
     const playerQuantity = player.getCargoQuantity(goodName);
     if (playerQuantity < quantity) {
-      return { success: false, message: `You only have ${playerQuantity} units` };
+      return this.describeQuoteFailure({ reason: 'insufficient_cargo', vars: { available: playerQuantity } });
     }
 
-    // Calculate dynamic sell price (market buys at 50-80% of buy price based on supply)
-    const actualPrice = this.calculateMarketPrice(stellarObject, goodName, 'sell');
-    const totalRevenue = quantity * actualPrice;
-
-    // Get good label for display
-    const dataDir = this.settings.data_directory || 'data/default/en-us';
-    const goodsData = loadContent('goods', dataDir);
-    const good = goodsData[goodName];
-
-    // Execute transaction
-    player.addCredits(totalRevenue);
-    stellarObject.marketState.inventory[goodName] = (stellarObject.marketState.inventory[goodName] || 0) + quantity;
+    const good = this.getGoodsData()[goodName];
+    player.addCredits(quoted.total);
+    stellarObject.adjustMarketStock(goodName, quantity);
     player.removeCargo(goodName, quantity);
 
-    return { success: true, message: `Sold ${quantity} units of ${good?.label || goodName} for ${totalRevenue} credits` };
+    return {
+      success: true,
+      total: quoted.total,
+      message: this.getMessage('sell_success', { quantity, goodName: good.label || goodName, total: quoted.total })
+    };
+  }
+
+  /**
+   * Cargo mass of some units of a good, in tons.
+   * @param {Object} good - Good definition with `finishedMass`.
+   * @param {number} quantity - Units.
+   * @returns {number} Tons.
+   * @example
+   * market.calculateGoodMass(goodsData.wheat, 10);
+   */
+  calculateGoodMass(good, quantity) {
+    const { mass, units } = good?.finishedMass || {};
+    if (units === 'metric tons') return mass * quantity;
+    if (units === 'kilograms') return (mass * quantity) / 1000;
+    return 0;
   }
 
   /**
@@ -354,23 +314,13 @@ class Market {
    */
   calculateCargoUsed(player) {
     let cargoUsed = 0;
-    const dataDir = this.settings.data_directory || 'data/default/en-us';
-    const goodsData = loadContent('goods', dataDir);
+    const goodsData = this.getGoodsData();
 
     for (const [goodName, quantity] of Object.entries(player.cargo)) {
       if (goodName === 'passengers') {
         cargoUsed += quantity / 10; // 10 people per ton
       } else {
-        const good = goodsData[goodName];
-        if (good && good.finishedMass) {
-          const mass = good.finishedMass.mass;
-          const units = good.finishedMass.units;
-          if (units === 'metric tons') {
-            cargoUsed += mass * quantity;
-          } else if (units === 'kilograms') {
-            cargoUsed += (mass * quantity) / 1000;
-          }
-        }
+        cargoUsed += this.calculateGoodMass(goodsData[goodName], quantity);
       }
     }
 

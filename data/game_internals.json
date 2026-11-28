@@ -1,3 +1,12 @@
 {
-  "schemaVersion": 1
+  "schemaVersion": 1,
+  "pricing": {
+    "comment": {
+      "_block": "Market pricing (src/pricing.js). Every trade is priced by quote(), which moves the stock one unit at a time. See docs/TUNING.md.",
+      "idealStockFloor": "Units, above 0. The lowest stock level any market aims for, whatever its productivity. Price depends on stock against this level, so raising the floor makes goods a world cannot produce dearer, and makes their price move less with each unit traded. Range 1-50. Near 0 such goods swing from cheap to double price within a few units. Values of 0 or below are ignored and the default (5) is used.",
+      "quoteMaxEvaluations": "Count. The most price steps one quote computes; larger orders are priced in this many chunks, each at the end that favours the market. Higher is more precise and slower. Range 20-1000. Below about 20 large orders get noticeably dearer to buy and cheaper to sell than their unit-by-unit price."
+    },
+    "idealStockFloor": 5,
+    "quoteMaxEvaluations": 100
+  }
 }

@@ -88,7 +88,7 @@ describe('preload.js (integration)', () => {
       'get-buildable-buildings',
       'get-ships-data',
       'get-goods-data',
-      'get-market-price',
+      'get-trade-quote',
       'trade-goods',
       'load-passengers',
       'unload-passengers'

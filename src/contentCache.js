@@ -17,8 +17,8 @@ const contentCache = new Map();
  * Cached loader for the static content files in `data/<pack>/<locale>/`.
  *
  * These files never change while the game is running, but were being re-read
- * and re-parsed from disk on every access. `calculateMarketPrice` alone
- * re-parsed the whole of `goods.json` for every price query, and the
+ * and re-parsed from disk on every access. Market pricing alone re-parsed the
+ * whole of `goods.json` for every price query, and the
  * `StellarObject` constructor re-read `game_settings.json` once per object, so
  * loading a 200-object universe meant 200 synchronous reads.
  *

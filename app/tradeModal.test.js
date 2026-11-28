@@ -26,16 +26,17 @@ describe('tradeModal', () => {
    * @param {Object} [options={}] - Setup options.
    * @param {Object} [options.cargo={}] - Player cargo, including `passengers` if any.
    * @param {Object} [options.results={}] - Return values keyed by action channel.
+   * @param {Function} [options.quoteFor] - Answer for get-trade-quote, given its payload. Defaults to 55 a unit.
    * @returns {void}
    */
-  function setupTradeApi({ cargo = {}, results = {} } = {}) {
+  function setupTradeApi({ cargo = {}, results = {}, quoteFor = ({ quantity }) => ({ success: true, total: 55 * quantity }) } = {}) {
     mockApi.getLocationState.mockResolvedValue({
       playerState: { name: 'Test', credits: 10000, ship: 'Freighter', cargo }
     });
-    mockApi.invoke.mockImplementation(async (channel) => {
+    mockApi.invoke.mockImplementation(async (channel, data) => {
       if (channel === 'get-ships-data') return { Freighter: { cargoCapacity: 100 } };
       if (channel === 'get-goods-data') return goodsData;
-      if (channel === 'get-market-price') return 55;
+      if (channel === 'get-trade-quote') return quoteFor(data);
       return results[channel] ?? null;
     });
   }
@@ -148,7 +149,7 @@ describe('tradeModal', () => {
       await flush();
 
       expect(mockApi.invoke).toHaveBeenCalledWith('trade-goods', {
-        action: 'buy', goodName: 'ore', quantity: 1, price: 55, stellarObjectId: 1
+        action: 'buy', goodName: 'ore', quantity: 1, stellarObjectId: 1
       });
       expect(mockContext.addMessage).toHaveBeenCalledWith('Trade completed');
       expect(mockContext.updateLocationDisplay).toHaveBeenCalled();
@@ -175,6 +176,116 @@ describe('tradeModal', () => {
 
       await tradeModal.openTradeModal(createStation());
       document.querySelector('#goods-to-buy .trade-quantity').value = '0';
+      document.querySelector('#goods-to-buy .trade-btn').click();
+
+      expect(document.getElementById('trade-error').textContent).toBe('Please enter a quantity greater than 0.');
+      expect(mockApi.invoke).not.toHaveBeenCalledWith('trade-goods', expect.anything());
+    });
+  });
+
+  describe('quotes', () => {
+    /**
+     * Type a quantity into the first row of a list and let the quote settle.
+     * @param {string} listId - goods-to-buy or goods-to-sell.
+     * @param {string} value - Typed text.
+     * @returns {Promise<HTMLElement>} The row's total element.
+     */
+    async function typeQuantity(listId, value) {
+      const input = document.querySelector(`#${listId} .trade-quantity`);
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      await flush();
+      return document.querySelector(`#${listId} .trade-total`);
+    }
+
+    test('each row asks for a one-unit quote on its side', async () => {
+      setupTradeApi({ cargo: { ore: 5 } });
+
+      await tradeModal.openTradeModal(createStation());
+
+      expect(mockApi.invoke).toHaveBeenCalledWith('get-trade-quote', { stellarObjectId: 1, goodName: 'ore', quantity: 1, side: 'buy' });
+      expect(mockApi.invoke).toHaveBeenCalledWith('get-trade-quote', { stellarObjectId: 1, goodName: 'ore', quantity: 1, side: 'sell' });
+    });
+
+    test('typing a quantity shows the quoted total', async () => {
+      setupTradeApi({ cargo: { ore: 5 }, quoteFor: ({ quantity, side }) => ({ success: true, total: side === 'buy' ? 60 * quantity : 40 * quantity }) });
+
+      await tradeModal.openTradeModal(createStation());
+
+      expect((await typeQuantity('goods-to-buy', '4')).textContent).toBe('Total cost: 240 cr');
+      expect((await typeQuantity('goods-to-sell', '2')).textContent).toBe('Total paid: 80 cr');
+      expect((await typeQuantity('goods-to-buy', '0')).textContent).toBe('');
+      expect(messages.missingKeys).toEqual([]);
+    });
+
+    test('a refused quote shows the main-process reason in place of the total', async () => {
+      setupTradeApi({
+        quoteFor: ({ quantity }) => (quantity > 10
+          ? { success: false, message: 'Only 10 units available' }
+          : { success: true, total: 55 * quantity })
+      });
+
+      await tradeModal.openTradeModal(createStation());
+
+      expect((await typeQuantity('goods-to-buy', '11')).textContent).toBe('Only 10 units available');
+    });
+
+    test('a slow reply to an earlier keystroke does not overwrite the newer total', async () => {
+      let releaseSlow;
+      setupTradeApi({
+        quoteFor: ({ quantity }) => (quantity === 2
+          ? new Promise(resolve => { releaseSlow = () => resolve({ success: true, total: 999 }); })
+          : { success: true, total: 55 * quantity })
+      });
+
+      await tradeModal.openTradeModal(createStation());
+      const input = document.querySelector('#goods-to-buy .trade-quantity');
+      input.value = '2';
+      input.dispatchEvent(new Event('input'));
+      input.value = '3';
+      input.dispatchEvent(new Event('input'));
+      await flush();
+      releaseSlow();
+      await flush();
+
+      expect(document.querySelector('#goods-to-buy .trade-total').textContent).toBe('Total cost: 165 cr');
+    });
+
+    test('an IPC failure while quoting is shown, not swallowed', async () => {
+      setupTradeApi();
+      const baseInvoke = mockApi.invoke.getMockImplementation();
+      mockApi.invoke.mockImplementation(async (channel, data) => {
+        if (channel === 'get-trade-quote') throw new Error('bridge down');
+        return baseInvoke(channel, data);
+      });
+
+      await tradeModal.openTradeModal(createStation());
+
+      expect(document.querySelector('#goods-to-buy #good-price').textContent).toBe('Unable to price this trade');
+      expect(window.logger.error).toHaveBeenCalledWith('Error requesting trade quote:', expect.any(Error));
+    });
+
+    test('an IPC failure while trading is shown in the trade error', async () => {
+      setupTradeApi();
+      const baseInvoke = mockApi.invoke.getMockImplementation();
+      mockApi.invoke.mockImplementation(async (channel, data) => {
+        if (channel === 'trade-goods') throw new Error('bridge down');
+        return baseInvoke(channel, data);
+      });
+
+      await tradeModal.openTradeModal(createStation());
+      document.querySelector('#goods-to-buy .trade-quantity').value = '1';
+      document.querySelector('#goods-to-buy .trade-btn').click();
+      await flush();
+
+      expect(document.getElementById('trade-error').textContent).toBe('Unable to complete this trade');
+    });
+
+    test('an empty quantity is refused without calling the main process', async () => {
+      setupTradeApi();
+
+      await tradeModal.openTradeModal(createStation());
+      document.querySelector('#goods-to-buy .trade-quantity').value = '';
       document.querySelector('#goods-to-buy .trade-btn').click();
 
       expect(document.getElementById('trade-error').textContent).toBe('Please enter a quantity greater than 0.');

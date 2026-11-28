@@ -500,11 +500,9 @@ class StellarObject {
     }
 
     this.buildingCredits = localCredits - localCreditsToSpend;
+    // TODO(M0.6): buy these goods through quote() instead of taking them from stock for free.
     Object.entries(requiredGoods).forEach(([goodName, quantity]) => {
-      availableGoods[goodName] -= quantity;
-      if (availableGoods[goodName] <= 0) {
-        delete availableGoods[goodName];
-      }
+      this.adjustMarketStock(goodName, -quantity);
     });
 
     return {
@@ -585,6 +583,48 @@ class StellarObject {
     const removed = Math.min(count, this.fighters);
     this.fighters -= removed;
     return removed;
+  }
+
+  /**
+   * Units of a good in this object's market.
+   * @param {string} goodName - Good id.
+   * @returns {number} Stock, or 0 when there is no market or none of the good.
+   * @example
+   * const wheat = world.getMarketStock('wheat');
+   */
+  getMarketStock(goodName) {
+    return this.marketState?.inventory?.[goodName] || 0;
+  }
+
+  /**
+   * Add units to (positive) or take units from (negative) this object's market stock.
+   * A good whose stock reaches 0 is removed from the inventory, as the market stocks it afresh.
+   * @param {string} goodName - Good id.
+   * @param {number} delta - Whole units to add (or remove, when negative).
+   * @returns {number} New stock level.
+   * @throws {Error} When there is no market, delta is not an integer, or stock would go below 0.
+   * @example
+   * world.adjustMarketStock('wheat', -10); // a trader bought 10
+   */
+  adjustMarketStock(goodName, delta) {
+    if (!this.marketState) {
+      throw new Error(`Stellar object ${this.id} has no market`);
+    }
+    if (!Number.isInteger(delta)) {
+      throw new Error(`Market stock change must be a whole number, got ${delta}`);
+    }
+
+    const next = this.getMarketStock(goodName) + delta;
+    if (next < 0) {
+      throw new Error(`Market stock of ${goodName} at ${this.id} cannot go below 0`);
+    }
+
+    if (next === 0) {
+      delete this.marketState.inventory[goodName];
+    } else {
+      this.marketState.inventory[goodName] = next;
+    }
+    return next;
   }
 
   /**

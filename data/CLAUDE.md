@@ -19,6 +19,14 @@ here.** Older language-independent keys (`starting_credits`, `food_per_person`,
 `population_growth_divisor`, the non-text parts of `starting_system`) still live in
 `game_settings.json` until a PR moves them along with their readers; the TODO is in `src/internals.js`.
 
+**Every key is documented in two places, in the PR that adds it** (#47):
+- a `comment` object inside its block, keyed by the value's name: what it controls in game terms, units,
+  a sensible range, what breaks outside it, and what it interacts with. Readers ignore `comment`
+- a row in `docs/TUNING.md`, the guide for people tinkering with the game
+
+Code reading a key keeps a default for missing or invalid values, and a test checks the shipped file
+matches it (see `getPricingTuning` in `src/pricing.js`).
+
 ## Reading content files
 
 Use `loadContent(fileName, dataDirectory)` from `src/contentCache.js`, not `fs.readFileSync`.

@@ -135,6 +135,25 @@ function registerIpcHandlers(dependencies) {
     );
   }
 
+  /**
+   * Resolve a localized message, with token substitution, for an IPC result.
+   * @param {string} messageKey - Dot-path key in game_messages.json.
+   * @param {Object} [vars={}] - Token values.
+   * @param {string} [fallback=''] - Text used only when the key is missing.
+   * @returns {string} Localized text.
+   * @example
+   * return { success: false, message: getMessageText('errors.no_active_game', {}, 'No active game') };
+   */
+  function getMessageText(messageKey, vars = {}, fallback = '') {
+    return getLocalizedGameMessage(
+      gameSettings.data_directory || 'data/default/en-us',
+      messageKey,
+      vars,
+      fallback,
+      { baseDir, logger }
+    );
+  }
+
   // IPC: Open or focus the new game setup modal window.
   ipcMain.on('open-new-game', () => {
     try {
@@ -681,44 +700,40 @@ function registerIpcHandlers(dependencies) {
     event.reply('build-result', result);
   });
 
-  // IPC: Calculate market price for a good at a specific location.
-  ipcMain.handle('get-market-price', (event, { stellarObjectId, goodName, priceType }) => {
+  // IPC: Price an order at a stellar object without carrying it out.
+  ipcMain.handle('get-trade-quote', (event, quoteData = {}) => {
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      return null;
+      return { success: false, message: getMessageText('errors.no_active_game', {}, 'No active game') };
     }
 
     try {
-      const stellarObject = currentGame.getUniverse().stellarObjects.find(obj => obj.id === stellarObjectId);
-      if (!stellarObject) {
-        logger.error('Stellar object not found:', stellarObjectId);
-        return null;
-      }
-      return currentGame.calculateMarketPrice(stellarObject, goodName, priceType);
+      const { stellarObjectId, goodName, quantity, side } = quoteData;
+      return currentGame.quoteTrade(stellarObjectId, goodName, quantity, side);
     } catch (error) {
-      logger.error('Error calculating market price:', error);
-      return null;
+      logger.error('Error quoting trade:', error);
+      return { success: false, message: getMessageText('errors.quote_failed', {}, 'Unable to price this trade') };
     }
   });
 
-  // IPC: Execute a buy or sell goods trade action.
-  ipcMain.handle('trade-goods', (event, tradeData) => {
+  // IPC: Execute a buy or sell trade at the quoted total. The market prices it server-side.
+  ipcMain.handle('trade-goods', (event, tradeData = {}) => {
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      return { success: false, message: 'No active game' };
+      return { success: false, message: getMessageText('errors.no_active_game', {}, 'No active game') };
     }
 
-    const { action, goodName, quantity, price, stellarObjectId } = tradeData;
+    const { action, goodName, quantity, stellarObjectId } = tradeData;
 
     if (action === 'buy') {
-      return currentGame.buyGood(stellarObjectId, goodName, quantity, price);
+      return currentGame.buyGood(stellarObjectId, goodName, quantity);
     }
 
     if (action === 'sell') {
-      return currentGame.sellGood(stellarObjectId, goodName, quantity, price);
+      return currentGame.sellGood(stellarObjectId, goodName, quantity);
     }
 
-    return { success: false, message: 'Invalid trade action' };
+    return { success: false, message: getMessageText('market.invalid_side', {}, 'Invalid trade action') };
   });
 
   // IPC: Load passengers at current location.

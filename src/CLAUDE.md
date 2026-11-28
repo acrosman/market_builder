@@ -59,7 +59,7 @@ Overview of src files. These are backend modules that only run on the main proce
   - **Fighters**: Integer count stored directly, starts at 0, modified via `addFighters()`
   - **Market/Shipyard State**: Objects tracking inventory, prices, construction queues when capability enabled
   - **Productivity Modifiers**: 0-10 ratings for `metal`, `food`, `chemicals`, `energy` - modify production building effectiveness
-  - Methods: `addBuilding(type, buildingsData)` (queues construction), `removeBuilding()`, `getShieldStrength()`, `getCannonStrength()`, `addFighters()`, `updatePopulation()`, `calculateValue()`, `onTick(data)` (automatic time-based updates)
+  - Methods: `addBuilding(type, buildingsData)` (queues construction), `removeBuilding()`, `getMarketStock()`, `adjustMarketStock()`, `getShieldStrength()`, `getCannonStrength()`, `addFighters()`, `updatePopulation()`, `calculateValue()`, `onTick(data)` (automatic time-based updates)
   - **EventBus Integration**: Subscribes to tick events during game initialization for automatic updates (population growth, construction advancement)
 
 - **src/corporation.js** - Economic entities
@@ -67,13 +67,22 @@ Overview of src files. These are backend modules that only run on the main proce
   - Asset valuation methods
   - Player and NPC corporations
 
-- **src/market.js** - Market and trading system
-  - `Market` class: Manages all trading, pricing, and market initialization
-  - Methods: `initializeMarkets()`, `updatePrices()`, `processTrade()`
-  - Populates `marketState` for stellar objects with market capability
-  - Determines which goods to stock based on productivity modifiers
-  - Dynamic pricing based on supply/demand
-  - Integrates with stellar objects' productivity ratings
+- **src/market.js** - Market stocking and trades
+  - `Market` class (built by `Game` with its internals): `initializeMarkets()`, `quoteTrade()`,
+    `buyGood()`, `sellGood()`, `calculateCargoUsed()`
+  - Trades require the trader to be docked at or landed on the market, then go through at the quoted total.
+    Results carry a localized `message` from `market.*` in `game_messages.json`
+  - Market stock changes go through `StellarObject.adjustMarketStock()`, never direct inventory writes
+
+- **src/pricing.js** - All pricing. Pure functions, no I/O
+  - `pricingContext(world, good, goodsData, internals)`, `unitPrice(stock, ctx, side)` (unrounded),
+    `quote(world, good, quantity, side, goodsData, internals)`
+  - **Every trade path prices through `quote()`**: player trades now, and construction materials, factory
+    inputs and sales of output as they arrive. Don't compute a price any other way
+  - Invariants the round-trip regression test relies on: the buy price never rises with stock, the sell
+    ratio is at most `MAX_SELL_RATIO` (0.8), `walletFactor` is at most 1, chunks are priced at the end that
+    favours the market, and only the total is rounded (buys up, sells down)
+  - Tuning is the `pricing` block of `data/game_internals.json`; see `docs/TUNING.md`
 
 - **src/persistence.js** - Save and load
   - `getSaveData(game)`, `saveGame(game, filename)`, `loadGame(saveDataOrFilename)`

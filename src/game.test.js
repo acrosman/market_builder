@@ -1227,6 +1227,24 @@ describe('Game Module', () => {
       const result = game.sellGood(1, 'wheat', 5);
       expect(result.success).toBe(false);
     });
+
+    test('a buy charges exactly the quoted total and moves the stock', () => {
+      const player = game.getPlayer();
+      const creditsBefore = player.credits;
+      const quoted = game.quoteTrade(1, 'wheat', 5, 'buy');
+
+      const result = game.buyGood(1, 'wheat', 5);
+
+      expect(result).toEqual(expect.objectContaining({ success: true, total: quoted.total }));
+      expect(player.credits).toBe(creditsBefore - quoted.total);
+      expect(game.findStellarObject(1).getMarketStock('wheat')).toBe(95);
+    });
+
+    test('trading is refused when the player has taken off', () => {
+      game.getPlayer().landedOn = null;
+      const result = game.buyGood(1, 'wheat', 5);
+      expect(result).toEqual(expect.objectContaining({ success: false, reason: 'not_at_location' }));
+    });
   });
 
 
@@ -1495,23 +1513,13 @@ describe('Game Module', () => {
       });
     });
 
-    describe('calculateMarketPrice', () => {
+    describe('quoteTrade', () => {
       test('delegates to the market manager', () => {
-        const stellarObject = { id: 1 };
-        const marketSpy = jest.spyOn(game.getMarket(), 'calculateMarketPrice').mockReturnValue(42);
+        const quoted = { success: true, total: 42 };
+        const marketSpy = jest.spyOn(game.getMarket(), 'quoteTrade').mockReturnValue(quoted);
 
-        expect(game.calculateMarketPrice(stellarObject, 'wheat', 'sell')).toBe(42);
-        expect(marketSpy).toHaveBeenCalledWith(stellarObject, 'wheat', 'sell');
-
-        marketSpy.mockRestore();
-      });
-
-      test('defaults to buy pricing', () => {
-        const stellarObject = { id: 1 };
-        const marketSpy = jest.spyOn(game.getMarket(), 'calculateMarketPrice').mockReturnValue(7);
-
-        expect(game.calculateMarketPrice(stellarObject, 'wheat')).toBe(7);
-        expect(marketSpy).toHaveBeenCalledWith(stellarObject, 'wheat', 'buy');
+        expect(game.quoteTrade(1, 'wheat', 3, 'sell')).toBe(quoted);
+        expect(marketSpy).toHaveBeenCalledWith(1, 'wheat', 3, 'sell');
 
         marketSpy.mockRestore();
       });

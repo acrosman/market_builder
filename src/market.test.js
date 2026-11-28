@@ -128,6 +128,7 @@ describe('Market Class', () => {
 
       const market = new Market(universe, settings);
       const player = new Player('Test Captain', settings);
+player.landedOn = 2;
 
       const result = market.buyGood(player, 2, 'wheat', 10);
 
@@ -171,8 +172,7 @@ describe('Market Class', () => {
       const result = market.buyGood(player, 1, 'unknown_item', 10);
 
       expect(result.success).toBe(false);
-      // Unknown goods show as 0 available inventory
-      expect(result.message).toContain('Only 0 units available');
+      expect(result.message).toBe('Unknown good');
     });
   });
 
@@ -244,6 +244,7 @@ describe('Market Class', () => {
 
       const market = new Market(universe, settings);
       const player = new Player('Test Captain', settings);
+      player.landedOn = 2;
       player.cargo.wheat = 10;
 
       const result = market.sellGood(player, 2, 'wheat', 10);
@@ -330,208 +331,6 @@ describe('Market Class', () => {
     });
   });
 
-  describe('calculateMarketPrice', () => {
-    test('calculates prices based on supply and demand', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-
-      const price = market.calculateMarketPrice(stellarObject, 'wheat', 'buy');
-
-      expect(price).toBeGreaterThan(0);
-      expect(typeof price).toBe('number');
-    });
-
-    test('sell prices are lower than buy prices', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-
-      const buyPrice = market.calculateMarketPrice(stellarObject, 'wheat', 'buy');
-      const sellPrice = market.calculateMarketPrice(stellarObject, 'wheat', 'sell');
-
-      expect(sellPrice).toBeLessThan(buyPrice);
-    });
-
-    test('returns 0 for unknown goods', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-
-      const price = market.calculateMarketPrice(stellarObject, 'unknown_good', 'buy');
-
-      expect(price).toBe(0);
-    });
-
-    test('prices general category goods with fixed ideal stock (line 141)', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-      stellarObject.marketState.inventory = { furniture: 10 };
-
-      // furniture is general/finished → idealStock = 25, stockRatio = 0.4 < 0.5
-      const price = market.calculateMarketPrice(stellarObject, 'furniture', 'buy');
-
-      expect(price).toBeGreaterThan(0);
-    });
-
-    test('prices military category goods with fixed ideal stock', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-      stellarObject.marketState.inventory = { smallFighters: 5 };
-
-      const price = market.calculateMarketPrice(stellarObject, 'smallFighters', 'buy');
-
-      expect(price).toBeGreaterThan(0);
-    });
-
-    test('intermediate goods use productivityModifier * 20 as ideal stock (lines 146-147)', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-      stellarObject.marketState.inventory = { flour: 50 };
-
-      // flour is food/intermediate → idealStock = 7 * 20 = 140
-      const price = market.calculateMarketPrice(stellarObject, 'flour', 'buy');
-
-      expect(price).toBeGreaterThan(0);
-    });
-
-    test('finished goods use productivityModifier * 10 as ideal stock (lines 148-149)', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-      stellarObject.marketState.inventory = { bread: 30 };
-
-      // bread is food/finished → idealStock = 7 * 10 = 70
-      const price = market.calculateMarketPrice(stellarObject, 'bread', 'buy');
-
-      expect(price).toBeGreaterThan(0);
-    });
-
-    test('applies below-ideal supply factor when stockRatio is 0.5-1.0 (lines 165-167)', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-      // wheat food/raw, modifier=7, idealStock=350; ratio=200/350≈0.571 → stockRatio<1.0 branch
-      stellarObject.marketState.inventory = { wheat: 200 };
-
-      const price = market.calculateMarketPrice(stellarObject, 'wheat', 'buy');
-
-      expect(price).toBeGreaterThan(0);
-    });
-
-    test('applies above-ideal supply factor when stockRatio is 1.0-2.0 (lines 168-170)', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-      // ratio=500/350≈1.43 → stockRatio<2.0 branch
-      stellarObject.marketState.inventory = { wheat: 500 };
-
-      const price = market.calculateMarketPrice(stellarObject, 'wheat', 'buy');
-
-      expect(price).toBeGreaterThan(0);
-    });
-
-    test('applies oversupply factor when stockRatio >= 2.0 (lines 171-174)', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-      // ratio=800/350≈2.29 → oversupply branch
-      stellarObject.marketState.inventory = { wheat: 800 };
-
-      const price = market.calculateMarketPrice(stellarObject, 'wheat', 'buy');
-
-      expect(price).toBeGreaterThan(0);
-    });
-
-    test('returns elevated price when no local production but stock exists (lines 175-177)', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-      // Set food modifier to 0 → idealStock = 0 * 50 = 0, but stock > 0
-      stellarObject.productivityModifiers = { food: 0 };
-      stellarObject.marketState.inventory = { wheat: 5 };
-
-      const price = market.calculateMarketPrice(stellarObject, 'wheat', 'buy');
-
-      expect(price).toBeGreaterThan(0);
-    });
-
-    test('returns 0 when no local production and no stock (lines 178-180)', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-      // Set food modifier to 0 → idealStock = 0, and no wheat in inventory
-      stellarObject.productivityModifiers = { food: 0 };
-      stellarObject.marketState.inventory = {};
-
-      const price = market.calculateMarketPrice(stellarObject, 'wheat', 'buy');
-
-      expect(price).toBe(0);
-    });
-
-    test('applies excellent production factor when modifier >= 8 (line 188)', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-      stellarObject.productivityModifiers = { food: 9 };
-      // idealStock = 9 * 50 = 450; stockRatio = 100/450 ≈ 0.22 < 0.25
-      stellarObject.marketState.inventory = { wheat: 100 };
-
-      const price = market.calculateMarketPrice(stellarObject, 'wheat', 'buy');
-
-      expect(price).toBeGreaterThan(0);
-    });
-
-    test('applies moderate production factor when modifier is 4-5 (lines 191-192)', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-      stellarObject.productivityModifiers = { food: 5 };
-      // idealStock = 5 * 50 = 250; stock = 100, ratio = 0.4 < 0.5
-      stellarObject.marketState.inventory = { wheat: 100 };
-
-      const price = market.calculateMarketPrice(stellarObject, 'wheat', 'buy');
-
-      expect(price).toBeGreaterThan(0);
-    });
-
-    test('applies limited production factor when modifier is 2-3 (lines 193-194)', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-      stellarObject.productivityModifiers = { food: 3 };
-      stellarObject.marketState.inventory = { wheat: 100 };
-
-      const price = market.calculateMarketPrice(stellarObject, 'wheat', 'buy');
-
-      expect(price).toBeGreaterThan(0);
-    });
-
-    test('applies very limited production factor when modifier is 1 (lines 195-196)', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-      stellarObject.productivityModifiers = { food: 1 };
-      stellarObject.marketState.inventory = { wheat: 100 };
-
-      const price = market.calculateMarketPrice(stellarObject, 'wheat', 'buy');
-
-      expect(price).toBeGreaterThan(0);
-    });
-
-    test('applies no-production factor when modifier is 0 but stock exists (lines 197-198)', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-      stellarObject.productivityModifiers = { food: 0 };
-      // idealStock = 0, currentStock > 0 → supplyFactor branch already sets price > 0
-      stellarObject.marketState.inventory = { wheat: 5 };
-
-      const price = market.calculateMarketPrice(stellarObject, 'wheat', 'buy');
-
-      expect(price).toBeGreaterThan(0);
-    });
-
-    test('sell: applies better ratio when market needs goods (stockRatio 0.5-1.0) (lines 217-219)', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-      // ratio = 200/350 ≈ 0.571 → 0.5 <= ratio < 1.0 sell branch
-      stellarObject.marketState.inventory = { wheat: 200 };
-
-      const price = market.calculateMarketPrice(stellarObject, 'wheat', 'sell');
-
-      expect(price).toBeGreaterThan(0);
-    });
-
-    test('sell: applies reduced ratio when market is somewhat oversupplied (stockRatio 1.0-2.0) (lines 220-222)', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-      // ratio = 500/350 ≈ 1.43 → 1.0 <= ratio < 2.0 sell branch
-      stellarObject.marketState.inventory = { wheat: 500 };
-
-      const price = market.calculateMarketPrice(stellarObject, 'wheat', 'sell');
-
-      expect(price).toBeGreaterThan(0);
-    });
-
-    test('sell: applies minimum ratio when market is very oversupplied (stockRatio >= 2.0) (lines 223-225)', () => {
-      const { market, stellarObject } = createTestMarketSetup();
-      // ratio = 800/350 ≈ 2.29 → oversupply sell branch
-      stellarObject.marketState.inventory = { wheat: 800 };
-
-      const price = market.calculateMarketPrice(stellarObject, 'wheat', 'sell');
-
-      expect(price).toBeGreaterThan(0);
-    });
-  });
-
   describe('initializeMarkets (additional)', () => {
     test('skips stellar objects that have no market capability (line 40)', () => {
       const { market, universe } = createTestMarketSetup();
@@ -575,6 +374,98 @@ describe('Market Class', () => {
       const cargoUsed = market.calculateCargoUsed(player);
 
       expect(cargoUsed).toBeCloseTo(0.05, 5);
+    });
+  });
+
+  describe('quotes and trade rules', () => {
+    test('quoteTrade returns the pricing quote for a known object', () => {
+      const { market } = createTestMarketSetup();
+      const q = market.quoteTrade(1, 'wheat', 10, 'buy');
+      expect(q).toEqual(expect.objectContaining({ success: true, quantity: 10, side: 'buy', stockBefore: 100, stockAfter: 90 }));
+      expect(q.total).toBeGreaterThan(0);
+    });
+
+    test('quoteTrade localizes failures', () => {
+      const { market } = createTestMarketSetup();
+      expect(market.quoteTrade(999, 'wheat', 1, 'buy'))
+        .toEqual({ success: false, reason: 'stellar_object_missing', message: 'Stellar object not found' });
+      expect(market.quoteTrade(1, 'wheat', 500, 'buy'))
+        .toEqual({ success: false, reason: 'insufficient_stock', message: 'Only 100 units available' });
+      expect(market.quoteTrade(1, 'wheat', -2, 'sell').message).toBe('Enter a whole number of units greater than 0');
+    });
+
+    test('a buy charges the quoted total and reports it', () => {
+      const { market, player } = createTestMarketSetup();
+      const before = player.credits;
+      const { total } = market.quoteTrade(1, 'wheat', 10, 'buy');
+
+      const result = market.buyGood(player, 1, 'wheat', 10);
+
+      expect(result.total).toBe(total);
+      expect(player.credits).toBe(before - total);
+      expect(result.message).toBe(`Bought 10 units of Wheat for ${total} credits`);
+    });
+
+    test('a sale pays the quoted total and reports it', () => {
+      const { market, player } = createTestMarketSetup();
+      player.cargo.wheat = 10;
+      const before = player.credits;
+      const { total } = market.quoteTrade(1, 'wheat', 10, 'sell');
+
+      const result = market.sellGood(player, 1, 'wheat', 10);
+
+      expect(player.credits).toBe(before + total);
+      expect(result.message).toBe(`Sold 10 units of Wheat for ${total} credits`);
+    });
+
+    test('buying the whole stock removes the good from the market', () => {
+      const { market, player, stellarObject } = createTestMarketSetup();
+      player.credits = 1_000_000;
+
+      expect(market.buyGood(player, 1, 'bread', 20).success).toBe(true);
+      expect(stellarObject.marketState.inventory).not.toHaveProperty('bread');
+    });
+
+    test.each(['buyGood', 'sellGood'])('%s is refused when the player is not at the market', (method) => {
+      const { market, player } = createTestMarketSetup();
+      player.landedOn = null;
+      player.cargo.wheat = 10;
+
+      const result = market[method](player, 1, 'wheat', 5);
+
+      expect(result).toEqual({ success: false, reason: 'not_at_location', message: 'You must be docked or landed here to trade' });
+    });
+
+    test('a player docked at a station can trade there', () => {
+      const { market, player } = createTestMarketSetup();
+      player.landedOn = null;
+      player.dockedAt = 1;
+
+      expect(market.buyGood(player, 1, 'wheat', 5).success).toBe(true);
+    });
+
+    test('a fractional quantity is refused before anything moves', () => {
+      const { market, player, stellarObject } = createTestMarketSetup();
+      const before = player.credits;
+
+      const result = market.buyGood(player, 1, 'wheat', 2.5);
+
+      expect(result.reason).toBe('invalid_quantity');
+      expect(player.credits).toBe(before);
+      expect(stellarObject.getMarketStock('wheat')).toBe(100);
+    });
+
+    test('regression: buying out a good and selling it straight back loses at least 20%', () => {
+      const { market, player } = createTestMarketSetup();
+      player.credits = 1_000_000;
+      const before = player.credits;
+
+      const bought = market.buyGood(player, 1, 'wheat', 100);
+      const sold = market.sellGood(player, 1, 'wheat', 100);
+
+      expect(bought.success && sold.success).toBe(true);
+      expect(sold.total).toBeLessThanOrEqual(bought.total * 0.8);
+      expect(before - player.credits).toBe(bought.total - sold.total);
     });
   });
 });
