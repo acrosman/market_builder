@@ -8,6 +8,8 @@ const { Market } = require('./market');
 const { getLocalizedGameMessage } = require('./gameMessages');
 const { createLogger } = require('./logger');
 const { createConstructionCreditSupport } = require('./stellarObject');
+const { loadContent } = require('./contentCache');
+const { loadInternals } = require('./internals');
 
 const logger = createLogger('Game');
 
@@ -74,15 +76,20 @@ class Game {
    * Create a game session.
    * @param {Object} universe - Universe instance holding systems and stellar objects.
    * @param {Object} settings - Resolved game settings.
+   * @param {Object} [internals] - Language-independent tuning from
+   *   `data/game_internals.json`. Defaults to the shipped file; pass a fixture in tests.
    * @example
    * const game = new Game(universe, gameSettings);
+   * const tuned = new Game(universe, gameSettings, { schemaVersion: 1 });
    */
-  constructor(universe, settings) {
+  constructor(universe, settings, internals = loadInternals()) {
     assertObject(universe, 'universe');
     assertObject(settings, 'settings');
+    assertObject(internals, 'internals');
 
     this.universe = universe;
     this.settings = settings;
+    this.internals = internals;
     this.player = null;
     this.npcs = [];
     this.corporations = []; // List of all corporations in the game
@@ -114,6 +121,18 @@ class Game {
    */
   getSettings() {
     return this.settings;
+  }
+
+  /**
+   * Get the language-independent tuning for this game session.
+   * Read-only: the shipped file is a shared, frozen object, and internals are
+   * never saved, so a loaded game always uses the current file.
+   * @returns {Object} Internals from `data/game_internals.json`.
+   * @example
+   * const version = game.getInternals().schemaVersion;
+   */
+  getInternals() {
+    return this.internals;
   }
 
   /**
@@ -601,8 +620,7 @@ class Game {
    * const buildings = game.getBuildingsData();
    */
   getBuildingsData() {
-    const buildingsPath = path.join(__dirname, '..', this.getDataDirectory(), 'buildings.json');
-    return JSON.parse(fs.readFileSync(buildingsPath, 'utf-8'));
+    return loadContent('buildings', this.getDataDirectory());
   }
 
   /**
@@ -1046,8 +1064,7 @@ class Game {
     // Check cargo capacity (10 people per ton)
     const cargoNeeded = requestedCount / 10;
     const currentCargo = this.calculateCargoUsed();
-    const shipsPath = path.join(__dirname, '..', this.getDataDirectory(), 'ships.json');
-    const shipsData = JSON.parse(fs.readFileSync(shipsPath, 'utf-8'));
+    const shipsData = loadContent('ships', this.getDataDirectory());
     const cargoCapacity = shipsData[player.ship].cargoCapacity;
 
     if (currentCargo + cargoNeeded > cargoCapacity) {

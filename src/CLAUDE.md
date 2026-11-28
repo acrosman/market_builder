@@ -6,8 +6,9 @@ Overview of src files. These are backend modules that only run on the main proce
   - Uses `EventBus` for tick events
   - **Accessors**: All `Game` state is reached through accessor methods. Never read or
     write `game.player`, `game.universe`, `game.turn`, etc. directly from outside the class.
-    - Read: `getUniverse()`, `getSettings()`, `getDataDirectory()`, `getEventBus()`, `getMarket()`,
-      `getPlayer()`, `getNPCs()`, `getCorporations()`, `getTurn()`, `getTicks()`, `getExploredSystems()`
+    - Read: `getUniverse()`, `getSettings()`, `getInternals()`, `getDataDirectory()`, `getEventBus()`,
+      `getMarket()`, `getPlayer()`, `getNPCs()`, `getCorporations()`, `getTurn()`, `getTicks()`,
+      `getExploredSystems()`
     - Write: `setPlayer()`, `setNPCs()`, `addNPC()`, `setCorporations()`,
       `addCorporation()`, `setTurn()`, `setTicks()`, `setExploredSystems()`, `addExploredSystem()`
     - `universe`, `settings`, `eventBus`, and `market` are session-scoped collaborators set
@@ -72,6 +73,18 @@ Overview of src files. These are backend modules that only run on the main proce
   - Determines which goods to stock based on productivity modifiers
   - Dynamic pricing based on supply/demand
   - Integrates with stellar objects' productivity ratings
+
+- **src/contentCache.js** - Cached loader for content files under `data/`
+  - `loadContent(fileName, dataDirectory)` returns parsed, deep-frozen JSON, cached by path
+  - **Use this instead of `fs.readFileSync` for content files.** They never change while the
+    game runs. Treat what it returns as read-only and copy before modifying
+  - Deliberately not used for save files (always read fresh), `universe.js` name lookups
+    (re-read on purpose so tests can vary the name pools), or `windowManager.js` (its tests mock `fs`)
+
+- **src/internals.js** - `loadInternals()` reads `data/game_internals.json`, the
+  language-independent tuning (issue #24). `Game` takes it as an optional third constructor
+  argument (defaulting to the shipped file) and exposes it through `getInternals()`. Internals are
+  never written to save files. New tuning values go here, not in `game_settings.json`
 
 - **src/eventBus.js** - Pub/sub event system
   - **Direct listener methods**: `on(eventName, callback)`, `once()`, `emit()`, `clear()`, `listenerCount()`

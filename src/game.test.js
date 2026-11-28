@@ -1678,6 +1678,27 @@ describe('Game Module', () => {
         expect(() => new Game(mockUniverse, null)).toThrow(TypeError);
         expect(() => new Game(mockUniverse, 'settings')).toThrow(TypeError);
       });
+
+      test('rejects a non-object internals value', () => {
+        expect(() => new Game(mockUniverse, mockSettings, null)).toThrow(TypeError);
+        expect(() => new Game(mockUniverse, mockSettings, 'internals')).toThrow(TypeError);
+      });
+    });
+
+    describe('internals', () => {
+      test('defaults to the shipped data/game_internals.json', () => {
+        expect(game.getInternals().schemaVersion).toBe(1);
+      });
+
+      test('uses the internals passed to the constructor', () => {
+        const fixture = { schemaVersion: 1, testValue: 42 };
+        const tuned = new Game(mockUniverse, mockSettings, fixture);
+        expect(tuned.getInternals()).toBe(fixture);
+      });
+
+      test('is never written to save data', () => {
+        expect(game.getSaveData()).not.toHaveProperty('internals');
+      });
     });
 
     describe('universe and settings', () => {
