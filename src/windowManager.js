@@ -547,8 +547,69 @@ function registerIpcHandlers(dependencies) {
     return { success: false, filePath: null };
   });
 
-  // IPC: Load a saved game file and open gameplay window.
+  /**
+   * Whether an IPC event came from a game window, as opposed to the main menu.
+   * A game window refreshes itself on `load-game-result`, so it must not get a
+   * second window opened behind it.
+   * @param {Object} sender - `event.sender` (Electron WebContents).
+   * @returns {boolean} True when the sender is showing `game.html`.
+   * @example
+   * const fromGameWindow = isGameWindowSender(event.sender);
+   */
+  function isGameWindowSender(sender) {
+    const url = typeof sender?.getURL === 'function' ? sender.getURL() : '';
+    return typeof url === 'string' && url.endsWith('/game.html');
+  }
+
+  /**
+   * Resolve the player-facing reason a load failed.
+   * @param {Error} error - The load failure.
+   * @returns {string} Localized reason, inserted into `save_load.load_failed`.
+   * @example
+   * const reason = describeLoadFailure(error);
+   */
+  function describeLoadFailure(error) {
+    const dataDir = gameSettings.data_directory || 'data/default/en-us';
+    if (error?.code === 'UNSUPPORTED_SAVE_VERSION') {
+      return getLocalizedGameMessage(
+        dataDir,
+        'save_load.unsupported_version',
+        {},
+        'This save was made by an older version of the game and cannot be loaded',
+        { baseDir, logger }
+      );
+    }
+    return getLocalizedGameMessage(dataDir, 'save_load.load_error', {}, 'Error loading game', { baseDir, logger });
+  }
+
+  /**
+   * Show a load failure in a native dialog. Used when the load started from the
+   * main menu, which has no console to print messages to.
+   * @param {string} reason - Localized failure reason.
+   * @returns {void}
+   * @example
+   * showLoadErrorDialog('The save file could not be read');
+   */
+  function showLoadErrorDialog(reason) {
+    try {
+      const { dialog } = require('electron');
+      const message = getLocalizedGameMessage(
+        gameSettings.data_directory || 'data/default/en-us',
+        'save_load.load_failed',
+        { reason },
+        `Failed to load game: ${reason}`,
+        { baseDir, logger }
+      );
+      dialog.showMessageBox(getMainWindow(), { type: 'error', message });
+    } catch (dialogError) {
+      logger.error('Error showing load failure dialog:', dialogError);
+    }
+  }
+
+  // IPC: Load a saved game file. Opens a gameplay window only when the request came from
+  // the main menu; a game window that loads a save refreshes itself instead.
   ipcMain.on('load-game', (event, saveFilePath) => {
+    const fromGameWindow = isGameWindowSender(event.sender);
     try {
       const saveData = JSON.parse(fs.readFileSync(saveFilePath, 'utf-8'));
       const loadedGame = Game.loadGame(saveData);
@@ -558,10 +619,16 @@ function registerIpcHandlers(dependencies) {
       setCurrentGame(loadedGame);
       currentUniverse = loadedGame.getUniverse() || null;
       event.reply('load-game-result', { success: true });
-      openGameWindow();
+      if (!fromGameWindow) {
+        openGameWindow();
+      }
     } catch (error) {
       logger.error('Error loading game:', error);
-      event.reply('load-game-error', { reason: 'Error loading game' });
+      const reason = describeLoadFailure(error);
+      event.reply('load-game-error', { reason });
+      if (!fromGameWindow) {
+        showLoadErrorDialog(reason);
+      }
     }
   });
 
