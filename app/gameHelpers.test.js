@@ -1,4 +1,10 @@
-const { calculateCargoMass, replaceMessageVariables, loadTemplate, logClientError } = require('./gameHelpers');
+const {
+  calculateCargoMass,
+  replaceMessageVariables,
+  loadTemplate,
+  logClientError,
+  applyMessageLabels
+} = require('./gameHelpers');
 
 describe('gameHelpers', () => {
   describe('calculateCargoMass', () => {
@@ -162,6 +168,43 @@ describe('gameHelpers', () => {
       logClientError('Example message', new Error('example'));
 
       expect(consoleErrorSpy).toHaveBeenCalledWith('Example message', expect.any(Error));
+    });
+  });
+
+  describe('applyMessageLabels', () => {
+    afterEach(() => {
+      document.body.innerHTML = '';
+    });
+
+    test('fills each data-message element with its resolved text', async () => {
+      document.body.innerHTML = '<div id="root"><h4 data-message="a.title"></h4><button data-message="a.go"></button><p id="other">keep</p></div>';
+      const resolve = jest.fn(async (key) => ({ 'a.title': 'Title', 'a.go': 'Go' })[key]);
+
+      await applyMessageLabels(document.getElementById('root'), resolve);
+
+      expect(document.querySelector('h4').textContent).toBe('Title');
+      expect(document.querySelector('button').textContent).toBe('Go');
+      expect(document.getElementById('other').textContent).toBe('keep');
+      expect(resolve).toHaveBeenCalledTimes(2);
+    });
+
+    test('leaves an element empty when the key resolves to nothing', async () => {
+      document.body.innerHTML = '<div id="root"><span data-message="missing">stale</span></div>';
+
+      await applyMessageLabels(document.getElementById('root'), jest.fn().mockResolvedValue(''));
+
+      expect(document.querySelector('span').textContent).toBe('');
+    });
+
+    test('does nothing without a root or a resolver', async () => {
+      document.body.innerHTML = '<span data-message="a.title">stale</span>';
+      const resolve = jest.fn();
+
+      await expect(applyMessageLabels(null, resolve)).resolves.toBeUndefined();
+      await expect(applyMessageLabels(document.body, null)).resolves.toBeUndefined();
+
+      expect(resolve).not.toHaveBeenCalled();
+      expect(document.querySelector('span').textContent).toBe('stale');
     });
   });
 });

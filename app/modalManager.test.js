@@ -1,46 +1,22 @@
 const modalManager = require('./modalManager');
 const gameHelpers = require('./gameHelpers');
+const companyModal = require('./companyModal');
+const tradeModal = require('./tradeModal');
+const { getGameMessages } = require('../src/gameMessages');
+const {
+  DEFAULT_DATA_DIR,
+  setupModalDom,
+  createModalTestContext,
+  listMarkupMessageKeys
+} = require('./testFixtures');
 
 describe('modalManager', () => {
   let mockApi;
   let mockContext;
 
-  function setupDom() {
-    document.body.innerHTML = `
-      <div id="game-modal">
-        <div class="modal-content">
-          <h2 id="modal-title"></h2>
-          <div id="modal-body"></div>
-          <button id="modal-close-btn">X</button>
-        </div>
-      </div>
-    `;
-  }
-
   beforeEach(() => {
-    setupDom();
-
-    mockApi = {
-      send: jest.fn(),
-      invoke: jest.fn(),
-      receive: jest.fn(),
-      getLocationState: jest.fn(),
-      getUniverseState: jest.fn(),
-      getUniverseMapData: jest.fn(),
-      getGameData: jest.fn(),
-      getGameSettings: jest.fn()
-    };
-
-    mockContext = {
-      api: mockApi,
-      addMessage: jest.fn(),
-      resolveMessageText: jest.fn().mockResolvedValue(''),
-      updateLocationDisplay: jest.fn().mockResolvedValue(undefined),
-      updateShipStatus: jest.fn().mockResolvedValue(undefined),
-      displayStellarObjectProperties: jest.fn().mockResolvedValue(undefined),
-      executeJumpSequence: jest.fn().mockResolvedValue(undefined),
-      refreshCompanyManagementButtons: jest.fn().mockResolvedValue(undefined)
-    };
+    setupModalDom();
+    ({ mockApi, mockContext } = createModalTestContext());
 
     modalManager.init(mockContext);
 
@@ -94,6 +70,25 @@ describe('modalManager', () => {
       modal.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
       expect(modal.classList.contains('visible')).toBe(false);
+    });
+
+    test('passes the shared context plus loadModal and closeModal to each modal module', () => {
+      const companyInit = jest.spyOn(companyModal, 'init');
+      const tradeInit = jest.spyOn(tradeModal, 'init');
+
+      modalManager.init(mockContext);
+
+      for (const spy of [companyInit, tradeInit]) {
+        const ctx = spy.mock.calls[0][0];
+        expect(ctx.api).toBe(mockApi);
+        expect(ctx.resolveMessageText).toBe(mockContext.resolveMessageText);
+        expect(ctx.updateShipStatus).toBe(mockContext.updateShipStatus);
+        expect(ctx.loadModal).toBe(modalManager.loadModal);
+        expect(ctx.closeModal).toBe(modalManager.closeModal);
+      }
+
+      companyInit.mockRestore();
+      tradeInit.mockRestore();
     });
   });
 
@@ -151,6 +146,23 @@ describe('modalManager', () => {
       await modalManager.loadModal('Test', './modals/test.html', onLoad);
 
       expect(onLoad).toHaveBeenCalled();
+    });
+
+    test('fills data-message elements, including ones onLoad appended', async () => {
+      global.fetch.mockResolvedValue({
+        ok: true,
+        text: jest.fn().mockResolvedValue('<h4 data-message="trade.buy_heading"></h4><div id="rows"></div>')
+      });
+      mockContext.resolveMessageText.mockImplementation(async key => `text:${key}`);
+
+      await modalManager.loadModal('Test', './modals/test.html', async () => {
+        const button = document.createElement('button');
+        button.setAttribute('data-message', 'trade.buy');
+        document.getElementById('rows').appendChild(button);
+      });
+
+      expect(document.querySelector('h4').textContent).toBe('text:trade.buy_heading');
+      expect(document.querySelector('#rows button').textContent).toBe('text:trade.buy');
     });
 
     test('logs error and returns when fetch fails', async () => {
@@ -737,482 +749,7 @@ describe('modalManager', () => {
     });
   });
 
-  describe('openCompanyManagementModal', () => {
-    function setupCompanyManagementModal() {
-      global.fetch.mockResolvedValue({
-        ok: true,
-        text: jest.fn().mockResolvedValue(`
-          <div class="company-management-tabs">
-            <button id="company-tab-profile" data-tab="profile"></button>
-            <button id="company-tab-finance" data-tab="finance"></button>
-            <button id="company-tab-loans" data-tab="loans"></button>
-            <button id="company-tab-trade-routes" data-tab="trade-routes"></button>
-          </div>
-          <div id="company-tab-content-profile"></div>
-          <div id="company-tab-content-finance"></div>
-          <div id="company-tab-content-loans"></div>
-          <div id="company-tab-content-trade-routes"></div>
-          <span id="company-overview-total-value"></span>
-          <span id="company-overview-cash-reserves"></span>
-          <div id="company-owned-stellar-objects-list"></div>
-          <div id="company-fleet-list"></div>
-          <input id="company-name-input">
-          <textarea id="company-description-input"></textarea>
-          <span id="company-value"></span>
-          <span id="company-cash-reserves"></span>
-          <span id="company-shares-issued"></span>
-          <input id="company-dividend-rate-input" />
-          <span id="company-credit-rating"></span>
-          <span id="company-interest-rate"></span>
-          <span id="company-outstanding-debt"></span>
-          <div id="company-loans-list"></div>
-          <select id="company-loan-payment-select"></select>
-          <select id="company-loan-repayment-select"></select>
-          <button id="save-company-profile-btn"></button>
-          <button id="set-company-dividend-btn"></button>
-          <button id="issue-company-shares-btn"></button>
-          <input id="company-issue-shares-input" />
-          <button id="take-company-loan-btn"></button>
-          <input id="company-loan-amount-input" />
-          <button id="make-company-loan-payment-btn"></button>
-          <input id="company-loan-payment-amount-input" />
-          <button id="set-company-loan-repayment-btn"></button>
-          <input id="company-loan-repayment-rate-input" />
-        `)
-      });
-    }
-
-    test('loads and displays company management data', async () => {
-      setupCompanyManagementModal();
-      mockContext.resolveMessageText.mockImplementation((messageKey, vars = {}) => {
-        if (messageKey === 'company_management.modal_title') {
-          return Promise.resolve('Company Management');
-        }
-        if (messageKey === 'company_management.loans.loan_option') {
-          return Promise.resolve(`Loan #${vars.loanId} (${vars.balance})`);
-        }
-        if (messageKey === 'company_management.loans.loan_line') {
-          return Promise.resolve(`Loan #${vars.loanId}`);
-        }
-        if (messageKey === 'company_management.loans.none_outstanding') {
-          return Promise.resolve('No outstanding loans.');
-        }
-        if (messageKey === 'company_management.assets.none_stellar_objects') {
-          return Promise.resolve('No stellar objects owned.');
-        }
-        if (messageKey === 'company_management.assets.none_ships') {
-          return Promise.resolve('No ships owned.');
-        }
-        if (messageKey === 'company_management.assets.stellar_object_line') {
-          return Promise.resolve(`${vars.name} (${vars.className}) | System: ${vars.location} | Value: ${vars.value}`);
-        }
-        if (messageKey === 'company_management.assets.ship_line') {
-          return Promise.resolve(vars.shipName);
-        }
-        return Promise.resolve('');
-      });
-      mockApi.invoke.mockImplementation((channel) => {
-        if (channel === 'get-company-management-state') {
-          return Promise.resolve({
-            name: 'Trade Guild',
-            description: 'Major trade house',
-            value: 500000,
-            totalCashReserves: 30000,
-            sharesIssued: 2500,
-            dividendRate: 3.5,
-            creditRating: 'AA',
-            interestRate: 5.0,
-            outstandingDebt: 40000,
-            ownedStellarObjects: [
-              { id: 10, name: 'Farm World', className: 'Planet', location: 3, locationName: 'Helios', value: 240000 }
-            ],
-            ships: ['Freighter'],
-            loans: [
-              { id: 1, principal: 50000, remainingBalance: 40000, interestRate: 5.0, repaymentRate: 2.0 }
-            ]
-          });
-        }
-        return Promise.resolve(null);
-      });
-
-      await modalManager.openCompanyManagementModal('Trade Guild');
-
-      expect(document.getElementById('company-name-input').value).toBe('Trade Guild');
-      expect(document.getElementById('company-credit-rating').textContent).toBe('AA');
-      expect(document.getElementById('company-interest-rate').textContent).toBe('5.00%');
-      expect(document.getElementById('company-overview-total-value').textContent).toBe('500,000');
-      expect(document.getElementById('company-overview-cash-reserves').textContent).toBe('30,000');
-      expect(document.getElementById('company-owned-stellar-objects-list').textContent).toContain('Farm World');
-      expect(document.getElementById('company-fleet-list').textContent).toContain('Freighter');
-      expect(document.getElementById('company-loans-list').textContent).toContain('Loan #1');
-      expect(mockContext.refreshCompanyManagementButtons).toHaveBeenCalled();
-    });
-
-    test('save profile action invokes update-company-profile', async () => {
-      setupCompanyManagementModal();
-      mockContext.resolveMessageText.mockResolvedValue('');
-      mockApi.invoke.mockImplementation((channel) => {
-        if (channel === 'get-company-management-state') {
-          return Promise.resolve({
-            name: 'Trade Guild',
-            description: 'Major trade house',
-            value: 500000,
-            totalCashReserves: 30000,
-            sharesIssued: 2500,
-            dividendRate: 3.5,
-            creditRating: 'AA',
-            interestRate: 5.0,
-            outstandingDebt: 0,
-            ownedStellarObjects: [],
-            ships: [],
-            loans: []
-          });
-        }
-
-        if (channel === 'update-company-profile') {
-          return Promise.resolve({ success: true });
-        }
-
-        return Promise.resolve(null);
-      });
-
-      await modalManager.openCompanyManagementModal('Trade Guild');
-      document.getElementById('company-name-input').value = 'Trade Guild Prime';
-      document.getElementById('company-description-input').value = 'Updated description';
-      document.getElementById('save-company-profile-btn').click();
-      await new Promise(resolve => setTimeout(resolve, 0));
-
-      expect(mockApi.invoke).toHaveBeenCalledWith('update-company-profile', {
-        currentName: 'Trade Guild',
-        name: 'Trade Guild Prime',
-        description: 'Updated description'
-      });
-    });
-  });
-
-  describe('openBuildingsModal', () => {
-    const buildingsModalHtml = `
-      <div class="buildings-modal">
-        <h3>Buildings at <span id="buildings-location-name"></span></h3>
-        <div id="buildings-list" class="buildings-list"></div>
-      </div>
-    `;
-    const buildingItemHtml = `
-      <div class="building-item">
-        <img class="building-image" src="" alt="">
-        <div class="building-details">
-          <div class="building-name"></div>
-          <div class="building-cost"></div>
-          <div class="building-benefits"></div>
-        </div>
-        <div class="building-actions">
-          <span class="building-built-marker hidden">✓ Built</span>
-          <button class="action-btn building-build-btn" type="button">Build</button>
-        </div>
-      </div>
-    `;
-
-    test('renders building rows with built status', async () => {
-      global.fetch
-        .mockResolvedValueOnce({ ok: true, text: jest.fn().mockResolvedValue(buildingsModalHtml) })
-        .mockResolvedValueOnce({ ok: true, text: jest.fn().mockResolvedValue(buildingItemHtml) });
-      mockApi.getGameSettings.mockResolvedValue({ data_directory: 'data/default/en-us' });
-
-      await modalManager.openBuildingsModal(
-        { id: 2, name: 'Farm World' },
-        [
-          {
-            type: 'Mine',
-            image: 'images/buildings/mine.jpg',
-            buildCost: { credits: 500, goods: { metal: 10 } },
-            data: { mining: 5 },
-            isBuilt: false
-          },
-          {
-            type: 'Warehouse',
-            image: 'images/buildings/warehouse.jpg',
-            buildCost: { credits: 500 },
-            data: { storage: 1000 },
-            isBuilt: true
-          }
-        ]
-      );
-
-      const rows = document.querySelectorAll('#buildings-list .building-item');
-      expect(rows).toHaveLength(2);
-      expect(document.getElementById('buildings-location-name').textContent).toBe('Farm World');
-      expect(rows[0].querySelector('.building-build-btn').classList.contains('hidden')).toBe(false);
-      expect(rows[1].querySelector('.building-built-marker').classList.contains('hidden')).toBe(false);
-    });
-
-    test('calls navigation build handler when build is clicked', async () => {
-      global.fetch
-        .mockResolvedValueOnce({ ok: true, text: jest.fn().mockResolvedValue(buildingsModalHtml) })
-        .mockResolvedValueOnce({ ok: true, text: jest.fn().mockResolvedValue(buildingItemHtml) });
-      mockApi.getGameSettings.mockResolvedValue({ data_directory: 'data/default/en-us' });
-
-      await modalManager.openBuildingsModal(
-        { id: 2, name: 'Factory World' },
-        [
-          {
-            type: 'Factory',
-            image: 'images/buildings/factory.jpg',
-            buildCost: { credits: 2000 },
-            data: { manufactorUnits: 5 },
-            isBuilt: false
-          }
-        ]
-      );
-
-      const buildButton = document.querySelector('#buildings-list .building-build-btn');
-      buildButton.click();
-      expect(window.navigationHandlers.handleBuild).toHaveBeenCalledWith('Factory');
-    });
-  });
-
   describe('getShipValue (via openCorporationStatusModal)', () => {
-    describe('openTradeModal', () => {
-      const tradeHtml = `
-          <div class="trade-modal">
-            <h3>Trading at <span id="trade-location-name"></span></h3>
-            <div id="trade-error" class="trade-error hidden"></div>
-            <div id="goods-to-buy"></div>
-            <div id="goods-to-sell"></div>
-            <p id="passenger-info"></p>
-            <div id="passenger-controls" class="hidden">
-              <input type="number" id="passenger-count" min="0" value="0">
-              <span id="passenger-cargo-info"></span>
-              <button id="load-passengers-btn"></button>
-            </div>
-            <div id="no-passengers-info"></div>
-            <div id="passengers-in-cargo-section" class="hidden">
-              <p id="passengers-in-cargo-info"></p>
-              <input type="number" id="unload-passenger-count" min="0" value="0">
-              <span id="unload-passenger-cargo-info"></span>
-              <button id="unload-passengers-btn"></button>
-              <button id="unload-all-passengers-btn"></button>
-            </div>
-            <span id="cargo-used"></span>
-            <span id="cargo-capacity"></span>
-          </div>
-        `;
-      const tradeItemHtml = '<div class="trade-item"><span id="good-name"></span><span id="good-quantity"></span><span id="good-price"></span><input id="trade-quantity-input" type="number" class="trade-quantity"><button id="trade-btn" class="trade-btn"></button></div>';
-
-      function setupTradeApi({ cargo = {}, passengers = 0 } = {}) {
-        global.fetch
-          .mockResolvedValueOnce({ ok: true, text: jest.fn().mockResolvedValue(tradeHtml) })
-          .mockResolvedValue({ ok: true, text: jest.fn().mockResolvedValue(tradeItemHtml) });
-
-        mockApi.getLocationState.mockResolvedValue({
-          playerState: {
-            name: 'Test',
-            credits: 10000,
-            ship: 'Freighter',
-            cargo: { ...cargo, ...(passengers > 0 ? { passengers } : {}) }
-          }
-        });
-        mockApi.invoke.mockImplementation(async (channel, _data) => {
-          if (channel === 'get-ships-data') return { Freighter: { cargoCapacity: 100 } };
-          if (channel === 'get-goods-data') return { ore: { label: 'Iron Ore', value: 50, finishedMass: { mass: 1, units: 'metric tons' } } };
-          if (channel === 'get-market-price') return 55;
-          return null;
-        });
-      }
-
-      test('displays trade location name', async () => {
-        setupTradeApi({ marketInventory: { ore: 10 } });
-        const obj = {
-          id: 1,
-          name: 'Mining Station',
-          marketState: { inventory: { ore: 10 } },
-          population: { current: 500, limit: 1000 }
-        };
-        await modalManager.openTradeModal(obj);
-        expect(document.getElementById('trade-location-name').textContent).toBe('Mining Station');
-      });
-
-      test('returns early when locationState is null', async () => {
-        global.fetch.mockResolvedValueOnce({ ok: true, text: jest.fn().mockResolvedValue(tradeHtml) });
-        mockApi.getLocationState.mockResolvedValue(null);
-        await modalManager.openTradeModal({ id: 1, name: 'Station', population: { current: 0, limit: 100 } });
-        // Should not throw
-      });
-
-      test('shows no market message when no marketState', async () => {
-        setupTradeApi();
-        const obj = { id: 1, name: 'Station', marketState: null, population: { current: 100, limit: 1000 } };
-        await modalManager.openTradeModal(obj);
-        const buyDiv = document.getElementById('goods-to-buy');
-        expect(buyDiv.textContent).toContain('No market available.');
-      });
-
-      test('shows empty market message when inventory is empty', async () => {
-        setupTradeApi({ marketInventory: {} });
-        const obj = { id: 1, name: 'Station', marketState: { inventory: {} }, population: { current: 100, limit: 1000 } };
-        await modalManager.openTradeModal(obj);
-        const buyDiv = document.getElementById('goods-to-buy');
-        expect(buyDiv.textContent).toContain('No goods available for purchase.');
-      });
-
-      test('shows cargo items to sell when player has cargo', async () => {
-        setupTradeApi({ cargo: { ore: 5 } });
-        const obj = { id: 1, name: 'Station', marketState: { inventory: {} }, population: { current: 100, limit: 1000 } };
-        await modalManager.openTradeModal(obj);
-        const sellDiv = document.getElementById('goods-to-sell');
-        expect(sellDiv.textContent).not.toContain('Your cargo is empty.');
-      });
-
-      test('shows empty cargo message when no cargo to sell', async () => {
-        setupTradeApi({ cargo: {} });
-        const obj = { id: 1, name: 'Station', marketState: { inventory: {} }, population: { current: 100, limit: 1000 } };
-        await modalManager.openTradeModal(obj);
-        const sellDiv = document.getElementById('goods-to-sell');
-        expect(sellDiv.textContent).toContain('Your cargo is empty.');
-      });
-
-      test('shows no passengers info when population is too low', async () => {
-        setupTradeApi({ population: { current: 10, limit: 1000 } });
-        const obj = { id: 1, name: 'Station', marketState: null, population: { current: 10, limit: 1000 } };
-        await modalManager.openTradeModal(obj);
-        const passengerControls = document.getElementById('passenger-controls');
-        expect(passengerControls.classList.contains('hidden')).toBe(true);
-      });
-
-      test('shows passengers in cargo section when passengers on board', async () => {
-        // Override tradeHtml to include passenger-in-cargo elements
-        global.fetch
-          .mockResolvedValueOnce({
-            ok: true,
-            text: jest.fn().mockResolvedValue(`
-                <div class="trade-modal">
-                  <span id="trade-location-name"></span>
-                  <div id="trade-error" class="trade-error hidden"></div>
-                  <div id="goods-to-buy"></div>
-                  <div id="goods-to-sell"></div>
-                  <p id="passenger-info"></p>
-                  <div id="passenger-controls" class="hidden">
-                    <input type="number" id="passenger-count" min="0" value="0">
-                    <span id="passenger-cargo-info"></span>
-                    <button id="load-passengers-btn"></button>
-                  </div>
-                  <div id="no-passengers-info"></div>
-                  <div id="passengers-in-cargo-section" class="hidden">
-                    <p id="passengers-in-cargo-info"></p>
-                    <input type="number" id="unload-passenger-count" min="0" value="0">
-                    <span id="unload-passenger-cargo-info"></span>
-                    <button id="unload-passengers-btn"></button>
-                    <button id="unload-all-passengers-btn"></button>
-                  </div>
-                  <span id="cargo-used"></span>
-                  <span id="cargo-capacity"></span>
-                </div>
-              `)
-          })
-          .mockResolvedValue({ ok: true, text: jest.fn().mockResolvedValue('<div class="trade-item"><span id="good-name"></span><span id="good-quantity"></span><span id="good-price"></span><input id="trade-quantity-input" type="number" class="trade-quantity"><button id="trade-btn" class="trade-btn"></button></div>') });
-
-        mockApi.getLocationState.mockResolvedValue({
-          playerState: { name: 'Test', credits: 10000, ship: 'Freighter', cargo: { passengers: 5 } }
-        });
-        mockApi.invoke.mockImplementation(async (channel) => {
-          if (channel === 'get-ships-data') return { Freighter: { cargoCapacity: 100 } };
-          if (channel === 'get-goods-data') return {};
-          if (channel === 'get-market-price') return 55;
-          return null;
-        });
-
-        const obj = { id: 1, name: 'Station', marketState: null, population: { current: 500, limit: 1000 } };
-        await modalManager.openTradeModal(obj);
-        const passengerSection = document.getElementById('passengers-in-cargo-section');
-        expect(passengerSection.classList.contains('hidden')).toBe(false);
-        expect(document.getElementById('passengers-in-cargo-info').textContent).toContain('5');
-      });
-
-      test('buys goods and refreshes location state on success', async () => {
-        setupTradeApi({ marketInventory: { ore: 2 }, cargo: {} });
-        const obj = {
-          id: 1,
-          name: 'Station',
-          marketState: { inventory: { ore: 2 } },
-          population: { current: 500, limit: 1000 }
-        };
-        mockApi.invoke.mockImplementation(async (channel, _data) => {
-          if (channel === 'get-ships-data') return { Freighter: { cargoCapacity: 100 } };
-          if (channel === 'get-goods-data') return { ore: { label: 'Iron Ore', value: 50, finishedMass: { mass: 1, units: 'metric tons' } } };
-          if (channel === 'get-market-price') return 55;
-          if (channel === 'trade-goods') return { success: true, message: 'Trade completed' };
-          return null;
-        });
-
-        await modalManager.openTradeModal(obj);
-        const tradeButton = document.querySelector('#goods-to-buy .trade-btn');
-        const quantityInput = document.querySelector('#goods-to-buy .trade-quantity');
-        quantityInput.value = '1';
-        tradeButton.click();
-        await new Promise(resolve => setTimeout(resolve, 0));
-
-        expect(mockContext.addMessage).toHaveBeenCalledWith('Trade completed');
-        expect(mockContext.updateLocationDisplay).toHaveBeenCalled();
-        expect(mockContext.updateShipStatus).toHaveBeenCalled();
-      });
-
-      test('shows trade error when buying with invalid quantity', async () => {
-        setupTradeApi({ marketInventory: { ore: 1 }, cargo: {} });
-        const obj = {
-          id: 1,
-          name: 'Station',
-          marketState: { inventory: { ore: 1 } },
-          population: { current: 500, limit: 1000 }
-        };
-        await modalManager.openTradeModal(obj);
-        const tradeButton = document.querySelector('#goods-to-buy .trade-btn');
-        const quantityInput = document.querySelector('#goods-to-buy .trade-quantity');
-        quantityInput.value = '0';
-        tradeButton.click();
-
-        expect(document.getElementById('trade-error').textContent).toContain('Please enter a quantity greater than 0.');
-      });
-
-      test('loads passengers on success', async () => {
-        setupTradeApi({ passengers: 0, population: { current: 500, limit: 1000 } });
-        mockApi.invoke.mockImplementation(async (channel, _data) => {
-          if (channel === 'get-ships-data') return { Freighter: { cargoCapacity: 100 } };
-          if (channel === 'get-goods-data') return {};
-          if (channel === 'load-passengers') return { success: true, message: 'Passengers loaded' };
-          return null;
-        });
-
-        const obj = { id: 1, name: 'Station', marketState: null, population: { current: 500, limit: 1000 } };
-        await modalManager.openTradeModal(obj);
-        document.getElementById('passenger-count').value = '10';
-        document.getElementById('load-passengers-btn').click();
-        await new Promise(resolve => setTimeout(resolve, 0));
-
-        expect(mockContext.addMessage).toHaveBeenCalledWith('Passengers loaded');
-        expect(mockContext.updateLocationDisplay).toHaveBeenCalled();
-        expect(mockContext.updateShipStatus).toHaveBeenCalled();
-      });
-
-      test('unloads passengers on success', async () => {
-        setupTradeApi({ passengers: 5, population: { current: 500, limit: 1000 } });
-        mockApi.invoke.mockImplementation(async (channel, _data) => {
-          if (channel === 'get-ships-data') return { Freighter: { cargoCapacity: 100 } };
-          if (channel === 'get-goods-data') return {};
-          if (channel === 'unload-passengers') return { success: true, message: 'Passengers unloaded' };
-          return null;
-        });
-
-        const obj = { id: 1, name: 'Station', marketState: null, population: { current: 500, limit: 1000 } };
-        await modalManager.openTradeModal(obj);
-        document.getElementById('unload-passenger-count').value = '5';
-        document.getElementById('unload-passengers-btn').click();
-        await new Promise(resolve => setTimeout(resolve, 0));
-
-        expect(mockContext.addMessage).toHaveBeenCalledWith('Passengers unloaded');
-        expect(mockContext.updateLocationDisplay).toHaveBeenCalled();
-        expect(mockContext.updateShipStatus).toHaveBeenCalled();
-      });
-    });
-
     describe('openJumpPlanner calculate-route', () => {
       const jumpPlannerHtml = `
           <div>
@@ -1364,6 +901,42 @@ describe('modalManager', () => {
         expect(shipValueEl.textContent).toBe('0');
       }
       expect(window.logger.error).toHaveBeenCalled();
+    });
+  });
+
+  describe('delegation to modal modules', () => {
+    test('openCompanyManagementModal delegates to companyModal', async () => {
+      const spy = jest.spyOn(companyModal, 'openCompanyManagementModal').mockResolvedValue(undefined);
+      await modalManager.openCompanyManagementModal('Trade Guild');
+      expect(spy).toHaveBeenCalledWith('Trade Guild');
+      spy.mockRestore();
+    });
+
+    test('openBuildingsModal delegates to companyModal', async () => {
+      const spy = jest.spyOn(companyModal, 'openBuildingsModal').mockResolvedValue(undefined);
+      const obj = { id: 2 };
+      const buildings = [{ type: 'Mine' }];
+      await modalManager.openBuildingsModal(obj, buildings);
+      expect(spy).toHaveBeenCalledWith(obj, buildings);
+      spy.mockRestore();
+    });
+
+    test('openTradeModal delegates to tradeModal', async () => {
+      const spy = jest.spyOn(tradeModal, 'openTradeModal').mockResolvedValue(undefined);
+      const obj = { id: 1 };
+      await modalManager.openTradeModal(obj);
+      expect(spy).toHaveBeenCalledWith(obj);
+      spy.mockRestore();
+    });
+  });
+
+  describe('modal markup', () => {
+    test('every data-message key in app/modals and app/templates exists in game_messages.json', () => {
+      const entries = listMarkupMessageKeys();
+      expect(entries.length).toBeGreaterThan(0);
+
+      const missing = entries.filter(({ key }) => typeof getGameMessages(DEFAULT_DATA_DIR, key) !== 'string');
+      expect(missing).toEqual([]);
     });
   });
 });

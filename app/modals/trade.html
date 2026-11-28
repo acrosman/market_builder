@@ -1,5 +1,5 @@
 <div class="trade-modal">
-  <h3>Trading at <span id="trade-location-name"></span></h3>
+  <h3 id="trade-heading"></h3>
 
   <!-- Error message display -->
   <div id="trade-error" class="trade-error hidden"></div>
@@ -7,7 +7,7 @@
   <div class="trade-sections">
     <!-- Available to Buy Section -->
     <div class="trade-section">
-      <h4>Available to Buy</h4>
+      <h4 data-message="trade.buy_heading"></h4>
       <div id="goods-to-buy">
         <!-- Dynamically populated with goods from location -->
       </div>
@@ -15,7 +15,7 @@
 
     <!-- Your Cargo to Sell Section -->
     <div class="trade-section">
-      <h4>Your Cargo to Sell</h4>
+      <h4 data-message="trade.sell_heading"></h4>
       <div id="goods-to-sell">
         <!-- Dynamically populated with player's cargo -->
       </div>
@@ -23,32 +23,32 @@
 
     <!-- Passengers Section -->
     <div class="trade-section">
-      <h4>Passengers Seeking Transport</h4>
+      <h4 data-message="trade.passengers.seeking_heading"></h4>
       <p id="passenger-info"></p>
       <div id="passenger-controls" class="hidden">
-        <label for="passenger-count">Number of passengers to load:</label>
+        <label for="passenger-count" data-message="trade.passengers.load_count_label"></label>
         <input type="number" id="passenger-count" min="0" max="0" value="0">
         <span id="passenger-cargo-info"></span>
-        <button id="load-passengers-btn" class="action-btn">Load Passengers</button>
+        <button id="load-passengers-btn" class="action-btn" data-message="trade.passengers.load_button"></button>
       </div>
       <div id="no-passengers-info"></div>
     </div>
 
     <!-- Passengers in Cargo Section -->
     <div id="passengers-in-cargo-section" class="trade-section hidden">
-      <h4>Passengers in Cargo</h4>
+      <h4 data-message="trade.passengers.on_board_heading"></h4>
       <p id="passengers-in-cargo-info"></p>
       <div id="unload-passenger-controls">
-        <label for="unload-passenger-count">Number of passengers to unload:</label>
+        <label for="unload-passenger-count" data-message="trade.passengers.unload_count_label"></label>
         <input type="number" id="unload-passenger-count" min="0" max="0" value="0">
         <span id="unload-passenger-cargo-info"></span>
-        <button id="unload-passengers-btn" class="action-btn">Unload Passengers</button>
-        <button id="unload-all-passengers-btn" class="action-btn">Unload All</button>
+        <button id="unload-passengers-btn" class="action-btn" data-message="trade.passengers.unload_button"></button>
+        <button id="unload-all-passengers-btn" class="action-btn" data-message="trade.passengers.unload_all_button"></button>
       </div>
     </div>
   </div>
 
   <div class="trade-summary">
-    <p><strong>Cargo Space:</strong> <span id="cargo-used"></span> / <span id="cargo-capacity"></span> tons</p>
+    <p><strong data-message="trade.cargo_space_label"></strong> <span id="trade-cargo-space"></span></p>
   </div>
 </div>
