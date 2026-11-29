@@ -8,6 +8,7 @@ const {
   sellRatio,
   unitPrice,
   tradeLimit,
+  toWholeCredits,
   quote
 } = require('./pricing');
 
@@ -182,56 +183,80 @@ describe('pricing', () => {
       expect(quote(world(), 'wheat', 40, side, goodsData).success).toBe(true);
     });
 
-    test('every unit in a transaction costs the same, the price at the current stock, to the cent', () => {
+    test('every unit in a transaction costs the same, the price at the current stock, in whole credits', () => {
       const w = world();
       const ctx = pricingContext(w, 'wheat', goodsData);
       const one = quote(w, 'wheat', 1, 'buy', goodsData);
       const forty = quote(w, 'wheat', 40, 'buy', goodsData);
 
-      expect(one.unitPrice).toBe(Math.ceil(unitPrice(400, ctx, 'buy') * 100) / 100);
+      expect(one.unitPrice).toBe(Math.ceil(unitPrice(400, ctx, 'buy')));
+      expect(Number.isInteger(one.unitPrice)).toBe(true);
       expect(forty.unitPrice).toBe(one.unitPrice);
-      expect(forty.total).toBe(Math.ceil(forty.unitPrice * 40 - 1e-9));
+      expect(forty.total).toBe(forty.unitPrice * 40);
       expect(forty).toEqual(expect.objectContaining({ tradeLimit: 40, stockBefore: 400, stockAfter: 360 }));
     });
 
-    test('regression (hand test of #64): water at 3.45 cr/unit, 10 units cost 35 cr', () => {
-      const w = createWorld({ productivity: { food: 2 }, inventory: { water: 514 } });
-      const q = quote(w, 'water', 10, 'buy', goodsData);
-      expect(q.unitPrice).toBe(3.45);
-      expect(q.total).toBe(35); // 34.50, rounded up to whole credits
+    test('regression (hand tests of #64): the total is always quantity × the displayed unit price', () => {
+      // Water at food rating 2 with 514 in stock costs 3.45 unrounded; the player sees and pays 4 a unit.
+      const water = quote(createWorld({ productivity: { food: 2 }, inventory: { water: 514 } }), 'water', 10, 'buy', goodsData);
+      expect(water).toEqual(expect.objectContaining({ unitPrice: 4, total: 40 }));
+
+      for (const goodName of Object.keys(goodsData)) {
+        for (const side of ['buy', 'sell']) {
+          const w = createWorld({ productivity: { [goodsData[goodName].category]: 5 }, inventory: { [goodName]: 169 } });
+          const q = quote(w, goodName, 1, side, goodsData);
+          expect(Number.isInteger(q.unitPrice)).toBe(true);
+          expect(q.total).toBe(q.unitPrice);
+        }
+      }
     });
 
-    test('sales round the unit price and the total down', () => {
+    test('sales round the unit price down to whole credits', () => {
       const w = world();
       const ctx = pricingContext(w, 'wheat', goodsData);
       const q = quote(w, 'wheat', 7, 'sell', goodsData);
-      // 1e-9 absorbs float noise (363.9999… is 364 cents), as the code does.
-      expect(q.unitPrice).toBe(Math.floor(unitPrice(400, ctx, 'sell') * 100 + 1e-9) / 100);
-      expect(q.total).toBe(Math.floor(q.unitPrice * 7 + 1e-9));
+      // 1e-9 absorbs float noise (3.9999… is 4), as the code does.
+      expect(q.unitPrice).toBe(Math.floor(unitPrice(400, ctx, 'sell') + 1e-9));
+      expect(q.total).toBe(q.unitPrice * 7);
       expect(q.stockAfter).toBe(407);
     });
 
     test('the price moves between transactions: two buys of 10 cost more than one of 20', () => {
-      const w = createWorld({ productivity: { food: 5 }, inventory: { wheat: 60 } });
-      const once = quote(w, 'wheat', 20, 'buy', goodsData).total;
+      const w = createWorld({ productivity: { metal: 5 }, inventory: { metalOre: 60 } });
+      const once = quote(w, 'metalOre', 20, 'buy', goodsData).total;
 
-      const first = quote(w, 'wheat', 10, 'buy', goodsData);
-      w.marketState.inventory.wheat = first.stockAfter;
-      const second = quote(w, 'wheat', 10, 'buy', goodsData);
+      const first = quote(w, 'metalOre', 10, 'buy', goodsData);
+      w.marketState.inventory.metalOre = first.stockAfter;
+      const second = quote(w, 'metalOre', 10, 'buy', goodsData);
 
       expect(second.unitPrice).toBeGreaterThan(first.unitPrice);
       expect(first.total + second.total).toBeGreaterThan(once);
     });
 
     test('and two sales of 10 pay less than one of 20', () => {
-      const w = createWorld({ productivity: { food: 5 }, inventory: { wheat: 60 } });
-      const once = quote(w, 'wheat', 20, 'sell', goodsData).total;
+      const w = createWorld({ productivity: { metal: 5 }, inventory: { metalOre: 60 } });
+      const once = quote(w, 'metalOre', 20, 'sell', goodsData).total;
 
-      const first = quote(w, 'wheat', 10, 'sell', goodsData);
-      w.marketState.inventory.wheat = first.stockAfter;
-      const second = quote(w, 'wheat', 10, 'sell', goodsData);
+      const first = quote(w, 'metalOre', 10, 'sell', goodsData);
+      w.marketState.inventory.metalOre = first.stockAfter;
+      const second = quote(w, 'metalOre', 10, 'sell', goodsData);
 
       expect(first.total + second.total).toBeLessThan(once);
+    });
+
+    test.each(['buy', 'sell'])('for every good, the next %s is never on better terms than the last', (side) => {
+      // Cheap goods can keep the same whole-credit price for a trade or two; it never moves the trader's way.
+      for (const goodName of Object.keys(goodsData)) {
+        for (const rating of [0, 3, 8]) {
+          const w = createWorld({ productivity: { [goodsData[goodName].category]: rating }, inventory: { [goodName]: 120 } });
+          const size = tradeLimit(pricingContext(w, goodName, goodsData));
+          const first = quote(w, goodName, size, side, goodsData);
+          w.marketState.inventory[goodName] = first.stockAfter;
+          const second = quote(w, goodName, size, side, goodsData);
+          if (side === 'buy') expect(second.unitPrice).toBeGreaterThanOrEqual(first.unitPrice);
+          else expect(second.unitPrice).toBeLessThanOrEqual(first.unitPrice);
+        }
+      }
     });
 
     test('no flat price between transactions: buying a world out raises its price', () => {
@@ -249,6 +274,27 @@ describe('pricing', () => {
       const w = world();
       quote(w, 'wheat', 40, 'buy', goodsData);
       expect(w.marketState.inventory.wheat).toBe(400);
+    });
+  });
+
+  describe('toWholeCredits', () => {
+    test.each([
+      [3.0001, 'buy', 4], [3.9999, 'sell', 3], [28.03, 'buy', 29], [28.03, 'sell', 28],
+      [4 - 1e-12, 'buy', 4], [4 - 1e-12, 'sell', 4]
+    ])('rounds %d to %i credits on a %s in the market\'s favour', (price, side, expected) => {
+      expect(toWholeCredits(price, side)).toBe(expected);
+    });
+
+    test('never prices a unit below 1 credit', () => {
+      expect(toWholeCredits(0.4, 'sell')).toBe(1);
+      expect(toWholeCredits(0.4, 'buy')).toBe(1);
+    });
+
+    test('every good sells for at least 1 credit in the most oversupplied market', () => {
+      for (const goodName of Object.keys(goodsData)) {
+        const w = createWorld({ productivity: { [goodsData[goodName].category]: 10 }, inventory: { [goodName]: 100000 } });
+        expect(quote(w, goodName, 1, 'sell', goodsData).total).toBeGreaterThanOrEqual(1);
+      }
     });
   });
 

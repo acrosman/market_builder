@@ -128,10 +128,10 @@
         container.querySelector('#good-name').textContent = displayName;
         container.querySelector('#good-quantity').textContent = await resolveMessageText(quantityKey, { quantity });
 
-        // A one-unit quote carries the market's current unit price (to the cent) and its per-trade limit.
+        // A one-unit quote carries the market's current unit price (whole credits) and its per-trade limit.
         const unitQuote = await requestQuote(goodName, 1, action);
         container.querySelector('#good-price').textContent = unitQuote.success
-          ? await resolveMessageText('trade.unit_price', { price: unitQuote.unitPrice.toFixed(2) })
+          ? await resolveMessageText('trade.unit_price', { price: unitQuote.unitPrice })
           : unitQuote.message;
         const limitEl = container.querySelector('.trade-limit');
         if (unitQuote.success) {

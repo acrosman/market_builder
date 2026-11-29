@@ -257,7 +257,7 @@ class Market {
       success: true,
       total: quoted.total,
       message: this.getMessage('buy_success', {
-        quantity, goodName: good.label || goodName, unitPrice: quoted.unitPrice.toFixed(2), total: quoted.total
+        quantity, goodName: good.label || goodName, unitPrice: quoted.unitPrice, total: quoted.total
       })
     };
   }
@@ -291,7 +291,7 @@ class Market {
       success: true,
       total: quoted.total,
       message: this.getMessage('sell_success', {
-        quantity, goodName: good.label || goodName, unitPrice: quoted.unitPrice.toFixed(2), total: quoted.total
+        quantity, goodName: good.label || goodName, unitPrice: quoted.unitPrice, total: quoted.total
       })
     };
   }

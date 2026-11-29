@@ -404,7 +404,7 @@ player.landedOn = 2;
 
       expect(result.total).toBe(total);
       expect(player.credits).toBe(before - total);
-      expect(result.message).toBe(`Bought 10 units of Wheat at ${unitPrice.toFixed(2)} cr/unit for ${total} credits`);
+      expect(result.message).toBe(`Bought 10 units of Wheat at ${unitPrice} cr/unit for ${total} credits`);
     });
 
     test('a sale pays the quoted total and reports it', () => {
@@ -416,7 +416,7 @@ player.landedOn = 2;
       const result = market.sellGood(player, 1, 'wheat', 10);
 
       expect(player.credits).toBe(before + total);
-      expect(result.message).toBe(`Sold 10 units of Wheat at ${unitPrice.toFixed(2)} cr/unit for ${total} credits`);
+      expect(result.message).toBe(`Sold 10 units of Wheat at ${unitPrice} cr/unit for ${total} credits`);
     });
 
     test('buying the whole stock removes the good from the market', () => {

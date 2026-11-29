@@ -12,8 +12,8 @@
  *   most `MAX_SELL_RATIO` (times a wallet factor of at most 1).
  * - One transaction trades at most `tradeLimit()` units: `pricing.tradeLimitShare` of ideal stock, at
  *   least 1. So no single trade moves the price far.
- * - Unit prices round to the cent in the market's favour (buys up, sells down), and totals to whole
- *   credits the same way.
+ * - Unit prices round to whole credits in the market's favour (buys up, sells down), so the total is exactly
+ *   quantity × unit price.
  * The round-trip tests in `src/pricing.test.js` check this.
  *
  * Pure functions: no I/O, no mutation. Callers pass the goods data and internals.
@@ -28,7 +28,7 @@ const DEFAULT_PRICING_TUNING = Object.freeze({
   tradeLimitShare: 0.1
 });
 
-/** Absorbs floating-point noise before rounding a price to the cent. */
+/** Absorbs floating-point noise before rounding (e.g. 3.9999999 credits is 4). */
 const ROUNDING_EPSILON = 1e-9;
 
 /**
@@ -181,24 +181,28 @@ function tradeLimit(ctx, internals = {}) {
 }
 
 /**
- * Round a unit price to whole cents in the market's favour: buys up, sells down.
+ * Round a unit price to whole credits in the market's favour: buys up, sells down. Never below 1 credit,
+ * so no good is ever given away or bought for nothing. (A buy rounds up, so it is already at least 1; a
+ * sell price of 1 is never more than the buy price, so the floor can't make round trips pay.)
  * @param {number} price - Unrounded unit price.
  * @param {'buy'|'sell'} side - Trader's side.
- * @returns {number} Price in cents (an integer).
+ * @returns {number} Price in whole credits, at least 1.
  * @example
- * toCents(3.4481, 'buy'); // 345
+ * toWholeCredits(3.4481, 'buy'); // 4
+ * toWholeCredits(3.4481, 'sell'); // 3
  */
-function toCents(price, side) {
-  return side === 'buy'
-    ? Math.ceil(price * 100 - ROUNDING_EPSILON)
-    : Math.floor(price * 100 + ROUNDING_EPSILON);
+function toWholeCredits(price, side) {
+  const rounded = side === 'buy'
+    ? Math.ceil(price - ROUNDING_EPSILON)
+    : Math.floor(price + ROUNDING_EPSILON);
+  return Math.max(1, rounded);
 }
 
 /**
  * Price one transaction of `quantity` units at the market's current price.
  *
- * Every unit costs the same: the unit price at the stock before the trade, to the cent. The total is
- * quantity × unit price, in whole credits (buys rounded up, sells down). The stock, and so the next
+ * Every unit costs the same: the unit price at the stock before the trade, in whole credits (buys
+ * rounded up, sells down). The total is exactly quantity × unit price. The stock, and so the next
  * transaction's price, changes only once the trade is made.
  * @param {Object} stellarObject - World with `marketState.inventory` and `productivityModifiers`.
  * @param {string} goodName - Good id.
@@ -207,7 +211,7 @@ function toCents(price, side) {
  * @param {Object} goodsData - Parsed goods.json.
  * @param {Object} [internals={}] - Parsed game_internals.json.
  * @returns {Object} `{ success: true, goodName, side, quantity, unitPrice, total, tradeLimit, stockBefore,
- *   stockAfter }` with `unitPrice` in credits to two decimals, or `{ success: false, reason, vars }` where
+ *   stockAfter }` with `unitPrice` and `total` in whole credits, or `{ success: false, reason, vars }` where
  *   reason is one of `invalid_side`, `invalid_quantity`, `no_market`, `unknown_good`,
  *   `insufficient_stock` (vars: `{ available }`), `exceeds_trade_limit` (vars: `{ limit }`).
  * @example
@@ -240,17 +244,15 @@ function quote(stellarObject, goodName, quantity, side, goodsData, internals = {
     return { success: false, reason: 'exceeds_trade_limit', vars: { limit } };
   }
 
-  const cents = toCents(unitPrice(stockBefore, ctx, side), side);
-  const totalCents = cents * quantity;
-  const total = side === 'buy' ? Math.ceil(totalCents / 100) : Math.floor(totalCents / 100);
+  const price = toWholeCredits(unitPrice(stockBefore, ctx, side), side);
 
   return {
     success: true,
     goodName,
     side,
     quantity,
-    unitPrice: cents / 100,
-    total,
+    unitPrice: price,
+    total: price * quantity,
     tradeLimit: limit,
     stockBefore,
     stockAfter: side === 'buy' ? stockBefore - quantity : stockBefore + quantity
@@ -266,5 +268,6 @@ module.exports = {
   sellRatio,
   unitPrice,
   tradeLimit,
+  toWholeCredits,
   quote
 };

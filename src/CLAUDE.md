@@ -83,7 +83,8 @@ Overview of src files. These are backend modules that only run on the main proce
     inputs and sales of output as they arrive. Don't compute a price any other way
   - Invariants the round-trip tests rely on: the buy price never rises with stock, the sell ratio is at most
     `MAX_SELL_RATIO` (0.8), `walletFactor` is at most 1, the per-trade limit holds, and unit prices round to
-    the cent and totals to whole credits in the market's favour (buys up, sells down)
+    whole credits in the market's favour (buys up, sells down, never below 1). Totals are exactly quantity ×
+    unit price; prices are never shown or charged in fractions of a credit
   - Tuning is the `pricing` block of `data/game_internals.json`; see `docs/TUNING.md`
 
 - **src/persistence.js** - Save and load

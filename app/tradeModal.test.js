@@ -108,7 +108,7 @@ describe('tradeModal', () => {
       const row = document.querySelector('#goods-to-buy .trade-item');
       expect(row.querySelector('#good-name').textContent).toBe('Iron Ore');
       expect(row.querySelector('#good-quantity').textContent).toBe('Available: 10');
-      expect(row.querySelector('#good-price').textContent).toBe('Price: 55.00 cr/unit');
+      expect(row.querySelector('#good-price').textContent).toBe('Price: 55 cr/unit');
       expect(row.querySelector('.trade-limit').textContent).toBe('Max 50 per trade');
       expect(row.querySelector('.trade-btn').textContent).toBe('Buy');
     });
@@ -179,13 +179,13 @@ describe('tradeModal', () => {
     });
 
     test('the quantity box is capped at the per-trade limit', async () => {
-      setupTradeApi({ quoteFor: ({ quantity }) => ({ success: true, unitPrice: 3.45, tradeLimit: 4, total: Math.ceil(3.45 * quantity) }) });
+      setupTradeApi({ quoteFor: ({ quantity }) => ({ success: true, unitPrice: 4, tradeLimit: 4, total: 4 * quantity }) });
 
       await tradeModal.openTradeModal(createStation());
 
       const row = document.querySelector('#goods-to-buy .trade-item');
       expect(row.querySelector('.trade-quantity').max).toBe('4');
-      expect(row.querySelector('#good-price').textContent).toBe('Price: 3.45 cr/unit');
+      expect(row.querySelector('#good-price').textContent).toBe('Price: 4 cr/unit');
       expect(row.querySelector('.trade-limit').textContent).toBe('Max 4 per trade');
     });
 

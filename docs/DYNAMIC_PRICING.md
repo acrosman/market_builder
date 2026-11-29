@@ -33,9 +33,10 @@ the trade is made, the stock has changed, so the next transaction gets a new pri
 - **Buying** lowers the stock, so the next purchase costs more. Two purchases of 10 cost more than one
   purchase of 20.
 - **Selling** raises the stock, so the next sale pays less. Two sales of 10 pay less than one sale of 20.
-- **Unit prices are to the cent:** rounded up when you buy, down when you sell. The total is quantity ×
-  unit price in whole credits, rounded the same way. For example, 10 units at 3.45 cr is 34.50, so you pay
-  35 cr.
+- **Prices are in whole credits.** The unit price is rounded up when you buy and down when you sell, and
+  never goes below 1 credit. The total is exactly quantity × unit price: 10 units at 4 cr cost 40 cr.
+- Cheap goods can keep the same whole-credit price for a trade or two before the change shows. The price
+  never moves in your favour after a trade.
 
 ### The per-trade limit
 
@@ -67,23 +68,23 @@ Refined metal has a base value of 60.
 
 | Buy at A | Stock before | Unit price | Total |
 |---|---|---|---|
-| 1st trade of 18 | 180 | 42.00 | 756 |
-| 2nd trade of 18 | 162 | 44.10 | 794 |
-| 3rd trade of 18 | 144 | 46.20 | 832 |
+| 1st trade of 18 | 180 | 42 | 756 |
+| 2nd trade of 18 | 162 | 45 | 810 |
+| 3rd trade of 18 | 144 | 47 | 846 |
 
 **World B** barely makes metal (rating 1): ideal stock 20, production factor 1.3, so 2 per trade. It holds
 10.
 
 | Sell at B | Stock before | Unit price | Total |
 |---|---|---|---|
-| 1st trade of 2 | 10 | 68.25 | 136 |
-| 2nd trade of 2 | 12 | 64.58 | 129 |
-| 3rd trade of 2 | 14 | 60.99 | 121 |
-| 4th trade of 2 | 16 | 57.48 | 114 |
-| 5th trade of 2 | 18 | 54.05 | 108 |
+| 1st trade of 2 | 10 | 68 | 136 |
+| 2nd trade of 2 | 12 | 64 | 128 |
+| 3rd trade of 2 | 14 | 60 | 120 |
+| 4th trade of 2 | 16 | 57 | 114 |
+| 5th trade of 2 | 18 | 54 | 108 |
 
-Hauling 10 units: buy them at A in one trade for 420 (42.00 each), then sell them at B in five trades for
-608. That's a profit of 188. Each sale at B pays less than the one before, because B now holds more.
+Hauling 10 units: buy them at A in one trade for 420 (42 each), then sell them at B in five trades for
+606. That's a profit of 186. Each sale at B pays less than the one before, because B now holds more.
 
 ## Where you can trade
 
@@ -95,6 +96,7 @@ stations. The main process checks this on every trade.
 - **[src/pricing.js](../src/pricing.js):** pure functions with no I/O.
   - `pricingContext(world, good, goodsData, internals)` → `{ base, idealStock, productionFactor, walletFactor }`
   - `unitPrice(stock, ctx, side)` returns the unrounded price of one unit
+  - `toWholeCredits(price, side)` rounds it in the market's favour, to at least 1
   - `tradeLimit(ctx, internals)` returns the most one transaction may trade
   - `quote(world, good, quantity, side, goodsData, internals)` returns `{ unitPrice, total, tradeLimit, … }`
 - **[src/market.js](../src/market.js):** `quoteTrade()` prices a transaction. `buyGood()` and `sellGood()`
