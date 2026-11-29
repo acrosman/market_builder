@@ -594,7 +594,7 @@ describe('windowManager IPC registration', () => {
 
     mockWriteFileSync.mockImplementationOnce(() => { throw new Error('disk full'); });
     context.onHandlers['save-game'](event);
-    expect(event.reply).toHaveBeenCalledWith('save-game-result', { success: false, reason: 'Error saving game' });
+    expect(event.reply).toHaveBeenCalledWith('save-game-result', { success: false, reason: 'the game could not be written to disk' });
 
     nowSpy.mockRestore();
   });
@@ -738,7 +738,8 @@ describe('windowManager IPC registration', () => {
     expect(handleHandlers['get-ships-data']()).toEqual([{ id: 'ship-1' }]);
     expect(handleHandlers['get-goods-data']()).toEqual([{ id: 'good-1' }]);
     expect(handleHandlers['get-buildable-buildings']()).toEqual([]);
-    expect(handleHandlers['get-market-price']({}, { stellarObjectId: 1, goodName: 'ore', priceType: 'buy' })).toBeNull();
+    expect(handleHandlers['get-trade-quote']({}, { stellarObjectId: 1, goodName: 'ore', quantity: 1, side: 'buy' }))
+      .toEqual({ success: false, message: 'No active game' });
     expect(handleHandlers['trade-goods']({}, { action: 'buy' })).toEqual({ success: false, message: 'No active game' });
     expect(handleHandlers['load-passengers']({}, { stellarObjectId: 1, passengerCount: 5 }))
       .toEqual({ success: false, message: 'No active game' });
@@ -756,7 +757,7 @@ describe('windowManager IPC registration', () => {
     const mockGame = createGameMock({
       universe,
       getBuildableBuildingsForCurrentObject: jest.fn(() => ['Mine']),
-      calculateMarketPrice: jest.fn(() => 42),
+      quoteTrade: jest.fn(() => ({ success: true, total: 42 })),
       buyGood: jest.fn(() => ({ success: true, action: 'buy' })),
       sellGood: jest.fn(() => ({ success: true, action: 'sell' })),
       loadPassengers: jest.fn(() => ({ success: true, loaded: 2 })),
@@ -767,36 +768,35 @@ describe('windowManager IPC registration', () => {
     initializeGame(context, universe, mockGame);
 
     expect(context.handleHandlers['get-buildable-buildings']()).toEqual(['Mine']);
-    expect(context.handleHandlers['get-market-price']({}, { stellarObjectId: 1, goodName: 'ore', priceType: 'buy' })).toBe(42);
+    expect(context.handleHandlers['get-trade-quote']({}, { stellarObjectId: 1, goodName: 'ore', quantity: 3, side: 'sell' }))
+      .toEqual({ success: true, total: 42 });
+    expect(mockGame.quoteTrade).toHaveBeenCalledWith(1, 'ore', 3, 'sell');
 
-    universe.stellarObjects = [];
-    expect(context.handleHandlers['get-market-price']({}, { stellarObjectId: 1, goodName: 'ore', priceType: 'buy' })).toBeNull();
-
-    universe.stellarObjects = [stellarObject];
-    mockGame.calculateMarketPrice.mockImplementationOnce(() => { throw new Error('calc fail'); });
-    expect(context.handleHandlers['get-market-price']({}, { stellarObjectId: 1, goodName: 'ore', priceType: 'buy' })).toBeNull();
+    mockGame.quoteTrade.mockImplementationOnce(() => { throw new Error('calc fail'); });
+    expect(context.handleHandlers['get-trade-quote']({}, { stellarObjectId: 1, goodName: 'ore', quantity: 1, side: 'buy' }))
+      .toEqual({ success: false, message: 'Unable to price this trade' });
+    expect(mockLogger.error).toHaveBeenCalledWith('Error quoting trade:', expect.any(Error));
 
     expect(context.handleHandlers['trade-goods']({}, {
       action: 'buy',
       goodName: 'ore',
       quantity: 1,
-      price: 10,
       stellarObjectId: 1
     })).toEqual({ success: true, action: 'buy' });
+    expect(mockGame.buyGood).toHaveBeenCalledWith(1, 'ore', 1);
 
     expect(context.handleHandlers['trade-goods']({}, {
       action: 'sell',
       goodName: 'ore',
       quantity: 1,
-      price: 10,
       stellarObjectId: 1
     })).toEqual({ success: true, action: 'sell' });
+    expect(mockGame.sellGood).toHaveBeenCalledWith(1, 'ore', 1);
 
     expect(context.handleHandlers['trade-goods']({}, {
       action: 'invalid',
       goodName: 'ore',
       quantity: 1,
-      price: 10,
       stellarObjectId: 1
     })).toEqual({ success: false, message: 'Invalid trade action' });
 

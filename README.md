@@ -155,6 +155,7 @@ The game uses a configurable data directory system to support multiple languages
 
 ### Configuration Files
 
+- **data/game_internals.json** - Simulation tuning shared by every language pack (pricing today). Each block documents its own keys in a `comment` object. For what each value does and how to experiment safely, see [Tuning the Game](docs/TUNING.md).
 - **game_settings.json** - Core game configuration including:
   - `data_directory` - Path to the active data directory (default: `data/default/en-us`)
   - `initial_ship` - Starting ship type for new players
@@ -357,4 +358,4 @@ The game will (in future updates) use these production chains to simulate manufa
 
 ## Trading and Pricing
 
-The game features a dynamic pricing system that adjusts buy and sell prices based on supply and demand factors. For detailed information about how market prices are calculated, see [Dynamic Pricing System](docs/DYNAMIC_PRICING.md).
+The game features a dynamic pricing system that adjusts buy and sell prices based on supply and demand factors. Each trade happens at the current price, and the price moves afterwards, so splitting a big order into several trades costs more. A market trades at most 10% of its ideal stock per transaction. You can trade while landed on or docked at any world with a market. For detailed information about how market prices are calculated, see [Dynamic Pricing System](docs/DYNAMIC_PRICING.md).

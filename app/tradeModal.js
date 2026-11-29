@@ -61,33 +61,65 @@
       }
 
       /**
-       * Show a main-process result: on success, log it, close and refresh; otherwise show the error.
+       * Show a main-process result. On success, log it, refresh the game screen, and reopen this modal with
+       * the market's new stock and prices so the player can trade again; otherwise show the error.
        * @param {{success: boolean, message: string}} result - IPC result.
        * @returns {Promise<void>}
        */
       async function handleTradeResult(result) {
-        if (result.success) {
-          _ctx.addMessage(result.message);
-          _ctx.closeModal();
-          await _ctx.updateLocationDisplay();
-          await _ctx.updateShipStatus();
-        } else {
+        if (!result.success) {
           showTradeError(result.message);
+          return;
+        }
+
+        _ctx.addMessage(result.message);
+        await _ctx.updateLocationDisplay();
+        await _ctx.updateShipStatus();
+
+        const refreshed = await _ctx.api.getLocationState();
+        const updatedObject = refreshed?.objects?.find(obj => obj.id === stellarObject.id);
+        if (updatedObject) {
+          await openTradeModal(updatedObject);
+        } else {
+          _ctx.closeModal();
         }
       }
 
       /**
-       * Build one buy or sell row from the trade item template.
+       * Ask the main process to price an order. Failures come back as `{ success: false, message }`.
+       * @param {string} goodName - Good id.
+       * @param {number} quantity - Units.
+       * @param {'buy'|'sell'} action - Trade direction.
+       * @returns {Promise<Object>} The quote, or a failure result.
+       */
+      async function requestQuote(goodName, quantity, action) {
+        try {
+          const result = await _ctx.api.invoke('get-trade-quote', {
+            stellarObjectId: stellarObject.id,
+            goodName,
+            quantity,
+            side: action
+          });
+          if (result) return result;
+        } catch (error) {
+          window.logger.error('Error requesting trade quote:', error);
+        }
+        return { success: false, message: await resolveMessageText('errors.quote_failed') };
+      }
+
+      /**
+       * Build one buy or sell row from the trade item template. The row shows the market's current unit
+       * price, the most one trade may move, and the quoted total for the quantity typed. Every unit in a
+       * trade costs the same; the price changes after the trade.
        * @param {string} template - trade-item.html markup.
        * @param {Object} row - Row data.
        * @param {string} row.goodName - Good id.
        * @param {string} row.displayName - Good label.
        * @param {number} row.quantity - Units available or held.
-       * @param {number} row.price - Unit price.
        * @param {'buy'|'sell'} row.action - Trade direction.
        * @returns {Promise<HTMLElement>} Populated row element.
        */
-      async function buildTradeRow(template, { goodName, displayName, quantity, price, action }) {
+      async function buildTradeRow(template, { goodName, displayName, quantity, action }) {
         const goodDiv = document.createElement('div');
         goodDiv.innerHTML = template;
         const container = goodDiv.firstElementChild;
@@ -95,17 +127,44 @@
         const quantityKey = action === 'buy' ? 'trade.available_quantity' : 'trade.cargo_quantity';
         container.querySelector('#good-name').textContent = displayName;
         container.querySelector('#good-quantity').textContent = await resolveMessageText(quantityKey, { quantity });
-        container.querySelector('#good-price').textContent = await resolveMessageText('trade.unit_price', { price });
+
+        // A one-unit quote carries the market's current unit price (whole credits) and its per-trade limit.
+        const unitQuote = await requestQuote(goodName, 1, action);
+        container.querySelector('#good-price').textContent = unitQuote.success
+          ? await resolveMessageText('trade.unit_price', { price: unitQuote.unitPrice })
+          : unitQuote.message;
+        const limitEl = container.querySelector('.trade-limit');
+        if (unitQuote.success) {
+          limitEl.textContent = await resolveMessageText('trade.trade_limit', { limit: unitQuote.tradeLimit });
+        }
 
         const input = container.querySelector('#trade-quantity-input');
-        input.max = quantity;
+        input.max = unitQuote.success ? Math.min(quantity, unitQuote.tradeLimit) : quantity;
         input.setAttribute('data-good', goodName);
         input.setAttribute('data-action', action);
+
+        const totalEl = container.querySelector('.trade-total');
+        const totalKey = action === 'buy' ? 'trade.quote_buy_total' : 'trade.quote_sell_total';
+        let latestRequest = 0;
+        input.addEventListener('input', async () => {
+          const request = ++latestRequest;
+          const units = parseInt(input.value, 10);
+          if (!(units > 0)) {
+            totalEl.textContent = '';
+            return;
+          }
+
+          const quoted = await requestQuote(goodName, units, action);
+          const text = quoted.success ? await resolveMessageText(totalKey, { total: quoted.total }) : quoted.message;
+          // A slower reply to an earlier keystroke must not overwrite a newer total.
+          if (request === latestRequest) {
+            totalEl.textContent = text;
+          }
+        });
 
         const btn = container.querySelector('#trade-btn');
         btn.textContent = await resolveMessageText(action === 'buy' ? 'trade.buy' : 'trade.sell');
         btn.setAttribute('data-good', goodName);
-        btn.setAttribute('data-price', price);
         btn.setAttribute('data-action', action);
 
         return container;
@@ -157,16 +216,10 @@
           for (const [goodName, quantity] of Object.entries(inventory)) {
             if (quantity > 0) {
               const good = goodsData[goodName];
-              const price = await _ctx.api.invoke('get-market-price', {
-                stellarObjectId: stellarObject.id,
-                goodName,
-                priceType: 'buy'
-              }) || good.value;
               const row = await buildTradeRow(tradeItemTemplate, {
                 goodName,
-                displayName: good.label || goodName,
+                displayName: good?.label || goodName,
                 quantity,
-                price,
                 action: 'buy'
               });
               goodsToBuyDiv.appendChild(row);
@@ -188,16 +241,10 @@
           if (goodName === 'passengers') continue;
           if (quantity > 0) {
             const good = goodsData[goodName];
-            const price = await _ctx.api.invoke('get-market-price', {
-              stellarObjectId: stellarObject.id,
-              goodName,
-              priceType: 'sell'
-            }) || good.value;
             const row = await buildTradeRow(tradeItemTemplate, {
               goodName,
-              displayName: good.label || goodName,
+              displayName: good?.label || goodName,
               quantity,
-              price,
               action: 'sell'
             });
             goodsToSellDiv.appendChild(row);
@@ -211,23 +258,27 @@
           hideTradeError();
 
           const goodName = btn.dataset.good;
-          const price = parseFloat(btn.dataset.price);
           const action = btn.dataset.action;
           const input = btn.parentElement.querySelector('.trade-quantity');
-          const quantity = parseInt(input.value);
+          const quantity = parseInt(input.value, 10);
 
-          if (quantity <= 0) {
+          if (!(quantity > 0)) {
             showTradeError(invalidQuantityText);
             return;
           }
 
-          const result = await _ctx.api.invoke('trade-goods', {
-            action,
-            goodName,
-            quantity,
-            price,
-            stellarObjectId: stellarObject.id
-          });
+          let result;
+          try {
+            result = await _ctx.api.invoke('trade-goods', {
+              action,
+              goodName,
+              quantity,
+              stellarObjectId: stellarObject.id
+            });
+          } catch (error) {
+            window.logger.error('Error trading goods:', error);
+            result = { success: false, message: await resolveMessageText('errors.trade_failed') };
+          }
 
           await handleTradeResult(result);
         });

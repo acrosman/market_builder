@@ -97,7 +97,7 @@ class Game {
     this.ticks = 0; // Track game time in ticks
     this.exploredSystems = []; // List of system ids the player has explored
     this.eventBus = new EventBus(); // Event system for tick events
-    this.market = new Market(universe, settings); // Market management
+    this.market = new Market(universe, settings, internals); // Market management
   }
 
   /**
@@ -740,44 +740,43 @@ class Game {
   }
 
   /**
-   * Calculate the market price of a good at a stellar object.
-   * @param {Object} stellarObject - Stellar object with a market.
-   * @param {string} goodName - Name of the good to price.
-   * @param {string} [priceType='buy'] - Either 'buy' or 'sell'.
-   * @returns {number} Price per unit.
+   * Price an order at a stellar object without carrying it out. See `quote()` in `src/pricing.js`.
+   * @param {number} stellarObjectId - ID of the stellar object.
+   * @param {string} goodName - Name of the good.
+   * @param {number} quantity - Units (a positive integer).
+   * @param {'buy'|'sell'} side - The player's side of the trade.
+   * @returns {Object} `{ success: true, total, averagePrice, ... }` or `{ success: false, reason, message }`.
    * @example
-   * const price = game.calculateMarketPrice(stellarObject, 'wheat', 'buy');
+   * const q = game.quoteTrade(1, 'wheat', 10, 'buy');
    */
-  calculateMarketPrice(stellarObject, goodName, priceType = 'buy') {
-    return this.getMarket().calculateMarketPrice(stellarObject, goodName, priceType);
+  quoteTrade(stellarObjectId, goodName, quantity, side) {
+    return this.getMarket().quoteTrade(stellarObjectId, goodName, quantity, side);
   }
 
   /**
-   * Buy goods from a stellar object.
+   * Buy goods from the stellar object the player is docked at or landed on, at the quoted total.
    * @param {number} stellarObjectId - ID of the stellar object.
    * @param {string} goodName - Name of the good to buy.
    * @param {number} quantity - Quantity to buy.
-   * @param {number} [price] - Price per unit (recalculated for verification).
    * @returns {Object} Result object with success status and message.
    * @example
    * const result = game.buyGood(1, 'wheat', 5);
    */
-  buyGood(stellarObjectId, goodName, quantity, price) {
-    return this.getMarket().buyGood(this.getPlayer(), stellarObjectId, goodName, quantity, price);
+  buyGood(stellarObjectId, goodName, quantity) {
+    return this.getMarket().buyGood(this.getPlayer(), stellarObjectId, goodName, quantity);
   }
 
   /**
-   * Sell goods to a stellar object.
+   * Sell goods to the stellar object the player is docked at or landed on, at the quoted total.
    * @param {number} stellarObjectId - ID of the stellar object.
    * @param {string} goodName - Name of the good to sell.
    * @param {number} quantity - Quantity to sell.
-   * @param {number} [price] - Price per unit (recalculated for verification).
    * @returns {Object} Result object with success status and message.
    * @example
    * const result = game.sellGood(1, 'wheat', 5);
    */
-  sellGood(stellarObjectId, goodName, quantity, price) {
-    return this.getMarket().sellGood(this.getPlayer(), stellarObjectId, goodName, quantity, price);
+  sellGood(stellarObjectId, goodName, quantity) {
+    return this.getMarket().sellGood(this.getPlayer(), stellarObjectId, goodName, quantity);
   }
 
   /**

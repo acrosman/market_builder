@@ -710,6 +710,46 @@ describe('StellarObject', () => {
     });
   });
 
+  describe('getMarketStock and adjustMarketStock', () => {
+    const createMarketWorld = () => new StellarObject(1, 'Planet', 'Earth-like', 5, mockTypeDetails, 'Test Planet');
+
+    test('reads 0 for a good the market does not hold, or with no market', () => {
+      expect(createMarketWorld().getMarketStock('wheat')).toBe(0);
+
+      mockTypeDetails.market = false;
+      expect(createMarketWorld().getMarketStock('wheat')).toBe(0);
+    });
+
+    test('adds and removes whole units', () => {
+      const world = createMarketWorld();
+
+      expect(world.adjustMarketStock('wheat', 10)).toBe(10);
+      expect(world.adjustMarketStock('wheat', -4)).toBe(6);
+      expect(world.getMarketStock('wheat')).toBe(6);
+    });
+
+    test('drops a good from the inventory when its stock reaches 0', () => {
+      const world = createMarketWorld();
+      world.adjustMarketStock('wheat', 3);
+
+      world.adjustMarketStock('wheat', -3);
+
+      expect(world.marketState.inventory).not.toHaveProperty('wheat');
+    });
+
+    test('refuses to go below 0, take fractions, or work without a market', () => {
+      const world = createMarketWorld();
+      world.adjustMarketStock('wheat', 2);
+
+      expect(() => world.adjustMarketStock('wheat', -3)).toThrow('cannot go below 0');
+      expect(() => world.adjustMarketStock('wheat', 0.5)).toThrow('whole number');
+      expect(world.getMarketStock('wheat')).toBe(2);
+
+      mockTypeDetails.market = false;
+      expect(() => createMarketWorld().adjustMarketStock('wheat', 1)).toThrow('no market');
+    });
+  });
+
   describe('updatePopulation', () => {
     test('should increase population based on growth rate', () => {
       const obj = new StellarObject(

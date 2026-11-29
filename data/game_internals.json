@@ -1,3 +1,12 @@
 {
-  "schemaVersion": 1
+  "schemaVersion": 1,
+  "pricing": {
+    "comment": {
+      "_block": "Market pricing (src/pricing.js). A market quotes one flat unit price per transaction, from its stock before the trade; the price moves after the trade. See docs/TUNING.md and docs/DYNAMIC_PRICING.md.",
+      "idealStockFloor": "Units, above 0. The lowest stock level any market aims for, whatever its productivity. Price depends on stock against this level, so raising the floor makes goods a world cannot produce dearer and steadier. It also sets their trade limit (tradeLimitShare x this, at least 1): at 5 that is 1 unit per transaction. Range 5-50. Values of 0 or below are ignored and the default (5) is used.",
+      "tradeLimitShare": "Fraction of ideal stock (0-1). The most one transaction may trade, as a share of the market's ideal stock, at least 1 unit. Larger orders take several transactions, each at the price the last one left. Range 0.05-0.15. Above about 0.2, buying a good and selling it straight back stops losing money and can pay, because one trade moves the price too far. Values outside (0, 1] are ignored and the default (0.1) is used."
+    },
+    "idealStockFloor": 5,
+    "tradeLimitShare": 0.1
+  }
 }

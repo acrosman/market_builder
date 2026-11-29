@@ -135,6 +135,25 @@ function registerIpcHandlers(dependencies) {
     );
   }
 
+  /**
+   * Resolve a localized message, with token substitution, for an IPC result.
+   * @param {string} messageKey - Dot-path key in game_messages.json.
+   * @param {Object} [vars={}] - Token values.
+   * @param {string} [fallback=''] - Text used only when the key is missing.
+   * @returns {string} Localized text.
+   * @example
+   * return { success: false, message: getMessageText('errors.no_active_game', {}, 'No active game') };
+   */
+  function getMessageText(messageKey, vars = {}, fallback = '') {
+    return getLocalizedGameMessage(
+      gameSettings.data_directory || 'data/default/en-us',
+      messageKey,
+      vars,
+      fallback,
+      { baseDir, logger }
+    );
+  }
+
   // IPC: Open or focus the new game setup modal window.
   ipcMain.on('open-new-game', () => {
     try {
@@ -190,11 +209,11 @@ function registerIpcHandlers(dependencies) {
   ipcMain.on('create-player', (event, playerData) => {
     if (!playerData.name || !playerData.pronouns || !playerData.description ||
       !playerData.corporation || !playerData.corporation.name || !playerData.corporation.description) {
-      event.reply('player-creation-error', { message: 'All fields are required' });
+      event.reply('player-creation-error', { message: getMessageText('errors.player_fields_required', {}, 'All fields are required') });
       return;
     }
     if (!currentUniverse) {
-      event.reply('player-creation-error', { message: 'Universe must be created first' });
+      event.reply('player-creation-error', { message: getMessageText('errors.universe_required', {}, 'Universe must be created first') });
       return;
     }
 
@@ -399,14 +418,14 @@ function registerIpcHandlers(dependencies) {
     logger.debug('[DEBUG calculate-jump-route] start:', start, 'destination:', destination);
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      return { success: false, reason: 'No active game' };
+      return { success: false, reason: getMessageText('errors.no_active_game', {}, 'No active game') };
     }
 
     const route = currentGame.getUniverse().findShortestPath(start, destination);
     logger.debug('[DEBUG calculate-jump-route] route result:', route);
 
     if (!route) {
-      return { success: false, reason: 'No route found between systems' };
+      return { success: false, reason: getMessageText('navigation.reasons.no_route', {}, 'No route found between systems') };
     }
 
     const playerState = currentGame.getPlayerState();
@@ -428,7 +447,7 @@ function registerIpcHandlers(dependencies) {
   ipcMain.on('jump-to-system', (event, targetSystemId) => {
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      event.reply('jump-result', { success: false, reason: 'No active game' });
+      event.reply('jump-result', { success: false, reason: getMessageText('errors.no_active_game', {}, 'No active game') });
       return;
     }
 
@@ -441,7 +460,7 @@ function registerIpcHandlers(dependencies) {
   ipcMain.on('dock-at-station', (event, objectId) => {
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      event.reply('dock-result', { success: false, reason: 'No active game' });
+      event.reply('dock-result', { success: false, reason: getMessageText('errors.no_active_game', {}, 'No active game') });
       return;
     }
 
@@ -454,7 +473,7 @@ function registerIpcHandlers(dependencies) {
   ipcMain.on('land-on-surface', (event, objectId) => {
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      event.reply('land-result', { success: false, reason: 'No active game' });
+      event.reply('land-result', { success: false, reason: getMessageText('errors.no_active_game', {}, 'No active game') });
       return;
     }
 
@@ -467,7 +486,7 @@ function registerIpcHandlers(dependencies) {
   ipcMain.on('take-off', (event) => {
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      event.reply('takeoff-result', { success: false, reason: 'No active game' });
+      event.reply('takeoff-result', { success: false, reason: getMessageText('errors.no_active_game', {}, 'No active game') });
       return;
     }
     const result = currentGame.takeOff();
@@ -483,7 +502,7 @@ function registerIpcHandlers(dependencies) {
   ipcMain.on('save-game', (event) => {
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      event.reply('save-game-result', { success: false, reason: 'No active game' });
+      event.reply('save-game-result', { success: false, reason: getMessageText('errors.no_active_game', {}, 'No active game') });
       return;
     }
 
@@ -501,7 +520,7 @@ function registerIpcHandlers(dependencies) {
       event.reply('save-game-result', { success: true, savePath: saveFilePath });
     } catch (error) {
       logger.error('Error saving game:', error);
-      event.reply('save-game-result', { success: false, reason: 'Error saving game' });
+      event.reply('save-game-result', { success: false, reason: getMessageText('errors.save_error', {}, 'the game could not be written to disk') });
     }
   });
 
@@ -681,51 +700,47 @@ function registerIpcHandlers(dependencies) {
     event.reply('build-result', result);
   });
 
-  // IPC: Calculate market price for a good at a specific location.
-  ipcMain.handle('get-market-price', (event, { stellarObjectId, goodName, priceType }) => {
+  // IPC: Price an order at a stellar object without carrying it out.
+  ipcMain.handle('get-trade-quote', (event, quoteData = {}) => {
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      return null;
+      return { success: false, message: getMessageText('errors.no_active_game', {}, 'No active game') };
     }
 
     try {
-      const stellarObject = currentGame.getUniverse().stellarObjects.find(obj => obj.id === stellarObjectId);
-      if (!stellarObject) {
-        logger.error('Stellar object not found:', stellarObjectId);
-        return null;
-      }
-      return currentGame.calculateMarketPrice(stellarObject, goodName, priceType);
+      const { stellarObjectId, goodName, quantity, side } = quoteData;
+      return currentGame.quoteTrade(stellarObjectId, goodName, quantity, side);
     } catch (error) {
-      logger.error('Error calculating market price:', error);
-      return null;
+      logger.error('Error quoting trade:', error);
+      return { success: false, message: getMessageText('errors.quote_failed', {}, 'Unable to price this trade') };
     }
   });
 
-  // IPC: Execute a buy or sell goods trade action.
-  ipcMain.handle('trade-goods', (event, tradeData) => {
+  // IPC: Execute a buy or sell trade at the quoted total. The market prices it server-side.
+  ipcMain.handle('trade-goods', (event, tradeData = {}) => {
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      return { success: false, message: 'No active game' };
+      return { success: false, message: getMessageText('errors.no_active_game', {}, 'No active game') };
     }
 
-    const { action, goodName, quantity, price, stellarObjectId } = tradeData;
+    const { action, goodName, quantity, stellarObjectId } = tradeData;
 
     if (action === 'buy') {
-      return currentGame.buyGood(stellarObjectId, goodName, quantity, price);
+      return currentGame.buyGood(stellarObjectId, goodName, quantity);
     }
 
     if (action === 'sell') {
-      return currentGame.sellGood(stellarObjectId, goodName, quantity, price);
+      return currentGame.sellGood(stellarObjectId, goodName, quantity);
     }
 
-    return { success: false, message: 'Invalid trade action' };
+    return { success: false, message: getMessageText('market.invalid_side', {}, 'Invalid trade action') };
   });
 
   // IPC: Load passengers at current location.
   ipcMain.handle('load-passengers', (event, passengerData) => {
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      return { success: false, message: 'No active game' };
+      return { success: false, message: getMessageText('errors.no_active_game', {}, 'No active game') };
     }
 
     const { stellarObjectId, passengerCount } = passengerData;
@@ -736,7 +751,7 @@ function registerIpcHandlers(dependencies) {
   ipcMain.handle('unload-passengers', (event, passengerData) => {
     const currentGame = getCurrentGame();
     if (!currentGame) {
-      return { success: false, message: 'No active game' };
+      return { success: false, message: getMessageText('errors.no_active_game', {}, 'No active game') };
     }
 
     const { stellarObjectId, passengerCount } = passengerData;

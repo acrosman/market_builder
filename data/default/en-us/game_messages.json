@@ -44,7 +44,16 @@
       "cannot_dock": "Cannot dock at this object",
       "planet_missing": "Planet does not exist",
       "planet_not_in_system": "Planet is not in your current system",
-      "cannot_land": "Can only land on planets or asteroids"
+      "cannot_land": "Can only land on planets or asteroids",
+      "no_route": "No route found between systems"
+    },
+    "actions": {
+      "jump": "Jump to System {systemId}",
+      "trade": "Trade",
+      "buildings": "Buildings",
+      "take_off": "Take Off",
+      "dock": "Dock at {objectName}",
+      "land": "Land on {objectName}"
     }
   },
   "passengers": {
@@ -92,7 +101,25 @@
       "unload_mass": "(frees {cargoFreed} tons)",
       "invalid_load_count": "Please enter a number of passengers to load.",
       "invalid_unload_count": "Please enter a valid number of passengers to unload."
-    }
+    },
+    "quote_buy_total": "Total cost: {total} cr",
+    "quote_sell_total": "Total paid: {total} cr",
+    "trade_limit": "Max {limit} per trade"
+  },
+  "market": {
+    "stellar_object_missing": "Stellar object not found",
+    "no_market": "No market available at this location",
+    "not_at_location": "You must be docked or landed here to trade",
+    "unknown_good": "Unknown good",
+    "invalid_quantity": "Enter a whole number of units greater than 0",
+    "invalid_side": "Invalid trade action",
+    "insufficient_stock": "Only {available} units available",
+    "insufficient_credits": "Insufficient credits. Need {total} credits",
+    "insufficient_cargo_space": "Insufficient cargo space. Need {cargoNeeded} tons, only {availableSpace} available",
+    "insufficient_cargo": "You only have {available} units",
+    "buy_success": "Bought {quantity} units of {goodName} at {unitPrice} cr/unit for {total} credits",
+    "sell_success": "Sold {quantity} units of {goodName} at {unitPrice} cr/unit for {total} credits",
+    "exceeds_trade_limit": "This market trades at most {limit} units per transaction"
   },
   "save_load": {
     "saving": "Saving game...",
@@ -223,5 +250,13 @@
   },
   "settings": {
     "not_implemented": "Game Settings feature is not yet implemented."
+  },
+  "errors": {
+    "no_active_game": "No active game",
+    "quote_failed": "Unable to price this trade",
+    "trade_failed": "Unable to complete this trade",
+    "player_fields_required": "All fields are required",
+    "universe_required": "Universe must be created first",
+    "save_error": "the game could not be written to disk"
   }
 }

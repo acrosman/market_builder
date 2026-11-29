@@ -1,95 +1,112 @@
 # Dynamic Pricing System
 
-## Overview
+Every market sets its prices from how much of a good it holds, compared with how much it would like to
+hold. A trade happens at the current price; then the stock has changed, and so has the price for the next
+trade.
 
-The game now features a fuzzy logic pricing system that dynamically adjusts buy and sell prices based on local supply and demand conditions. This creates more realistic trading opportunities and encourages strategic decisions about where and when to trade.
+The code is in [src/pricing.js](../src/pricing.js). The values you can tune are described in
+[TUNING.md](TUNING.md).
 
-## How It Works
+## The price of one unit
 
-### Price Calculation Factors
+A unit's price depends on four things about the world and the good, plus the current stock.
 
-The `calculateMarketPrice()` method in [src/game.js](src/game.js) considers multiple factors:
+| Factor | Where it comes from | Effect |
+|---|---|---|
+| **Base value** | `value` in `goods.json` | The starting point |
+| **Ideal stock** | The world's productivity rating for the good's category, never below `pricing.idealStockFloor` (5) | The stock level the market aims for |
+| **Supply factor** | Stock divided by ideal stock | 2.0× when empty, 1.0× at ideal, down to 0.6× when heavily oversupplied |
+| **Production factor** | The world's productivity rating (0-10) | 0.7× where the good is made well, up to 1.5× where it must be imported |
 
-1. **Base Value**: Starting point from goods.json
-2. **Supply Factor**: Current inventory vs ideal stock (0.6x - 2.0x multiplier)
-   - Low inventory = higher prices (scarce goods)
-   - High inventory = lower prices (abundant goods)
-3. **Production Factor**: Local productivity rating (0.7x - 1.5x multiplier)
-   - High production capability = lower buy prices
-   - Low production capability = higher buy prices
+- **Buy price** (you buy from the market): `base × supply factor × production factor`.
+- **Sell price** (you sell to the market): the buy price at the same stock, times a **sell ratio**. The ratio
+  is 80% when the market is empty and falls to 50% when it is oversupplied.
 
-### Buy vs Sell Prices
+Ideal stock for general and military goods is fixed: 100 for raw goods, 50 intermediate, 25 finished. For
+other goods it is the productivity rating times 50 (raw), 20 (intermediate) or 10 (finished).
 
-- **Buy Price**: What you pay to purchase from the market
-  - Formula: `baseValue × supplyFactor × productionFactor`
-  - Higher when goods are scarce or hard to produce locally
+## Trading: one price per transaction
 
-- **Sell Price**: What you receive when selling to the market
-  - Formula: `buyPrice × sellRatio (50-80%)`
-  - The sell ratio varies based on how much the market needs the good:
-    - 50% when market has plenty (high inventory)
-    - 80% when market desperately needs it (low/no inventory)
-  - This creates the buy-low/sell-high trading mechanic
+A market agrees **one price per unit for the whole transaction**, set by its stock before the trade. Once
+the trade is made, the stock has changed, so the next transaction gets a new price.
 
-### Market Categories
+- **Buying** lowers the stock, so the next purchase costs more. Two purchases of 10 cost more than one
+  purchase of 20.
+- **Selling** raises the stock, so the next sale pays less. Two sales of 10 pay less than one sale of 20.
+- **Prices are in whole credits.** The unit price is rounded up when you buy and down when you sell, and
+  never goes below 1 credit. The total is exactly quantity × unit price: 10 units at 4 cr cost 40 cr.
+- Cheap goods can keep the same whole-credit price for a trade or two before the change shows. The price
+  never moves in your favour after a trade.
 
-Markets stock goods based on stellar object productivity modifiers:
+### The per-trade limit
 
-- **Metal productivity** → metalOre, refinedMetal, metalComponents, electronics, ballbarrings, furniture, smallFighters
-- **Food productivity** → wheat, water, yeast, flour, bread, wood, lumber, cotton, fabric, clothing
-- **Chemicals productivity** → crudeOil, plastics, chemicals, consumerGoods
-- **Energy productivity** → (affects all markets slightly)
+A market trades at most **10% of its ideal stock in one transaction** (`pricing.tradeLimitShare`), and
+always at least 1 unit. A larger order takes several transactions, each at the price the last one left.
+
+Without the limit, you could buy out a market at its full-stock price and sell straight back into the
+emptied market, which pays far more. That returned up to 2.67× your money. With the limit:
+- **Round trips never pay.** Buying and selling straight back, or selling and buying straight back, never
+  ends with more credits than you started with.
+- **Where ideal stock is 10 or more, a round trip loses at least 11%.**
+- **At the floor of 5 the worst case breaks even.** For example, a world holding 1 unit of a good it can't
+  make: buy it, then sell it back into the empty market.
+
+Worlds that can't make a good have an ideal stock of 5, so they trade it **1 unit per transaction**.
+Worlds that make a good well trade 10-50 at a time. The trade window shows each row's limit ("Max N per
+trade") and caps the quantity box at it.
+
+The trade window shows each row's current unit price and limit. Type a quantity and it shows the total.
+After a trade it reopens with the new stock and prices, ready for the next transaction. The main process
+prices every trade itself when you confirm.
+
+## Worked example
+
+Refined metal has a base value of 60.
+
+**World A** makes metal well (rating 9): ideal stock 180, production factor 0.7, so 18 per trade. It holds
+180.
+
+| Buy at A | Stock before | Unit price | Total |
+|---|---|---|---|
+| 1st trade of 18 | 180 | 42 | 756 |
+| 2nd trade of 18 | 162 | 45 | 810 |
+| 3rd trade of 18 | 144 | 47 | 846 |
+
+**World B** barely makes metal (rating 1): ideal stock 20, production factor 1.3, so 2 per trade. It holds
+10.
+
+| Sell at B | Stock before | Unit price | Total |
+|---|---|---|---|
+| 1st trade of 2 | 10 | 68 | 136 |
+| 2nd trade of 2 | 12 | 64 | 128 |
+| 3rd trade of 2 | 14 | 60 | 120 |
+| 4th trade of 2 | 16 | 57 | 114 |
+| 5th trade of 2 | 18 | 54 | 108 |
+
+Hauling 10 units: buy them at A in one trade for 420 (42 each), then sell them at B in five trades for
+606. That's a profit of 186. Each sale at B pays less than the one before, because B now holds more.
+
+## Where you can trade
+
+You can trade at any world with a market while you are **landed on it or docked at it**, which includes space
+stations. The main process checks this on every trade.
 
 ## Implementation
 
-### Backend (Main Process)
+- **[src/pricing.js](../src/pricing.js):** pure functions with no I/O.
+  - `pricingContext(world, good, goodsData, internals)` → `{ base, idealStock, productionFactor, walletFactor }`
+  - `unitPrice(stock, ctx, side)` returns the unrounded price of one unit
+  - `toWholeCredits(price, side)` rounds it in the market's favour, to at least 1
+  - `tradeLimit(ctx, internals)` returns the most one transaction may trade
+  - `quote(world, good, quantity, side, goodsData, internals)` returns `{ unitPrice, total, tradeLimit, … }`
+- **[src/market.js](../src/market.js):** `quoteTrade()` prices a transaction. `buyGood()` and `sellGood()`
+  check the player's position, credits and cargo, then trade at the quote.
+- **IPC:**
+  - `get-trade-quote`: `{ stellarObjectId, goodName, quantity, side }` returns the quote
+  - `trade-goods`: `{ action, goodName, quantity, stellarObjectId }` carries out the trade. It sends no price;
+    the main process prices every trade itself.
+- **[app/tradeModal.js](../app/tradeModal.js):** shows unit prices, limits and totals, and reopens after
+  each trade.
 
-1. **[src/game.js](src/game.js)** - Core pricing logic
-   - `calculateMarketPrice(stellarObjectId, goodName, priceType)` - Returns calculated price
-   - `buyGood()` - Uses dynamic pricing for purchases
-   - `sellGood()` - Uses dynamic pricing for sales
-
-2. **[main.js](main.js)** - IPC handler
-   - `get-market-price` handler calls `currentGame.calculateMarketPrice()`
-   - Returns price to renderer for display
-
-### Frontend (Renderer Process)
-
-3. **[app/preload.js](app/preload.js)** - IPC bridge
-   - Whitelisted `get-market-price` channel
-
-4. **[app/game.js](app/game.js)** - Trade UI
-   - Fetches buy prices: `window.api.invoke('get-market-price', { stellarObjectId, goodName, priceType: 'buy' })`
-   - Fetches sell prices: `window.api.invoke('get-market-price', { stellarObjectId, goodName, priceType: 'sell' })`
-   - Displays prices in trade modal dynamically
-
-## Trading Strategy
-
-To maximize profits:
-
-1. **Buy Low**: Purchase goods where they're abundant (high productivity, full inventory)
-2. **Sell High**: Sell goods where they're scarce (low productivity, empty inventory)
-3. **Watch Sell Ratios**: Markets with low inventory pay closer to buy price (70-80%)
-4. **Plan Routes**: Use jump planner to find profitable trade routes between systems
-
-## Example
-
-Planet A (High metal productivity):
-
-- Refined Metal buy price: 80 cr/unit (abundant locally)
-- Refined Metal sell price: 48 cr/unit (60% ratio - market doesn't need more)
-
-Planet B (Low metal productivity):
-
-- Refined Metal buy price: 180 cr/unit (scarce locally)
-- Refined Metal sell price: 126 cr/unit (70% ratio - market needs it)
-
-**Profit**: Buy at Planet A for 80 cr, sell at Planet B for 126 cr = 46 cr profit per unit
-
-## Technical Notes
-
-- Prices are calculated on-demand, not stored (prevents stale prices)
-- Prices are deterministic based on current inventory and productivity
-- The same good at the same location will have the same price until inventory changes
-- Sell ratios dynamically adjust from 50-80% based on inventory levels
-- All prices rounded to integers for clean display
+`walletFactor` is always 1 for now. Once worlds hold money, it will lower what a world with little money
+can pay sellers. It can never exceed 1, so it can't make round trips pay.

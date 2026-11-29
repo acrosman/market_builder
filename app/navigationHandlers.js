@@ -370,10 +370,16 @@
    * Render dynamic action buttons based on the current location state.
    * Creates jump buttons for connected systems and dock/land/trade/takeoff
    * buttons based on available objects and player status.
+   *
+   * The buttons exist as soon as this is called; their localized labels are filled in before the
+   * returned promise resolves. Typed commands match button labels, so await it before relying on them.
    * @param {Object} locationState - Current location state from the game.
    * @param {Object[]} buildableBuildings - Build options for the current local object.
+   * @returns {Promise<void>} Resolves once every label is set.
+   * @example
+   * await window.navigationHandlers.updateAvailableActions(locationState, buildableBuildings);
    */
-  function updateAvailableActions(locationState, buildableBuildings = []) {
+  async function updateAvailableActions(locationState, buildableBuildings = []) {
     const jumpButtons = document.getElementById('jump-buttons');
     const localButtons = document.getElementById('local-buttons');
 
@@ -385,70 +391,67 @@
     const isDocked = dockedAt !== null && dockedAt !== undefined;
     const isLanded = landedOn !== null && landedOn !== undefined;
 
-    Object.keys(locationState.system.connections).forEach(systemId => {
-      const numSystemId = Number(systemId);
+    // [button, message key, vars]; labels are resolved together once every button exists.
+    const labels = [];
+
+    /**
+     * Create an action button and queue its label.
+     * @param {HTMLElement} container - Where the button goes.
+     * @param {string} action - data-action value.
+     * @param {string} messageKey - Label key under navigation.actions.
+     * @param {Object} vars - Label token values.
+     * @param {Function} onClick - Click handler.
+     * @returns {HTMLButtonElement} The button.
+     */
+    function addActionButton(container, action, messageKey, vars, onClick) {
       const button = document.createElement('button');
       button.className = 'action-btn';
-      button.dataset.action = 'jump';
-      button.dataset.targetSystem = numSystemId;
-      button.textContent = `Jump to System ${numSystemId}`;
-      button.disabled = !!(isDocked || isLanded);
-      button.addEventListener('click', () => handleJump(numSystemId));
-      jumpButtons.appendChild(button);
-    });
+      button.dataset.action = action;
+      button.addEventListener('click', onClick);
+      container.appendChild(button);
+      labels.push([button, messageKey, vars]);
+      return button;
+    }
 
-    window.logger.debug('[DEBUG updateAvailableActions] Objects in current system:', locationState.objects.map(obj => ({ id: obj.id, name: obj.name, type: obj.type, className: obj.className })));
+    Object.keys(locationState.system.connections).forEach(systemId => {
+      const numSystemId = Number(systemId);
+      const button = addActionButton(jumpButtons, 'jump', 'navigation.actions.jump', { systemId: numSystemId },
+        () => handleJump(numSystemId));
+      button.dataset.targetSystem = numSystemId;
+      button.disabled = !!(isDocked || isLanded);
+    });
 
     if (isDocked || isLanded) {
       const currentObjectId = isDocked ? locationState.playerState.dockedAt : locationState.playerState.landedOn;
       const currentObject = locationState.objects.find(obj => obj.id === currentObjectId);
 
-      if (isLanded && currentObject && currentObject.capabilities?.market) {
-        const tradeButton = document.createElement('button');
-        tradeButton.className = 'action-btn';
-        tradeButton.dataset.action = 'trade';
-        tradeButton.textContent = 'Trade';
-        tradeButton.addEventListener('click', () => _openTradeModal(currentObject));
-        localButtons.appendChild(tradeButton);
+      if (currentObject && currentObject.capabilities?.market) {
+        addActionButton(localButtons, 'trade', 'navigation.actions.trade', {}, () => _openTradeModal(currentObject));
       }
 
       if (Array.isArray(buildableBuildings) && buildableBuildings.length > 0) {
-        const buildingsButton = document.createElement('button');
-        buildingsButton.className = 'action-btn';
-        buildingsButton.dataset.action = 'buildings';
-        buildingsButton.textContent = 'Buildings';
-        buildingsButton.addEventListener('click', () => _openBuildingsModal(currentObject, buildableBuildings));
-        localButtons.appendChild(buildingsButton);
+        addActionButton(localButtons, 'buildings', 'navigation.actions.buildings', {},
+          () => _openBuildingsModal(currentObject, buildableBuildings));
       }
 
-      const takeOffButton = document.createElement('button');
-      takeOffButton.className = 'action-btn';
-      takeOffButton.dataset.action = 'takeoff';
-      takeOffButton.textContent = 'Take Off';
-      takeOffButton.addEventListener('click', handleTakeOff);
-      localButtons.appendChild(takeOffButton);
+      addActionButton(localButtons, 'takeoff', 'navigation.actions.take_off', {}, handleTakeOff);
     } else {
       locationState.objects.forEach(obj => {
         if (obj.type === 'Space Station') {
-          const dockButton = document.createElement('button');
-          dockButton.className = 'action-btn';
-          dockButton.dataset.action = 'dock';
+          const dockButton = addActionButton(localButtons, 'dock', 'navigation.actions.dock', { objectName: obj.name },
+            () => handleDock(obj.id, obj.name));
           dockButton.dataset.objectId = obj.id;
-          dockButton.textContent = `Dock at ${obj.name}`;
-          dockButton.addEventListener('click', () => handleDock(obj.id, obj.name));
-          localButtons.appendChild(dockButton);
         } else if (obj.type === 'Planet' || obj.type === 'Asteroid') {
-          window.logger.debug('[DEBUG updateAvailableActions] Creating land button for:', { id: obj.id, name: obj.name, type: obj.type, className: obj.className });
-          const landButton = document.createElement('button');
-          landButton.className = 'action-btn';
-          landButton.dataset.action = 'land';
+          const landButton = addActionButton(localButtons, 'land', 'navigation.actions.land', { objectName: obj.name },
+            () => handleLand(obj.id, obj.name));
           landButton.dataset.objectId = obj.id;
-          landButton.textContent = `Land on ${obj.name}`;
-          landButton.addEventListener('click', () => handleLand(obj.id, obj.name));
-          localButtons.appendChild(landButton);
         }
       });
     }
+
+    await Promise.all(labels.map(async ([button, messageKey, vars]) => {
+      button.textContent = await _resolveMessageText(messageKey, vars);
+    }));
   }
 
   /**
