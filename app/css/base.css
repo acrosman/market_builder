@@ -77,6 +77,7 @@ h1 {
     }
 }
 
+/* The project hides elements only with this class, so it must beat any display rule a component sets. */
 .hidden {
-    display: none;
+    display: none !important;
 }

@@ -18,6 +18,7 @@ All interface code lives in this directory tree.
 - For new cross-module utility logic, add it to `app/gameHelpers.js` and export it via `window.gameHelpers` instead of duplicating per file
 - See Code Style: No HTML in JS rule
 - CSS files in `app/css/` (one per page + shared)
+- `.hidden` (base.css) is `display: none !important`, so it beats any component's `display` rule. Don't add per-component `.x.hidden` overrides
 - **Modal pattern**: Fetch from `app/modals/`, create overlay div, append modal content, add close handlers
 - **Renderer tests**: shared jsdom fixtures live in `app/testFixtures.js` (modal shell, mocked context, a message resolver backed by the real `game_messages.json`, and a fetch mock that serves the real files under `app/`)
 
