@@ -10,6 +10,17 @@ Within that pattern the files are as follows:
 
 To support new languages/variants, copy entire `data/default/en-us/` directory and update `data_directory` in game_settings.json.
 
+## Content rules (checked by `src/content.test.js`)
+
+- **goods.json:** a good made from inputs is worth at least 1.25× the value of its inputs, so every step of
+  a chain adds value.
+- **buildings.json:**
+  - Every good in `buildCost.goods` and `operationCosts.goods` is a real good id from goods.json, never a
+    category such as `metal` or `food`. Build-cost goods are whole units, 20 or fewer per good.
+  - Every building has a `label` (the name players see) and a `buildable` flag. Only buildings that do
+    something are `true`; the rest stay `false` until they have an effect.
+- Every `image` path in ships.json and buildings.json exists.
+
 ## game_internals.json
 
 `data/game_internals.json` sits outside the language packs and holds language-independent tuning

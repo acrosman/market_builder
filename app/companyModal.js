@@ -416,24 +416,34 @@
   }
 
   /**
-   * Format the build cost text shown in the buildings modal.
-   * @param {Object} buildCost - Building build cost details ({ credits, goods }).
+   * Format the build cost text shown in the buildings modal: the build credits, then each good with its
+   * label, and what those goods cost at this market now (or that it can't supply them).
+   * @param {Object} building - Build option from the main process ({ buildCost, goodsCost, goodsTotal }).
    * @param {Function} resolveMessageText - Async message resolver.
    * @returns {Promise<string>} Localized build cost string.
    * @example
-   * await formatBuildingCost({ credits: 500, goods: { metal: 10 } }, resolveMessageText); // '500 cr, 10 metal'
+   * await formatBuildingCost({ buildCost: { credits: 500 }, goodsCost: [{ label: 'Refined Metal', quantity: 10 }], goodsTotal: 920 }, resolveMessageText);
+   * // '500 cr, 10 Refined Metal (about 920 cr here)'
    */
-  async function formatBuildingCost(buildCost, resolveMessageText) {
-    const credits = Number(buildCost?.credits || 0).toLocaleString();
+  async function formatBuildingCost(building, resolveMessageText) {
+    const credits = Number(building?.buildCost?.credits || 0).toLocaleString();
     const goodParts = await Promise.all(
-      Object.entries(buildCost?.goods || {}).map(([goodName, quantity]) =>
-        resolveMessageText('construction.menu.cost_good', { quantity, goodName }))
+      (building?.goodsCost || []).map(({ label, quantity }) =>
+        resolveMessageText('construction.menu.cost_good', { quantity, goodName: label }))
     );
 
     if (goodParts.length === 0) {
       return resolveMessageText('construction.menu.cost_credits', { credits });
     }
-    return resolveMessageText('construction.menu.cost_with_goods', { credits, goods: goodParts.join(', ') });
+    const goods = goodParts.join(', ');
+    if (building.goodsTotal === null || building.goodsTotal === undefined) {
+      return resolveMessageText('construction.menu.cost_goods_unavailable', { credits, goods });
+    }
+    return resolveMessageText('construction.menu.cost_goods_total', {
+      credits,
+      goods,
+      goodsTotal: Number(building.goodsTotal).toLocaleString()
+    });
   }
 
   /**
@@ -528,22 +538,27 @@
         wrapper.innerHTML = buildingItemTemplate;
         const item = wrapper.firstElementChild;
 
-        item.querySelector('.building-name').textContent = building.type;
-        item.querySelector('.building-cost').textContent = await formatBuildingCost(building.buildCost, resolveMessageText);
+        item.querySelector('.building-name').textContent = building.label || building.type;
+        item.querySelector('.building-cost').textContent = await formatBuildingCost(building, resolveMessageText);
         item.querySelector('.building-benefits').textContent = await formatBuildingBenefits(building.data || {}, resolveMessageText);
 
         const imageEl = item.querySelector('.building-image');
         const imageSrc = getBuildingImageSrc(building.image, dataDirectory);
         if (imageSrc) {
           imageEl.src = imageSrc;
-          imageEl.alt = await resolveMessageText('construction.menu.image_alt', { buildingType: building.type });
+          imageEl.alt = await resolveMessageText('construction.menu.image_alt', { buildingType: building.label || building.type });
         } else {
           imageEl.classList.add('hidden');
         }
 
         const builtMarker = item.querySelector('.building-built-marker');
         const buildButton = item.querySelector('.building-build-btn');
-        if (building.isBuilt) {
+        // Each building type is built once per world, so a built or queued one has no Build button.
+        if (building.isBuilt || building.isUnderConstruction) {
+          if (!building.isBuilt) {
+            // loadModal fills [data-message] after this runs, so switch the key rather than the text.
+            builtMarker.setAttribute('data-message', 'construction.menu.under_construction');
+          }
           builtMarker.classList.remove('hidden');
           buildButton.classList.add('hidden');
         } else {
@@ -552,7 +567,7 @@
           buildButton.addEventListener('click', () => {
             _ctx.closeModal();
             if (window.navigationHandlers?.handleBuild) {
-              window.navigationHandlers.handleBuild(building.type);
+              window.navigationHandlers.handleBuild(building.type, building.label || building.type);
             } else {
               _ctx.api.send('construct-building', building.type);
             }

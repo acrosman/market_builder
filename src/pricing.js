@@ -259,6 +259,65 @@ function quote(stellarObject, goodName, quantity, side, goodsData, internals = {
   };
 }
 
+/**
+ * Price buying several goods from one market, each in as many transactions as the per-trade limit needs.
+ * Each transaction is priced at the stock the last one left, exactly as a trader buying them one trade
+ * after another would pay. Construction uses this for its build-cost goods.
+ * @param {Object} stellarObject - World with `marketState.inventory` and `productivityModifiers`.
+ * @param {Object<string, number>} goods - Units wanted, by good id. Each a positive integer.
+ * @param {Object} goodsData - Parsed goods.json.
+ * @param {Object} [internals={}] - Parsed game_internals.json.
+ * @returns {Object} `{ success: true, total, purchases: [{ goodName, quantity, total }] }`, or
+ *   `{ success: false, reason, vars }` where reason is `no_market`, `invalid_quantity` (vars: `{ goodName }`),
+ *   `unknown_good` (vars: `{ goodName }`) or `insufficient_stock` (vars: `{ goodName, available, required }`).
+ *   Never changes the world.
+ * @example
+ * const plan = quotePurchase(world, { refinedMetal: 10 }, goodsData, internals);
+ * if (plan.success) console.log(plan.total);
+ */
+function quotePurchase(stellarObject, goods, goodsData, internals = {}) {
+  if (Object.keys(goods || {}).length === 0) {
+    return { success: true, total: 0, purchases: [] };
+  }
+  if (!stellarObject?.marketState) {
+    return { success: false, reason: 'no_market', vars: {} };
+  }
+
+  // Price against a copy of the stock, so each transaction sees what the last one left.
+  const inventory = { ...(stellarObject.marketState.inventory || {}) };
+  const scratchWorld = { productivityModifiers: stellarObject.productivityModifiers, marketState: { inventory } };
+  const purchases = [];
+  let total = 0;
+
+  for (const [goodName, quantity] of Object.entries(goods || {})) {
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      return { success: false, reason: 'invalid_quantity', vars: { goodName } };
+    }
+    const ctx = pricingContext(scratchWorld, goodName, goodsData, internals);
+    if (!ctx) {
+      return { success: false, reason: 'unknown_good', vars: { goodName } };
+    }
+    const available = inventory[goodName] || 0;
+    if (available < quantity) {
+      return { success: false, reason: 'insufficient_stock', vars: { goodName, available, required: quantity } };
+    }
+
+    const limit = tradeLimit(ctx, internals);
+    let goodTotal = 0;
+    for (let remaining = quantity; remaining > 0;) {
+      const size = Math.min(limit, remaining);
+      const transaction = quote(scratchWorld, goodName, size, 'buy', goodsData, internals);
+      goodTotal += transaction.total;
+      inventory[goodName] = transaction.stockAfter;
+      remaining -= size;
+    }
+    purchases.push({ goodName, quantity, total: goodTotal });
+    total += goodTotal;
+  }
+
+  return { success: true, total, purchases };
+}
+
 module.exports = {
   MAX_SELL_RATIO,
   DEFAULT_PRICING_TUNING,
@@ -269,5 +328,6 @@ module.exports = {
   unitPrice,
   tradeLimit,
   toWholeCredits,
-  quote
+  quote,
+  quotePurchase
 };

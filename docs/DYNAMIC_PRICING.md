@@ -61,30 +61,37 @@ prices every trade itself when you confirm.
 
 ## Worked example
 
-Refined metal has a base value of 60.
+Refined metal has a base value of 90.
 
 **World A** makes metal well (rating 9): ideal stock 180, production factor 0.7, so 18 per trade. It holds
 180.
 
 | Buy at A | Stock before | Unit price | Total |
 |---|---|---|---|
-| 1st trade of 18 | 180 | 42 | 756 |
-| 2nd trade of 18 | 162 | 45 | 810 |
-| 3rd trade of 18 | 144 | 47 | 846 |
+| 1st trade of 18 | 180 | 63 | 1,134 |
+| 2nd trade of 18 | 162 | 67 | 1,206 |
+| 3rd trade of 18 | 144 | 70 | 1,260 |
 
 **World B** barely makes metal (rating 1): ideal stock 20, production factor 1.3, so 2 per trade. It holds
 10.
 
 | Sell at B | Stock before | Unit price | Total |
 |---|---|---|---|
-| 1st trade of 2 | 10 | 68 | 136 |
-| 2nd trade of 2 | 12 | 64 | 128 |
-| 3rd trade of 2 | 14 | 60 | 120 |
-| 4th trade of 2 | 16 | 57 | 114 |
-| 5th trade of 2 | 18 | 54 | 108 |
+| 1st trade of 2 | 10 | 102 | 204 |
+| 2nd trade of 2 | 12 | 96 | 192 |
+| 3rd trade of 2 | 14 | 91 | 182 |
+| 4th trade of 2 | 16 | 86 | 172 |
+| 5th trade of 2 | 18 | 81 | 162 |
 
-Hauling 10 units: buy them at A in one trade for 420 (42 each), then sell them at B in five trades for
-606. That's a profit of 186. Each sale at B pays less than the one before, because B now holds more.
+Hauling 10 units: buy them at A in one trade for 630 (63 each), then sell them at B in five trades for
+912. That's a profit of 282. Each sale at B pays less than the one before, because B now holds more.
+
+## Construction buys its goods the same way
+
+A building's goods cost (`buildCost.goods`) is bought from the world's own market through `quotePurchase()`,
+in as many transactions as the per-trade limit needs, each at the price the last one left. The player pays
+the total, plus the building's credit cost. If the market doesn't hold enough of a good, construction is
+refused. The build menu shows what the goods cost at that world now.
 
 ## Where you can trade
 
@@ -99,6 +106,7 @@ stations. The main process checks this on every trade.
   - `toWholeCredits(price, side)` rounds it in the market's favour, to at least 1
   - `tradeLimit(ctx, internals)` returns the most one transaction may trade
   - `quote(world, good, quantity, side, goodsData, internals)` returns `{ unitPrice, total, tradeLimit, … }`
+  - `quotePurchase(world, goods, goodsData, internals)` prices buying several goods, for construction
 - **[src/market.js](../src/market.js):** `quoteTrade()` prices a transaction. `buyGood()` and `sellGood()`
   check the player's position, credits and cargo, then trade at the quote.
 - **IPC:**

@@ -60,6 +60,12 @@ Overview of src files. These are backend modules that only run on the main proce
   - **Market/Shipyard State**: Objects tracking inventory, prices, construction queues when capability enabled
   - **Productivity Modifiers**: 0-10 ratings for `metal`, `food`, `chemicals`, `energy` - modify production building effectiveness
   - Methods: `addBuilding(type, buildingsData)` (queues construction), `removeBuilding()`, `getMarketStock()`, `adjustMarketStock()`, `getShieldStrength()`, `getCannonStrength()`, `addFighters()`, `updatePopulation()`, `calculateValue()`, `onTick(data)` (automatic time-based updates)
+  - **Construction** (`constructBuilding(type, buildingsData, creditSupport, { goodsData, internals })`):
+    - Pays the build credits plus the build-cost goods, bought from this world's own market through
+      `quotePurchase()` at the current price. If the market lacks the goods, construction is refused;
+      there are no imports yet
+    - Each building type is built at most once per world (`hasBuildingOrConstruction()`), built or queued
+    - Buildings with `"buildable": false` in buildings.json are never supported or offered
   - **EventBus Integration**: Subscribes to tick events during game initialization for automatic updates (population growth, construction advancement)
 
 - **src/corporation.js** - Economic entities
@@ -76,11 +82,12 @@ Overview of src files. These are backend modules that only run on the main proce
 
 - **src/pricing.js** - All pricing. Pure functions, no I/O
   - `pricingContext(world, good, goodsData, internals)`, `unitPrice(stock, ctx, side)` (unrounded),
-    `tradeLimit(ctx, internals)`, `quote(world, good, quantity, side, goodsData, internals)`
+    `tradeLimit(ctx, internals)`, `quote(world, good, quantity, side, goodsData, internals)`,
+    `quotePurchase(world, goods, goodsData, internals)` (several goods, each in limit-sized transactions)
   - **One flat unit price per transaction**, from the stock before the trade; the price moves after it (see
     `docs/DYNAMIC_PRICING.md`). A transaction may trade at most `tradeLimit()` units
-  - **Every trade path prices through `quote()`**: player trades now, and construction materials, factory
-    inputs and sales of output as they arrive. Don't compute a price any other way
+  - **Every trade path prices through `quote()`**: player trades and construction materials now, and
+    factory inputs and sales of output as they arrive. Don't compute a price any other way
   - Invariants the round-trip tests rely on: the buy price never rises with stock, the sell ratio is at most
     `MAX_SELL_RATIO` (0.8), `walletFactor` is at most 1, the per-trade limit holds, and unit prices round to
     whole credits in the market's favour (buys up, sells down, never below 1). Totals are exactly quantity ×

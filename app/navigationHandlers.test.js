@@ -248,6 +248,12 @@ describe('navigationHandlers', () => {
       navigationHandlers.handleBuild('Mine');
       expect(mockContext.addMessage).toHaveBeenCalledWith('message:navigation.build_request', { buildingType: 'Mine' });
     });
+
+    test('names the building by its label when given one, but sends its id', () => {
+      navigationHandlers.handleBuild('deepMine', 'Deep Mine');
+      expect(mockContext.addMessage).toHaveBeenCalledWith('message:navigation.build_request', { buildingType: 'Deep Mine' });
+      expect(mockApi.send).toHaveBeenCalledWith('construct-building', 'deepMine');
+    });
   });
 
   describe('offerRouteAndJump', () => {
@@ -653,9 +659,10 @@ describe('navigationHandlers', () => {
 
     test('build-result success shows build_success message', async () => {
       const handler = getReceiveHandler('build-result');
-      await handler({ success: true, buildingType: 'Mine', ticksRemaining: 10 });
-      expect(mockContext.addMessage).toHaveBeenCalledWith('message:navigation.build_success', { buildingType: 'Mine', ticks: 10 });
+      await handler({ success: true, buildingType: 'Mine', buildingLabel: 'Mine', ticksRemaining: 10, totalCost: 1100 });
+      expect(mockContext.addMessage).toHaveBeenCalledWith('message:navigation.build_success', { buildingType: 'Mine', ticks: 10, totalCost: '1,100' });
       expect(mockContext.updateLocationDisplay).toHaveBeenCalled();
+      expect(mockContext.updateShipStatus).toHaveBeenCalled();
     });
 
     test('build-result failure shows build_failed message', async () => {

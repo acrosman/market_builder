@@ -95,10 +95,13 @@
     _api.receive('build-result', async (result) => {
       if (result.success) {
         _addMessage('message:navigation.build_success', {
-          buildingType: result.buildingType,
-          ticks: result.ticksRemaining
+          buildingType: result.buildingLabel || result.buildingType,
+          ticks: result.ticksRemaining,
+          totalCost: Number(result.totalCost || 0).toLocaleString()
         });
         await _updateLocationDisplay();
+        // Construction may be paid from the player's own credits.
+        await _updateShipStatus();
       } else {
         _addMessage('message:navigation.build_failed', { reason: result.reason });
       }
@@ -252,9 +255,10 @@
   /**
    * Request construction of a building at current local object.
    * @param {string} buildingType - Building type to construct.
+   * @param {string} [buildingLabel=buildingType] - Display name for the request message.
    */
-  function handleBuild(buildingType) {
-    _addMessage('message:navigation.build_request', { buildingType });
+  function handleBuild(buildingType, buildingLabel = buildingType) {
+    _addMessage('message:navigation.build_request', { buildingType: buildingLabel });
     _startAction();
     _api.send('construct-building', buildingType);
   }
