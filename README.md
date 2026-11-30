@@ -11,68 +11,78 @@ Inspired by the old Capitalism and TradeWarz games. Meant to be some kind of int
 
 ### Source Directory (`src/`)
 
-The backend game logic runs in Electron's main process. Core modules include:
+The backend game logic runs in Electron's main process. Module-level detail for contributors is in
+[src/CLAUDE.md](src/CLAUDE.md).
 
-- **game.js** - Main game state management:
-  - `Game` class - Manages universe, players, NPCs, corporations, and turn processing
-  - `Player` class - Tracks player state (location, ship, cargo, credits, statistics)
-  - `NPC` class - AI-controlled traders and entities
-  - Game state methods: jump, dock, land, takeoff, save/load functionality
+**Game state**
 
-- **universe.js** - Universe generation and stellar objects:
-  - `Universe` class - Container for systems and stellar objects
-  - `System` class - Star systems with connections (jump routes)
-  - `StellarObject` class - Planets, stations, and asteroids with properties
-  - `createUniverse()` - Procedural generation with configurable parameters
-  - Image management for stellar objects and systems
+- **game.js** - `Game` class: the universe, player, NPCs, corporations, the tick clock and the event bus. All
+  state is reached through accessor methods. Delegates movement, passengers and save/load to the modules below
+- **navigation.js** - Take off, jump, dock and land. Each action advances game time
+- **passengers.js** - Loading passengers from a world's population and unloading them elsewhere
+- **persistence.js** - Saving and loading games. Saves carry a version, and older saves are refused
+- **serialization.js** - `toJSON()` / `fromJSON()` helpers used by every saved class
 
-- **corporation.js** - Economic entities and asset management:
-  - `Corporation` class - Tracks owned stellar objects, ships, and goods
-  - Asset valuation methods for calculating corporate worth
-  - Player-owned and NPC corporation support
+**Characters and companies**
 
-- **eventBus.js** - Event system for game-wide notifications:
-  - `EventBus` class - Publish/subscribe pattern for game events
-  - Methods: `on()`, `once()`, `emit()`, `clear()`, `listenerCount()`
-  - Used for tick events and other game state changes
-  - Listeners can subscribe to events and unsubscribe when done
+- **trader.js** - `Trader` base class: location, ship, credits and cargo
+- **player.js** - `Player` (extends `Trader`): docking and landing state, ship energy, statistics
+- **npc.js** - `NPC` (extends `Trader`): AI traders
+- **corporation.js** - `Corporation`: owned worlds, ships and goods, and their value
 
-- **actor.js** - Base class for economic actors (players, NPCs, corporations)
-- **producer.js** - Production and manufacturing logic
-- **consumer.js** - Consumption and market demand
-- **economy.js** - Economic simulation and market pricing
+**Worlds and economy**
+
+- **universe.js** - `Universe` and `System`, procedural generation (`createUniverse()`), and route finding
+  (`findShortestPath()`)
+- **galaxy.js** - New galaxy defaults and checks on the counts a player enters
+- **startingPackage.js** - What a new company starts with: cash, and a home Farm World with a Farm
+- **stellarObject.js** - `StellarObject`: planets, stations and asteroids, with population, buildings,
+  construction and market stock. Updates itself on every tick
+- **market.js** - `Market`: stocks markets at game start and carries out trades
+- **pricing.js** - Every price in the game, as pure functions. See [Dynamic Pricing System](docs/DYNAMIC_PRICING.md)
+
+**Infrastructure**
+
+- **windowManager.js** - Registers every IPC handler between the interface and the game
+- **eventBus.js** - `EventBus`: publish/subscribe for game events such as `tick`. Methods: `on()`, `emit()`,
+  `clear()`, `listenerCount()`, plus `subscribe()` / `unsubscribe()` for objects with `onEventName()` methods
+- **gameMessages.js** - Reads localized text from `game_messages.json`
+- **contentCache.js** - Cached, read-only loader for the content files in `data/`
+- **internals.js** - Loads the language-independent tuning in `data/game_internals.json`
+- **logger.js** - Scoped logging on electron-log
+- **testFixtures.js** - Shared test fixtures built from real classes
+
+`shared/messageUtils.js` holds the `{token}` replacement used by both processes.
 
 ### Application Directory (`app/`)
 
-The renderer process handles the UI and user interaction:
+The renderer process handles the interface. It has no Node.js access and talks to the main process only
+through `preload.js`. Module-level detail for contributors is in [app/CLAUDE.md](app/CLAUDE.md).
 
-- **game.html** - Main game interface with:
-  - Location and ship status displays
-  - Dynamic location image display
-  - Action buttons (navigation, docking, landing)
-  - Game console for messages
-  - Modal system for detailed views
+**Screens**
 
-- **game.js** - Game UI controller:
-  - Location display updates (system info, stellar objects, images)
-  - Ship status tracking (energy, cargo, health)
-  - Action button management based on game state
-  - IPC communication with main process
-  - Modal handling (player status, settings)
+- **index.html** / **interface.js** - Main menu: new game and load game
+- **new_game.html/js** - Universe settings and a preview map of the generated galaxy
+- **player_creation.html/js** - Character and company creation
+- **game.html** / **game.js** - The main game screen: location and ship status, action buttons and the console
 
-- **player_creation.html/js** - Character creation interface:
-  - Name and pronoun selection
-  - Corporation naming and description
-  - Form validation and data submission
+**Game screen modules**
 
-- **new_game.html/js** - New game configuration screen
-- **index.html** - Main menu and game launcher
-- **interface.js** - Shared UI utilities
-- **preload.js** - Secure IPC bridge between main and renderer processes
+- **navigationHandlers.js** - Jump, dock, land, take off, multi-jump routes, trading and building actions
+- **commandParser.js** - Parses commands typed into the console
+- **modalManager.js** - Shared modal machinery, plus the player status, corporation status, universe map and
+  jump planner windows
+- **companyModal.js** - Company management and the build menu
+- **tradeModal.js** - Buying and selling at a market
+- **gameHelpers.js** - Shared helpers (template loading, cargo mass, message labels) on `window.gameHelpers`
 
-- **css/** - Stylesheets for all game screens
-- **modals/** - Reusable modal templates (player status, etc.)
-- **templates/** - Reusable HTML fragments (error messages, status displays)
+**Other**
+
+- **preload.js** - Secure IPC bridge: the only channels the renderer may use
+- **css/** - Stylesheets: `base.css` is shared, the rest belong to particular screens
+- **modals/** - Modal markup
+- **templates/** - Reusable HTML fragments
+- **images/** - Interface images such as the logo. Game content images live in the data directory
 
 ### Time System
 
@@ -105,7 +115,7 @@ The game uses a message template system for displaying text to players with dyna
 - Individual messages are processed with variable substitution
 
 **Replacement Tokens:**
-All tokens use the format `{tokenName}` and are replaced at runtime:
+All tokens use the format `{tokenName}` and are replaced at runtime. Common ones include:
 
 - `{playerName}` - Player's character name
 - `{corporationName}` - Player's corporation name
@@ -127,7 +137,8 @@ addMessage('messages:game_start');
 // Load a single message with variable substitution
 addMessage('message:navigation.jump_success', { systemName: 'Alpha Centauri' });
 
-// Direct text (no template processing)
+// Direct text (no template processing). Debugging only: player-facing text always comes from
+// game_messages.json
 addMessage('Custom message text');
 ```
 
@@ -137,17 +148,23 @@ addMessage('Custom message text');
 - `tutorial` - Getting started instructions
 - `ui` - User interface messages
 - `navigation` - Jump, dock, land, takeoff messages
+- `passengers` - Loading and unloading passengers
+- `trade` - The trade window
+- `market` - Trade results
 - `save_load` - Save and load operation feedback
 - `jump_planner` - Multi-jump route planning messages
+- `commands` - Console commands
+- `construction` - The build menu and construction results
+- `company_management` - The company window
 - `settings` - Game settings interface messages
+- `errors` - Error messages
 
 ### Main Entry Point
 
 - **main.js** - Electron main process:
-  - Window management and app lifecycle
-  - IPC handlers for game actions (jump, dock, land, save/load)
-  - Game settings loading and management
-  - File system access for saves and data
+  - Window management, app lifecycle and security settings
+  - Loads game settings and holds the current game
+  - Hands IPC registration to `src/windowManager.js`
 
 ## Data Directory Structure
 
@@ -155,12 +172,12 @@ The game uses a configurable data directory system to support multiple languages
 
 ### Configuration Files
 
-- **data/game_internals.json** - Simulation tuning shared by every language pack (pricing today). Each block documents its own keys in a `comment` object. For what each value does and how to experiment safely, see [Tuning the Game](docs/TUNING.md).
+- **data/game_internals.json** - Simulation tuning shared by every language pack: pricing, the new game galaxy, and the starting package. Each block documents its own keys in a `comment` object. For what each value does and how to experiment safely, see [Tuning the Game](docs/TUNING.md).
 - **game_settings.json** - Core game configuration including:
   - `data_directory` - Path to the active data directory (default: `data/default/en-us`)
   - `initial_ship` - Starting ship type for new players
   - `starting_credits` - Initial credits for new players
-  - `food_per_person` - Food consumption per person per turn
+  - `food_per_person` - Food consumption per person (not read by any code yet)
   - `population_growth_divisor` - Divisor for population growth rate calculations (default: 1000000). A reproduction rate of 2 with divisor 1000000 equals 0.0002% growth per tick. Lower divisor = faster growth
   - `starting_system` - Configuration for the home system (System 1)
   - `pronoun_options` - Available pronoun sets for player creation
@@ -360,6 +377,17 @@ The game will (in future updates) use these production chains to simulate manufa
 - Process them into intermediate goods at industrial facilities
 - Manufacture finished goods for sale at consumer markets
 - Profit from the difference in prices at each stage
+
+## Starting a Game
+
+- The New Universe screen starts at 30 systems, 75 jump routes and 60 planets, stations and asteroids. About
+  half the objects are planets, 30% stations and 20% asteroids. Asteroids have no market.
+- You start in System 1 with 1,000 credits of your own. You've inherited control of a company with 10,000
+  credits and a home Farm World elsewhere in the galaxy, with a Farm already built. The opening messages say
+  where it is, and its system is already on your map.
+- Company names must be unique and can't be "Independent", the name unowned worlds go by.
+
+These numbers live in `data/game_internals.json`; see [Tuning the Game](docs/TUNING.md).
 
 ## Trading and Pricing
 

@@ -3,7 +3,23 @@ const path = require('path');
 const { Game } = require('./game');
 const { Player } = require('./player');
 const { NPC } = require('./npc');
-const { createTestPlayerData } = require('./testFixtures');
+const { createTestPlayerData, createTestSettings, createTestUniverse } = require('./testFixtures');
+
+/**
+ * Set the player company's cash to an exact amount, replacing the starting package's cash.
+ * @param {Game} game - Initialized game.
+ * @param {number} amount - Cash the company should hold.
+ * @returns {void}
+ * @example
+ * setCompanyCash(game, 700);
+ */
+function setCompanyCash(game, amount) {
+  const corporation = game.getPlayer().corporation;
+  corporation.spendCashReserve(corporation.getTotalCashReserves());
+  if (amount > 0) {
+    corporation.addCashReserve(amount);
+  }
+}
 
 
 describe('Game Module', () => {
@@ -146,67 +162,53 @@ describe('Game Module', () => {
       expect(game.getPlayer().corporation.description).toBe('A trading company');
     });
 
-    test('assigns a Farm World planet to player corporation during initialization', () => {
+    test('gives the player company its starting package: cash, a home Farm World and its Farm', () => {
+      const testGame = new Game(createTestUniverse(), createTestSettings());
+      testGame.initializeGame(createTestPlayerData());
+
+      const corporation = testGame.getPlayer().corporation;
+      const homeWorld = testGame.findStellarObject(3); // Harvest, the fixture's Farm World in system 3
+
+      expect(corporation.getTotalCashReserves()).toBe(testGame.getInternals().start.companyCash);
+      expect(corporation.getHomeWorldId()).toBe(3);
+      expect(corporation.stellarObjects).toEqual([3]);
+      expect(homeWorld.owner).toBe(corporation.name);
+      expect(homeWorld.buildings).toEqual({ Farm: { count: 1 } });
+      expect(homeWorld.buildingsUnderConstruction).toEqual([]);
+    });
+
+    test('starts the player in System 1, away from the home world, with both systems explored', () => {
+      const testGame = new Game(createTestUniverse(), createTestSettings());
+      testGame.initializeGame(createTestPlayerData());
+
+      expect(testGame.getPlayer().location).toBe(1);
+      expect(testGame.getPlayer().landedOn).toBeNull();
+      expect(testGame.getExploredSystems().sort()).toEqual([1, 3]);
+      expect(testGame.findStellarObject(1).owner).toBe('Independent');
+    });
+
+    test('player state names the home world and its system for the interface', () => {
+      const testGame = new Game(createTestUniverse(), createTestSettings());
+      testGame.initializeGame(createTestPlayerData());
+
+      expect(testGame.getPlayerState().corporation.homeWorld).toEqual({
+        id: 3,
+        name: 'Harvest',
+        systemId: 3,
+        systemName: 'Gamma'
+      });
+      expect(testGame.getHomeWorldSummary(null)).toBeNull();
+      expect(testGame.getHomeWorldSummary({ getHomeWorldId: () => 99 })).toBeNull();
+    });
+
+    test('ignores company cash sent by the renderer', () => {
+      const testGame = new Game(createTestUniverse(), createTestSettings());
       const playerData = createTestPlayerData();
-
-      // Ensure we have enough objects to get a Farm World
-      const testUniverse = {
-        systems: [
-          { id: 1, name: 'Alpha' },
-          { id: 2, name: 'Beta' }
-        ],
-        stellarObjects: [
-          {
-            id: 0,
-            type: 'Planet',
-            className: 'Earth-like',
-            location: 1,
-            value: 0,
-            owner: 'Independent',
-            calculateValue: function (_baseValues) {
-              this.value = 10000;
-              return this.value;
-            },
-            setOwner: function (ownerName) {
-              this.owner = ownerName || 'Independent';
-            },
-            onTick: function (_data) {
-              // Mock tick handler for tests
-            }
-          },
-          {
-            id: 1,
-            type: 'Planet',
-            className: 'Farm World',
-            location: 2,
-            value: 0,
-            owner: 'Independent',
-            calculateValue: function (_baseValues) {
-              this.value = 15000;
-              return this.value;
-            },
-            setOwner: function (ownerName) {
-              this.owner = ownerName || 'Independent';
-            },
-            onTick: function (_data) {
-              // Mock tick handler for tests
-            }
-          }
-        ]
-      };
-
-      const testGame = new Game(testUniverse, mockSettings);
+      playerData.corporation.cashReserves = 999999;
       testGame.initializeGame(playerData);
 
-      // Check that a Farm World planet was found and assigned
-      const farmPlanet = testUniverse.stellarObjects.find(obj =>
-        obj.type === 'Planet' &&
-        obj.className === 'Farm World'
-      );
-
-      expect(farmPlanet).toBeDefined();
-      expect(farmPlanet.owner).toBe(testGame.getPlayer().corporation.name);
-      expect(testGame.getPlayer().corporation.stellarObjects).toContain(farmPlanet.id);
+      expect(testGame.getPlayer().corporation.getTotalCashReserves())
+        .toBe(testGame.getInternals().start.companyCash);
     });
 
     test('does not assign Farm World if none exists outside system 1', () => {
@@ -270,8 +272,8 @@ describe('Game Module', () => {
       expect(state.corporation.description).toBe('A test corporation');
       expect(typeof state.corporation.value).toBe('number');
       expect(state.corporation.value).toBeGreaterThanOrEqual(0);
-      expect(state.corporation.cashReserves).toBe(0);
-      expect(state.corporation.totalCashReserves).toBe(0);
+      expect(state.corporation.cashReserves).toBe(game.getInternals().start.companyCash);
+      expect(state.corporation.totalCashReserves).toBe(game.getInternals().start.companyCash);
     });
 
     test('player state names a missing corporation with the localized label', () => {
@@ -698,13 +700,8 @@ describe('Game Module', () => {
 
       test('buildBuildingAtCurrentObject exposes corporation reserves for controlled assets', () => {
         const game = new Game(mockUniverse, mockSettings);
-        game.initializeGame(createTestPlayerData({
-          corporation: {
-            name: 'Test Corp',
-            description: 'A test corporation',
-            cashReserves: 700
-          }
-        }));
+        game.initializeGame(createTestPlayerData());
+        setCompanyCash(game, 700);
         game.getPlayer().location = 0;
         game.getPlayer().credits = 0;
 
@@ -724,7 +721,7 @@ describe('Game Module', () => {
         const game = new Game(mockUniverse, mockSettings);
         game.initializeGame(createTestPlayerData());
         game.getPlayer().location = 0;
-        game.getPlayer().corporation.cashReserves = 0;
+        setCompanyCash(game, 0);
 
         const object = createBuildableObject({ buildingCredits: 0 });
         game.getUniverse().stellarObjects = [object];
@@ -740,13 +737,8 @@ describe('Game Module', () => {
 
       test('buildBuildingAtCurrentObject combines corporation and player funding when needed', () => {
         const game = new Game(mockUniverse, mockSettings);
-        game.initializeGame(createTestPlayerData({
-          corporation: {
-            name: 'Test Corp',
-            description: 'A test corporation',
-            cashReserves: 200
-          }
-        }));
+        game.initializeGame(createTestPlayerData());
+        setCompanyCash(game, 200);
         game.getPlayer().location = 0;
         game.getPlayer().credits = 400;
 
@@ -765,13 +757,8 @@ describe('Game Module', () => {
 
       test('buildBuildingAtCurrentObject rolls back earlier deductions when a later funder fails', () => {
         const game = new Game(mockUniverse, mockSettings);
-        game.initializeGame(createTestPlayerData({
-          corporation: {
-            name: 'Test Corp',
-            description: 'A test corporation',
-            cashReserves: 200
-          }
-        }));
+        game.initializeGame(createTestPlayerData());
+        setCompanyCash(game, 200);
         game.getPlayer().location = 0;
         game.getPlayer().credits = 400;
         game.getPlayer().removeCredits = jest.fn(() => false);
@@ -793,10 +780,10 @@ describe('Game Module', () => {
         game.initializeGame(createTestPlayerData({
           corporation: {
             name: 'Stale Asset Corp',
-            description: 'Owns a stale asset reference to the object',
-            cashReserves: 900
+            description: 'Owns a stale asset reference to the object'
           }
         }));
+        setCompanyCash(game, 900);
         game.getPlayer().location = 0;
         game.getPlayer().credits = 0;
 
@@ -995,7 +982,7 @@ describe('Game Module', () => {
         obj.owner = company.name;
         obj.buildingCredits = 0;
         obj.marketState = { inventory: { refinedMetal: 100, lumber: 140 } };
-        company.addCashReserve(5000);
+        setCompanyCash(game, 5000);
         game.getPlayer().location = 0;
         game.getPlayer().landedOn = obj.id;
 

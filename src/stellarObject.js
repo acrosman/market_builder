@@ -623,6 +623,46 @@ class StellarObject {
   }
 
   /**
+   * Record one finished building of a type. The single place a building is added to `buildings`, used when
+   * construction completes and when a building is granted.
+   * @param {string} buildingType - Building type from buildings.json.
+   * @returns {void}
+   * @example
+   * obj.completeBuilding('Farm');
+   */
+  completeBuilding(buildingType) {
+    if (!this.buildings[buildingType]) {
+      this.buildings[buildingType] = { count: 0 };
+    }
+    this.buildings[buildingType].count++;
+  }
+
+  /**
+   * Give this object a finished building at no cost and with no construction time, as in a new company's
+   * starting package. Follows the same rules as construction: the type must exist and be supported here,
+   * there must be room under the building limit, and each type is built at most once per object.
+   * @param {string} buildingType - Building type from buildings.json.
+   * @param {Object} buildingsData - Building definitions from buildings.json.
+   * @returns {boolean} True if the building was added.
+   * @example
+   * homeWorld.grantBuilding('Farm', buildingsData); // true
+   */
+  grantBuilding(buildingType, buildingsData) {
+    const buildingData = buildingsData?.[buildingType];
+    if (!buildingData || !this.supportsBuilding(buildingData)) {
+      return false;
+    }
+    if (this.hasBuildingOrConstruction(buildingType)) {
+      return false;
+    }
+    if (this.getBuildingCount() + this.buildingsUnderConstruction.length >= this.buildingLimit) {
+      return false;
+    }
+    this.completeBuilding(buildingType);
+    return true;
+  }
+
+  /**
    * Get the total number of buildings on this object
    * @returns {number} Total building count
    */
@@ -788,11 +828,7 @@ class StellarObject {
 
       // If construction is complete, add building to inventory
       if (construction.ticksRemaining <= 0) {
-        // Complete the building
-        if (!this.buildings[construction.type]) {
-          this.buildings[construction.type] = { count: 0 };
-        }
-        this.buildings[construction.type].count++;
+        this.completeBuilding(construction.type);
 
         // Remove from construction queue
         this.buildingsUnderConstruction.splice(i, 1);
