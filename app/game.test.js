@@ -4,6 +4,8 @@
  */
 
 const gameHelpers = require('./gameHelpers');
+const { getGameMessages } = require('../src/gameMessages');
+const { DEFAULT_DATA_DIR } = require('./testFixtures');
 
 function buildFullDom() {
   document.body.innerHTML = `
@@ -87,7 +89,10 @@ const STELLAR_PROPS_HTML = `
 function createMockApi() {
   return {
     send: jest.fn(),
-    invoke: jest.fn().mockResolvedValue(null),
+    // Messages come from the real game_messages.json; every other invoke resolves to null.
+    invoke: jest.fn(async (channel, key) => (channel === 'get-game-messages'
+      ? getGameMessages(DEFAULT_DATA_DIR, key) ?? null
+      : null)),
     receive: jest.fn(),
     getLocationState: jest.fn().mockResolvedValue(null),
     getGameSettings: jest.fn().mockResolvedValue({ initial_ship: 'Cargo Hauler' }),
@@ -265,8 +270,10 @@ describe('game.js coordinator', () => {
     test('appends non-breaking space for empty string', async () => {
       await loadGameJs();
       const ctx = window.navigationHandlers.init.mock.calls[0][0];
-      ctx.addMessage('');
+      await new Promise(r => setTimeout(r, 0)); // let the startup messages land first
       const consoleDiv = document.getElementById('game-console');
+      consoleDiv.replaceChildren();
+      ctx.addMessage('');
       const p = consoleDiv.querySelector('p');
       expect(p.textContent).toBe('\u00A0');
     });
@@ -526,7 +533,6 @@ describe('game.js coordinator', () => {
       const locationState = createMockLocationState();
       window.api = createMockApi();
       window.api.getLocationState.mockResolvedValue(locationState);
-      window.api.invoke.mockResolvedValue({});
 
       await loadGameJs();
       const ctx = window.navigationHandlers.init.mock.calls[0][0];
@@ -555,7 +561,6 @@ describe('game.js coordinator', () => {
       });
       window.api = createMockApi();
       window.api.getLocationState.mockResolvedValue(locationState);
-      window.api.invoke.mockResolvedValue({});
 
       await loadGameJs();
       const ctx = window.navigationHandlers.init.mock.calls[0][0];
@@ -571,7 +576,6 @@ describe('game.js coordinator', () => {
       });
       window.api = createMockApi();
       window.api.getLocationState.mockResolvedValue(locationState);
-      window.api.invoke.mockResolvedValue({});
 
       await loadGameJs();
       const ctx = window.navigationHandlers.init.mock.calls[0][0];
@@ -584,7 +588,6 @@ describe('game.js coordinator', () => {
       const locationState = createMockLocationState();
       window.api = createMockApi();
       window.api.getLocationState.mockResolvedValue(locationState);
-      window.api.invoke.mockResolvedValue({});
 
       await loadGameJs();
       const ctx = window.navigationHandlers.init.mock.calls[0][0];
@@ -599,7 +602,6 @@ describe('game.js coordinator', () => {
       });
       window.api = createMockApi();
       window.api.getLocationState.mockResolvedValue(locationState);
-      window.api.invoke.mockResolvedValue({});
 
       await loadGameJs();
       const ctx = window.navigationHandlers.init.mock.calls[0][0];
@@ -612,7 +614,6 @@ describe('game.js coordinator', () => {
       const locationState = createMockLocationState();
       window.api = createMockApi();
       window.api.getLocationState.mockResolvedValue(locationState);
-      window.api.invoke.mockResolvedValue({});
 
       await loadGameJs();
       global.fetch = jest.fn().mockRejectedValue(new Error('fetch failed'));

@@ -39,8 +39,9 @@ document.addEventListener(
         (async () => {
           try {
             const locationState = await window.api.getLocationState();
-            const playerName = locationState?.playerState?.name || 'Captain';
-            const corporationName = locationState?.playerState?.corporation?.name || 'Your Corporation';
+            const playerName = locationState?.playerState?.name || await resolveMessageText('ui.default_player_name');
+            const corporationName = locationState?.playerState?.corporation?.name ||
+              await resolveMessageText('ui.default_corporation_name');
 
             const messages = await window.api.invoke('get-game-messages', messageKey);
             if (messages) {
@@ -68,7 +69,7 @@ document.addEventListener(
         (async () => {
           try {
             const locationState = await window.api.getLocationState();
-            const playerName = locationState?.playerState?.name || 'Captain';
+            const playerName = locationState?.playerState?.name || await resolveMessageText('ui.default_player_name');
 
             const message = await window.api.invoke('get-game-messages', messageKey);
             if (message && typeof message === 'string') {
@@ -163,7 +164,7 @@ document.addEventListener(
           const buildingCount = Object.keys(obj.buildings).length;
           propertiesElement.querySelector('.obj-buildings').textContent = buildingCount > 0
             ? JSON.stringify(obj.buildings, null, 2)
-            : 'None';
+            : await resolveMessageText('ui.none');
 
           if (obj.buildingsUnderConstruction.length > 0) {
             propertiesElement.querySelector('.obj-construction').textContent = JSON.stringify(obj.buildingsUnderConstruction, null, 2);
@@ -174,15 +175,16 @@ document.addEventListener(
           propertiesElement.querySelector('.buildings-section').style.display = 'none';
         }
 
+        const capabilityNames = ['market', 'buildings', 'shipyard', 'shields', 'cannons', 'fighters', 'resistance'];
         const capabilities = [];
-        if (obj.capabilities.market) capabilities.push('Market');
-        if (obj.capabilities.buildings) capabilities.push('Buildings');
-        if (obj.capabilities.shipyard) capabilities.push('Shipyard');
-        if (obj.capabilities.shields) capabilities.push('Shields');
-        if (obj.capabilities.cannons) capabilities.push('Cannons');
-        if (obj.capabilities.fighters) capabilities.push('Fighters');
-        if (obj.capabilities.resistance) capabilities.push('Resistance');
-        propertiesElement.querySelector('.obj-capabilities').textContent = capabilities.join(', ') || 'None';
+        for (const name of capabilityNames) {
+          if (obj.capabilities[name]) {
+            capabilities.push(await resolveMessageText(`ui.capabilities.${name}`, {}, name));
+          }
+        }
+        // TODO(#43): the list separator is code, not a message (see the build menu's separators too).
+        propertiesElement.querySelector('.obj-capabilities').textContent =
+          capabilities.join(', ') || await resolveMessageText('ui.none');
 
         if (obj.capabilities.fighters && obj.fighters > 0) {
           propertiesElement.querySelector('.obj-fighters').textContent = obj.fighters;
@@ -201,7 +203,7 @@ document.addEventListener(
           const inventoryCount = Object.keys(obj.marketState.inventory || {}).length;
           propertiesElement.querySelector('.obj-market').textContent = inventoryCount > 0
             ? JSON.stringify(obj.marketState.inventory, null, 2)
-            : 'Empty';
+            : await resolveMessageText('ui.market_empty');
         } else {
           propertiesElement.querySelector('.market-section').style.display = 'none';
         }
@@ -249,7 +251,7 @@ document.addEventListener(
           const objectId = currentDockedAt !== null ? currentDockedAt : currentLandedOn;
           const object = objects.find(obj => obj.id === objectId);
           if (object) {
-            const status = currentDockedAt !== null ? 'Docked at' : 'Landed on';
+            const status = await resolveMessageText(currentDockedAt !== null ? 'ui.docked_at' : 'ui.landed_on');
             statusEl.classList.remove('hidden');
             document.getElementById('location-type').textContent = status;
             document.getElementById('location-name').textContent = object.name;
@@ -325,14 +327,16 @@ document.addEventListener(
       const goodsData = await window.api.invoke('get-goods-data');
       const cargoUsed = window.gameHelpers.calculateCargoMass(cargo, goodsData);
 
-      let statusText = 'Status: In Space';
+      let statusText = await resolveMessageText('ui.ship_status.in_space');
       const objects = locationState.objects || [];
       if (playerState.dockedAt !== null) {
         const dockedObject = objects.find(obj => obj.id === playerState.dockedAt);
-        statusText = `Status: Docked at ${dockedObject?.name || 'Station'}`;
+        const objectName = dockedObject?.name || await resolveMessageText('ui.ship_status.unknown_station');
+        statusText = await resolveMessageText('ui.ship_status.docked', { objectName });
       } else if (playerState.landedOn !== null && playerState.landedOn !== undefined) {
         const landedObject = objects.find(obj => obj.id === playerState.landedOn);
-        statusText = `Status: Landed on ${landedObject?.name || 'Planet'}`;
+        const objectName = landedObject?.name || await resolveMessageText('ui.ship_status.unknown_planet');
+        statusText = await resolveMessageText('ui.ship_status.landed', { objectName });
       }
 
       try {

@@ -21,6 +21,28 @@
     "object_properties_error": "Unable to display this object's properties.",
     "location_status_fallback": "System: {systemName}",
     "ship_status_fallback": "Ship: {shipType}",
+    "default_player_name": "Captain",
+    "default_corporation_name": "Your Corporation",
+    "none": "None",
+    "market_empty": "Empty",
+    "docked_at": "Docked at",
+    "landed_on": "Landed on",
+    "capabilities": {
+      "market": "Market",
+      "buildings": "Buildings",
+      "shipyard": "Shipyard",
+      "shields": "Shields",
+      "cannons": "Cannons",
+      "fighters": "Fighters",
+      "resistance": "Resistance"
+    },
+    "ship_status": {
+      "in_space": "Status: In Space",
+      "docked": "Status: Docked at {objectName}",
+      "landed": "Status: Landed on {objectName}",
+      "unknown_station": "Station",
+      "unknown_planet": "Planet"
+    },
     "no_corporation": "None"
   },
   "navigation": {
