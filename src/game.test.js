@@ -274,6 +274,13 @@ describe('Game Module', () => {
       expect(state.corporation.totalCashReserves).toBe(0);
     });
 
+    test('player state names a missing corporation with the localized label', () => {
+      game.initializeGame(createTestPlayerData());
+      game.getPlayer().corporation = null;
+
+      expect(game.getPlayerState().corporation.name).toBe('None');
+    });
+
 
     describe('Docking', () => {
       test('dockAtStation returns success when docking at valid station', () => {
@@ -585,7 +592,7 @@ describe('Game Module', () => {
         const options = game.getBuildableBuildingsForCurrentObject();
 
         expect(options).toEqual([]);
-        expect(object.getBuildableBuildingOptions).toHaveBeenCalledWith(null);
+        expect(object.getBuildableBuildingOptions).toHaveBeenCalledWith(null, expect.any(Object), expect.any(Object));
       });
 
       test('lists build options even when local credits are insufficient', () => {
@@ -601,7 +608,11 @@ describe('Game Module', () => {
 
         expect(options.length).toBeGreaterThan(0);
         expect(options.some(opt => opt.type === 'Mine')).toBe(true);
-        expect(object.getBuildableBuildingOptions).toHaveBeenCalledWith(expect.any(Object));
+        expect(object.getBuildableBuildingOptions).toHaveBeenCalledWith(
+          expect.any(Object),
+          expect.objectContaining({ refinedMetal: expect.any(Object) }),
+          expect.objectContaining({ pricing: expect.any(Object) })
+        );
       });
 
       test('returns buildable buildings when landed at corporation asset even if owner label is stale', () => {
@@ -676,7 +687,11 @@ describe('Game Module', () => {
           expect.objectContaining({
             availableCredits: expect.any(Number),
             spendCredits: expect.any(Function)
-          })
+          }),
+          {
+            goodsData: expect.objectContaining({ refinedMetal: expect.any(Object) }),
+            internals: expect.objectContaining({ pricing: expect.any(Object) })
+          }
         );
         expect(object.constructBuilding.mock.calls[0][1]).toEqual(expect.objectContaining({ Mine: expect.any(Object) }));
       });
@@ -970,6 +985,38 @@ describe('Game Module', () => {
         game.advanceTicks(1, 'test');
         expect(obj.buildingsUnderConstruction[0].ticksRemaining).toBe(4);
         expect(obj.buildings.Warehouse).toBeUndefined();
+      });
+
+      test('a funded company builds a Farm on a world it controls, paying for credits and goods (M0.6 exit check)', () => {
+        const { universe, obj } = buildRealUniverse();
+        const game = new Game(universe, mockSettings);
+        game.initializeGame(createTestPlayerData());
+        const company = game.findCorporation('Test Corp');
+        obj.owner = company.name;
+        obj.buildingCredits = 0;
+        obj.marketState = { inventory: { refinedMetal: 100, lumber: 140 } };
+        company.addCashReserve(5000);
+        game.getPlayer().location = 0;
+        game.getPlayer().landedOn = obj.id;
+
+        const option = game.getBuildableBuildingsForCurrentObject().find(entry => entry.type === 'Farm');
+        expect(option.goodsCost.map(entry => entry.label)).toEqual(['Refined Metal', 'Lumber']);
+        const goodsTotal = option.goodsTotal;
+        expect(goodsTotal).toBeGreaterThan(0);
+
+        const result = game.buildBuildingAtCurrentObject('Farm');
+
+        expect(result).toEqual(expect.objectContaining({ success: true, buildingType: 'Farm', goodsCost: goodsTotal }));
+        expect(company.getTotalCashReserves()).toBe(5000 - 500 - goodsTotal);
+        expect(obj.marketState.inventory).toEqual({ refinedMetal: 95, lumber: 135 });
+
+        // One Farm per world: a second is refused and costs nothing.
+        const again = game.buildBuildingAtCurrentObject('Farm');
+        expect(again.success).toBe(false);
+        expect(company.getTotalCashReserves()).toBe(5000 - 500 - goodsTotal);
+
+        game.advanceTicks(2, 'test');
+        expect(obj.buildings.Farm.count).toBe(1);
       });
 
       test('should grow population by elapsed ticks, not by the triangular sum', () => {

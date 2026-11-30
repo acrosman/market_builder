@@ -168,11 +168,16 @@ The game uses a configurable data directory system to support multiple languages
 ### Game Content Files
 
 - **buildings.json** - Building types with properties:
+  - `label` - Name shown to players
+  - `buildable` - Whether players can build it. Only Farm, Mine and Factory are buildable for now; the others
+    wait until they have an effect
   - `value` - Base value of the building
   - `image` - Path to building image
   - Storage, energy, shields, and weapon capabilities
   - Production capabilities (manufacturing, farming, mining, etc.)
-  - Build costs and operational costs
+  - Build costs and operational costs. `buildCost.goods` names real goods from goods.json (20 units or fewer
+    each), bought from the local market at its current price when construction starts. Each building type
+    can be built once per world
 
 - **ships.json** - Ship types including:
   - `value` - Base value of the ship

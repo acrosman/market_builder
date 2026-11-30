@@ -593,7 +593,11 @@ class Game {
       return [];
     }
 
-    return stellarObject.getBuildableBuildingOptions(this.getBuildingsData());
+    return stellarObject.getBuildableBuildingOptions(
+      this.getBuildingsData(),
+      this.getMarket().getGoodsData(),
+      this.getInternals()
+    );
   }
 
   /**
@@ -634,7 +638,10 @@ class Game {
       this.getCorporations(),
       (messageKey, vars = {}, fallback = '') => this.getMessage(messageKey, vars, fallback)
     );
-    const buildResult = stellarObject.constructBuilding(buildingType, this.getBuildingsData(), creditSupport);
+    const buildResult = stellarObject.constructBuilding(buildingType, this.getBuildingsData(), creditSupport, {
+      goodsData: this.getMarket().getGoodsData(),
+      internals: this.getInternals()
+    });
     if (!buildResult.success) {
       return buildResult;
     }
@@ -675,7 +682,7 @@ class Game {
       system: player.location,
       ticks: this.getTicks(),
       corporation: {
-        name: player.corporation?.name || 'None',
+        name: player.corporation?.name || this.getMessage('ui.no_corporation', {}, 'None'),
         description: player.corporation?.description || '',
         value: corporationValue,
         stellarObjects: player.corporation?.stellarObjects || [],

@@ -253,17 +253,25 @@ describe('companyModal', () => {
   describe('openBuildingsModal', () => {
     const mine = {
       type: 'Mine',
+      label: 'Mine',
       image: 'images/buildings/mine.jpg',
-      buildCost: { credits: 500, goods: { metal: 10 } },
+      buildCost: { credits: 500, goods: { refinedMetal: 10 } },
+      goodsCost: [{ goodName: 'refinedMetal', label: 'Refined Metal', quantity: 10 }],
+      goodsTotal: 920,
       data: { mining: 5 },
-      isBuilt: false
+      isBuilt: false,
+      isUnderConstruction: false
     };
-    const warehouse = {
-      type: 'Warehouse',
-      image: 'images/buildings/warehouse.jpg',
+    const farm = {
+      type: 'Farm',
+      label: 'Farm',
+      image: 'images/buildings/farm.jpg',
       buildCost: { credits: 500 },
-      data: { storage: 1000 },
-      isBuilt: true
+      goodsCost: [],
+      goodsTotal: 0,
+      data: { farming: 10 },
+      isBuilt: true,
+      isUnderConstruction: false
     };
 
     beforeEach(() => {
@@ -271,13 +279,13 @@ describe('companyModal', () => {
     });
 
     test('renders building rows with built status and localized text', async () => {
-      await companyModal.openBuildingsModal({ id: 2, name: 'Farm World' }, [mine, warehouse]);
+      await companyModal.openBuildingsModal({ id: 2, name: 'Farm World' }, [mine, farm]);
 
       const rows = document.querySelectorAll('#buildings-list .building-item');
       expect(rows).toHaveLength(2);
       expect(document.getElementById('modal-title').textContent).toBe('Buildings');
       expect(document.getElementById('buildings-heading').textContent).toBe('Buildings at Farm World');
-      expect(rows[0].querySelector('.building-cost').textContent).toBe('500 cr, 10 metal');
+      expect(rows[0].querySelector('.building-cost').textContent).toBe('500 cr, 10 Refined Metal (about 920 cr here)');
       expect(rows[0].querySelector('.building-benefits').textContent).toBe('Mining +5');
       expect(rows[0].querySelector('.building-image').getAttribute('src')).toBe('../data/default/en-us/images/buildings/mine.jpg');
       expect(rows[0].querySelector('.building-image').alt).toBe('Mine image');
@@ -285,7 +293,24 @@ describe('companyModal', () => {
       expect(rows[0].querySelector('.building-build-btn').textContent).toBe('Build');
       expect(rows[1].querySelector('.building-built-marker').classList.contains('hidden')).toBe(false);
       expect(rows[1].querySelector('.building-built-marker').textContent).toBe('✓ Built');
+      expect(rows[1].querySelector('.building-build-btn').classList.contains('hidden')).toBe(true);
       expect(messages.missingKeys).toEqual([]);
+    });
+
+    test('shows the building label, not its id', async () => {
+      await companyModal.openBuildingsModal({ id: 2, name: 'Rock' }, [{ ...mine, type: 'deepMine', label: 'Deep Mine' }]);
+
+      expect(document.querySelector('.building-name').textContent).toBe('Deep Mine');
+      expect(document.querySelector('.building-image').alt).toBe('Deep Mine image');
+    });
+
+    test('a building under construction shows that and no Build button (one per type)', async () => {
+      await companyModal.openBuildingsModal({ id: 2, name: 'Rock' }, [{ ...mine, isUnderConstruction: true }]);
+
+      const marker = document.querySelector('.building-built-marker');
+      expect(marker.classList.contains('hidden')).toBe(false);
+      expect(marker.textContent).toBe('Under construction');
+      expect(document.querySelector('.building-build-btn').classList.contains('hidden')).toBe(true);
     });
 
     test('calls navigation build handler when build is clicked', async () => {
@@ -294,7 +319,7 @@ describe('companyModal', () => {
       await companyModal.openBuildingsModal({ id: 2, name: 'Factory World' }, [mine]);
       document.querySelector('#buildings-list .building-build-btn').click();
 
-      expect(window.navigationHandlers.handleBuild).toHaveBeenCalledWith('Mine');
+      expect(window.navigationHandlers.handleBuild).toHaveBeenCalledWith('Mine', 'Mine');
       expect(document.getElementById('game-modal').classList.contains('visible')).toBe(false);
     });
 
@@ -325,12 +350,25 @@ describe('companyModal', () => {
 
   describe('formatBuildingCost', () => {
     test('formats credits only', async () => {
-      expect(await companyModal.formatBuildingCost({ credits: 2000 }, messages.resolve)).toBe('2,000 cr');
+      expect(await companyModal.formatBuildingCost({ buildCost: { credits: 2000 }, goodsCost: [] }, messages.resolve)).toBe('2,000 cr');
     });
 
-    test('formats credits and goods', async () => {
-      const text = await companyModal.formatBuildingCost({ credits: 500, goods: { metal: 10, food: 2 } }, messages.resolve);
-      expect(text).toBe('500 cr, 10 metal, 2 food');
+    test('formats credits and labelled goods with their local cost', async () => {
+      const text = await companyModal.formatBuildingCost({
+        buildCost: { credits: 500 },
+        goodsCost: [{ goodName: 'refinedMetal', label: 'Refined Metal', quantity: 5 }, { goodName: 'lumber', label: 'Lumber', quantity: 5 }],
+        goodsTotal: 1650
+      }, messages.resolve);
+      expect(text).toBe('500 cr, 5 Refined Metal, 5 Lumber (about 1,650 cr here)');
+    });
+
+    test('says when the market cannot supply the goods', async () => {
+      const text = await companyModal.formatBuildingCost({
+        buildCost: { credits: 500 },
+        goodsCost: [{ goodName: 'lumber', label: 'Lumber', quantity: 5 }],
+        goodsTotal: null
+      }, messages.resolve);
+      expect(text).toBe('500 cr, 5 Lumber (not enough here)');
     });
 
     test('treats a missing cost as zero credits', async () => {

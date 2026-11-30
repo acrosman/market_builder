@@ -1,5 +1,6 @@
 const { loadContent } = require('./contentCache');
 const { toPlainData, restoreFields } = require('./serialization');
+const { quotePurchase } = require('./pricing');
 
 /**
  * Normalize a credit amount, rejecting non-finite or non-positive values.
@@ -328,12 +329,13 @@ class StellarObject {
    * Check whether this object can support a building type.
    * @param {Object} buildingData - Building definition from buildings.json
    * @returns {boolean} True when this object supports the building
-   * Uses explicit type flags (`isShieldGenerator`, `isCannon`) in building data.
+   * Uses explicit type flags (`isShieldGenerator`, `isCannon`) in building data. Buildings marked
+   * `"buildable": false` (those with no effect yet) are never supported.
    * @example
    * const canBuild = obj.supportsBuilding(buildingsData['Mine']);
    */
   supportsBuilding(buildingData) {
-    if (!this.capabilities?.buildings || !buildingData) {
+    if (!this.capabilities?.buildings || !buildingData || buildingData.buildable === false) {
       return false;
     }
 
@@ -349,27 +351,55 @@ class StellarObject {
   }
 
   /**
+   * Whether this object already has a building of this type, built or under construction. Each type is
+   * built at most once per object.
+   * @param {string} buildingType - Building type from buildings.json.
+   * @returns {boolean} True when one is built or queued.
+   * @example
+   * if (obj.hasBuildingOrConstruction('Farm')) { ... }
+   */
+  hasBuildingOrConstruction(buildingType) {
+    return (this.buildings?.[buildingType]?.count || 0) > 0 ||
+      this.buildingsUnderConstruction.some(entry => entry.type === buildingType);
+  }
+
+  /**
    * Get building options this object supports.
    * @param {Object} buildingsData - Building definitions from buildings.json
-   * @returns {Object[]} List of supported build options
+   * @param {Object} [goodsData={}] - Goods definitions, for build-cost labels and prices.
+   * @param {Object} [internals={}] - Parsed game_internals.json, for pricing.
+   * @returns {Object[]} List of supported build options. `goodsCost` lists each build-cost good with its
+   *   label; `goodsTotal` is what those goods cost here now, or null when the market can't supply them.
    * @example
-   * const options = obj.getBuildableBuildingOptions(buildingsData);
+   * const options = obj.getBuildableBuildingOptions(buildingsData, goodsData, internals);
    */
-  getBuildableBuildingOptions(buildingsData) {
+  getBuildableBuildingOptions(buildingsData, goodsData = {}, internals = {}) {
     if (!buildingsData || !this.capabilities?.buildings) {
       return [];
     }
 
     return Object.entries(buildingsData)
       .filter(([, buildingData]) => this.supportsBuilding(buildingData))
-      .map(([buildingType, buildingData]) => ({
-        type: buildingType,
-        buildCost: buildingData.buildCost,
-        image: buildingData.image || '',
-        data: buildingData,
-        builtCount: this.buildings?.[buildingType]?.count || 0,
-        isBuilt: (this.buildings?.[buildingType]?.count || 0) > 0
-      }));
+      .map(([buildingType, buildingData]) => {
+        const requiredGoods = buildingData.buildCost?.goods || {};
+        const purchase = quotePurchase(this, requiredGoods, goodsData, internals);
+        return {
+          type: buildingType,
+          label: buildingData.label || buildingType,
+          buildCost: buildingData.buildCost,
+          goodsCost: Object.entries(requiredGoods).map(([goodName, quantity]) => ({
+            goodName,
+            label: goodsData?.[goodName]?.label || goodName,
+            quantity
+          })),
+          goodsTotal: purchase.success ? purchase.total : null,
+          image: buildingData.image || '',
+          data: buildingData,
+          builtCount: this.buildings?.[buildingType]?.count || 0,
+          isBuilt: (this.buildings?.[buildingType]?.count || 0) > 0,
+          isUnderConstruction: this.buildingsUnderConstruction.some(entry => entry.type === buildingType)
+        };
+      });
   }
 
   /**
@@ -397,15 +427,18 @@ class StellarObject {
   }
 
   /**
-   * Queue construction and deduct local object resources.
+   * Queue construction and pay for it: the build credits plus the build-cost goods, bought from this
+   * object's own market through `quotePurchase()` at the current price. Each type is built at most once.
    * @param {string} buildingType - Type of building to construct
    * @param {Object} buildingsData - Building definitions from buildings.json
    * @param {Object} [externalCreditSupport={}] - External credits available to fund construction
-   * @returns {Object} Construction result
+   * @param {Object} [pricing={}] - `{ goodsData, internals }` for pricing the build-cost goods.
+   * @returns {Object} Construction result: `{ success: true, buildingType, buildingLabel, ticksRemaining,
+   *   goodsCost, totalCost }` (totalCost is build credits plus goods), or `{ success: false, reason }`.
    * @example
-   * const result = obj.constructBuilding('Mine', buildingsData, { availableCredits: 500, spendCredits: () => true });
+   * const result = obj.constructBuilding('Mine', buildingsData, { availableCredits: 1500, spendCredits: () => true }, { goodsData, internals });
    */
-  constructBuilding(buildingType, buildingsData, externalCreditSupport = {}) {
+  constructBuilding(buildingType, buildingsData, externalCreditSupport = {}, pricing = {}) {
     const buildingData = buildingsData?.[buildingType];
     if (!buildingData) {
       return {
@@ -431,27 +464,28 @@ class StellarObject {
       };
     }
 
+    if (this.hasBuildingOrConstruction(buildingType)) {
+      return {
+        success: false,
+        reason: this.resolveConstructionMessage(
+          externalCreditSupport,
+          'construction.reasons.already_built',
+          { buildingType: buildingData.label || buildingType },
+          `${buildingType} is already built here`
+        )
+      };
+    }
+
     const buildCost = buildingData.buildCost || {};
-    const requiredCredits = Number(buildCost.credits || 0);
     const requiredGoods = buildCost.goods || {};
+    const purchase = quotePurchase(this, requiredGoods, pricing.goodsData, pricing.internals);
+    if (!purchase.success) {
+      return { success: false, reason: this.describePurchaseFailure(purchase, pricing.goodsData, externalCreditSupport) };
+    }
+
+    const requiredCredits = Number(buildCost.credits || 0) + purchase.total;
     const localCredits = Number(this.buildingCredits || 0);
     const externalCredits = Number(externalCreditSupport?.availableCredits || 0);
-    const availableGoods = this.marketState?.inventory || {};
-
-    for (const [goodName, quantity] of Object.entries(requiredGoods)) {
-      const availableQuantity = Number(availableGoods[goodName] || 0);
-      if (availableQuantity < quantity) {
-        return {
-          success: false,
-          reason: this.resolveConstructionMessage(
-            externalCreditSupport,
-            'construction.reasons.insufficient_good',
-            { goodName, requiredQuantity: quantity, availableQuantity },
-            `Insufficient ${goodName} at this location. Need ${quantity}, have ${availableQuantity}`
-          )
-        };
-      }
-    }
 
     if (localCredits + externalCredits < requiredCredits) {
       return {
@@ -459,8 +493,8 @@ class StellarObject {
         reason: this.resolveConstructionMessage(
           externalCreditSupport,
           'construction.reasons.insufficient_building_credits',
-          {},
-          'Insufficient building credits at this location'
+          { requiredCredits, availableCredits: localCredits + externalCredits },
+          `Not enough credits to build here. Need ${requiredCredits} cr, have ${localCredits + externalCredits} cr`
         )
       };
     }
@@ -493,23 +527,63 @@ class StellarObject {
         reason: this.resolveConstructionMessage(
           externalCreditSupport,
           'construction.reasons.insufficient_building_credits',
-          {},
-          'Insufficient building credits at this location'
+          { requiredCredits, availableCredits: localCredits + externalCredits },
+          `Not enough credits to build here. Need ${requiredCredits} cr, have ${localCredits + externalCredits} cr`
         )
       };
     }
 
     this.buildingCredits = localCredits - localCreditsToSpend;
-    // TODO(M0.6): buy these goods through quote() instead of taking them from stock for free.
-    Object.entries(requiredGoods).forEach(([goodName, quantity]) => {
+    // TODO(M1.2): the goods payment (purchase.total) and the build credits go to nobody. Pay the goods to
+    // this world's wallet once worlds hold money.
+    purchase.purchases.forEach(({ goodName, quantity }) => {
       this.adjustMarketStock(goodName, -quantity);
     });
 
     return {
       success: true,
       buildingType,
-      ticksRemaining: buildingData.buildCost?.ticks || 0
+      buildingLabel: buildingData.label || buildingType,
+      ticksRemaining: buildingData.buildCost?.ticks || 0,
+      goodsCost: purchase.total,
+      totalCost: requiredCredits
     };
+  }
+
+  /**
+   * Turn a failed build-cost purchase into a localized construction message.
+   * @param {{reason: string, vars: Object}} failure - From `quotePurchase()`.
+   * @param {Object} [goodsData={}] - Goods definitions, for labels.
+   * @param {Object} [externalCreditSupport={}] - External construction helpers (message resolver).
+   * @returns {string} Localized reason.
+   * @example
+   * const reason = obj.describePurchaseFailure({ reason: 'insufficient_stock', vars: { goodName: 'lumber', available: 2, required: 5 } }, goodsData);
+   */
+  describePurchaseFailure(failure, goodsData = {}, externalCreditSupport = {}) {
+    const goodName = goodsData?.[failure.vars?.goodName]?.label || failure.vars?.goodName || '';
+    if (failure.reason === 'insufficient_stock') {
+      const { required: requiredQuantity, available: availableQuantity } = failure.vars;
+      return this.resolveConstructionMessage(
+        externalCreditSupport,
+        'construction.reasons.insufficient_good',
+        { goodName, requiredQuantity, availableQuantity },
+        `Insufficient ${goodName} at this location. Need ${requiredQuantity}, have ${availableQuantity}`
+      );
+    }
+    if (failure.reason === 'no_market') {
+      return this.resolveConstructionMessage(
+        externalCreditSupport,
+        'construction.reasons.no_market',
+        {},
+        'This location has no market to buy building materials from'
+      );
+    }
+    return this.resolveConstructionMessage(
+      externalCreditSupport,
+      'construction.reasons.unknown_good',
+      { goodName },
+      `Unknown building material: ${goodName}`
+    );
   }
 
   /**

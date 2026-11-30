@@ -73,7 +73,7 @@
   },
   "refinedMetal": {
     "label": "Refined Metal",
-    "value": 60,
+    "value": 90,
     "type": "intermediate",
     "category": "metal",
     "inputs": {
@@ -99,7 +99,7 @@
   },
   "electronics": {
     "label": "Electronics",
-    "value": 250,
+    "value": 420,
     "type": "finished",
     "category": "metal",
     "inputs": {
@@ -137,7 +137,7 @@
   },
   "furniture": {
     "label": "Furniture",
-    "value": 120,
+    "value": 140,
     "type": "finished",
     "category": "general",
     "inputs": {
@@ -175,7 +175,7 @@
   },
   "consumerGoods": {
     "label": "Consumer Goods",
-    "value": 180,
+    "value": 750,
     "type": "finished",
     "category": "general",
     "inputs": {
@@ -237,7 +237,7 @@
   },
   "ballbarrings": {
     "label": "Ball Bearings",
-    "value": 150,
+    "value": 330,
     "type": "finished",
     "category": "metal",
     "inputs": {

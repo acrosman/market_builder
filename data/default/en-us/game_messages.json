@@ -16,7 +16,8 @@
   },
   "ui": {
     "welcome": "Welcome to Universe Market Builder!",
-    "help_prompt": "Type a command and press Enter to interact with the game."
+    "help_prompt": "Type a command and press Enter to interact with the game.",
+    "no_corporation": "None"
   },
   "navigation": {
     "taking_off": "Taking off...",
@@ -32,7 +33,7 @@
     "dock_failed": "Docking failed: {reason}",
     "land_success": "Welcome to {objectName}. Landing sequence complete.",
     "land_failed": "Landing failed: {reason}",
-    "build_success": "{buildingType} queued for construction ({ticks} ticks).",
+    "build_success": "{buildingType} queued for construction ({ticks} ticks). Paid {totalCost} cr.",
     "build_failed": "Construction failed: {reason}",
     "reasons": {
       "not_docked_or_landed": "Not docked or landed",
@@ -159,7 +160,10 @@
       "unknown_building_type": "Unknown building type",
       "unsupported_building": "{buildingType} is not supported here",
       "insufficient_good": "Insufficient {goodName} at this location. Need {requiredQuantity}, have {availableQuantity}",
-      "insufficient_building_credits": "Insufficient building credits at this location",
+      "insufficient_building_credits": "Not enough credits to build here. Need {requiredCredits} cr, have {availableCredits} cr",
+      "already_built": "{buildingType} is already built here",
+      "no_market": "This location has no market to buy building materials from",
+      "unknown_good": "Unknown building material: {goodName}",
       "building_limit_reached": "Building limit reached or cannot construct building",
       "not_docked_or_landed": "You must be docked or landed to build",
       "not_controlled": "You do not control this stellar object",
@@ -170,11 +174,14 @@
       "heading": "Buildings at {locationName}",
       "none_available": "No buildings available at this location.",
       "built": "✓ Built",
+      "under_construction": "Under construction",
       "build": "Build",
       "image_alt": "{buildingType} image",
       "cost_credits": "{credits} cr",
       "cost_with_goods": "{credits} cr, {goods}",
       "cost_good": "{quantity} {goodName}",
+      "cost_goods_total": "{credits} cr, {goods} (about {goodsTotal} cr here)",
+      "cost_goods_unavailable": "{credits} cr, {goods} (not enough here)",
       "no_benefits": "No direct production bonuses",
       "benefits": {
         "storage": "Storage +{amount}",

@@ -9,7 +9,8 @@ const {
   unitPrice,
   tradeLimit,
   toWholeCredits,
-  quote
+  quote,
+  quotePurchase
 } = require('./pricing');
 
 const goodsData = loadContent('goods', 'data/default/en-us');
@@ -295,6 +296,53 @@ describe('pricing', () => {
         const w = createWorld({ productivity: { [goodsData[goodName].category]: 10 }, inventory: { [goodName]: 100000 } });
         expect(quote(w, goodName, 1, 'sell', goodsData).total).toBeGreaterThanOrEqual(1);
       }
+    });
+  });
+
+  describe('quotePurchase', () => {
+    test('prices each good in limit-sized transactions, the same as buying them one trade after another', () => {
+      // Metal rating 1: ideal 20, so 2 refined metal per trade.
+      const w = createWorld({ productivity: { metal: 1, food: 8 }, inventory: { refinedMetal: 20, lumber: 200 } });
+      const plan = quotePurchase(w, { refinedMetal: 10, lumber: 5 }, goodsData);
+
+      const manual = createWorld({ productivity: { metal: 1, food: 8 }, inventory: { refinedMetal: 20, lumber: 200 } });
+      let metalTotal = 0;
+      for (let i = 0; i < 5; i++) {
+        const q = quote(manual, 'refinedMetal', 2, 'buy', goodsData);
+        metalTotal += q.total;
+        manual.marketState.inventory.refinedMetal = q.stockAfter;
+      }
+      const lumberTotal = quote(manual, 'lumber', 5, 'buy', goodsData).total;
+
+      expect(plan).toEqual({
+        success: true,
+        total: metalTotal + lumberTotal,
+        purchases: [
+          { goodName: 'refinedMetal', quantity: 10, total: metalTotal },
+          { goodName: 'lumber', quantity: 5, total: lumberTotal }
+        ]
+      });
+      expect(metalTotal).toBeGreaterThan(10 * quote(w, 'refinedMetal', 1, 'buy', goodsData).unitPrice);
+    });
+
+    test('does not change the world', () => {
+      const w = createWorld({ productivity: { metal: 1 }, inventory: { refinedMetal: 20 } });
+      quotePurchase(w, { refinedMetal: 10 }, goodsData);
+      expect(w.marketState.inventory.refinedMetal).toBe(20);
+    });
+
+    test('an empty list costs nothing and needs no market', () => {
+      expect(quotePurchase({ marketState: null }, {}, goodsData)).toEqual({ success: true, total: 0, purchases: [] });
+      expect(quotePurchase({ marketState: null }, undefined, goodsData).total).toBe(0);
+    });
+
+    test.each([
+      [{ marketState: null }, { wheat: 1 }, { success: false, reason: 'no_market', vars: {} }],
+      [createWorld({ inventory: { wheat: 3 } }), { wheat: 5 }, { success: false, reason: 'insufficient_stock', vars: { goodName: 'wheat', available: 3, required: 5 } }],
+      [createWorld(), { metal: 1 }, { success: false, reason: 'unknown_good', vars: { goodName: 'metal' } }],
+      [createWorld({ inventory: { wheat: 3 } }), { wheat: 1.5 }, { success: false, reason: 'invalid_quantity', vars: { goodName: 'wheat' } }]
+    ])('refuses what it cannot price (%#)', (w, goods, expected) => {
+      expect(quotePurchase(w, goods, goodsData)).toEqual(expected);
     });
   });
 
