@@ -89,3 +89,12 @@
     min-height: 500px;
   }
 }
+
+.universe-color-swatch {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  border-radius: 50%;
+  vertical-align: middle;
+}

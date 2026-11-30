@@ -54,6 +54,9 @@ global.d3 = {
   drag: jest.fn(() => ({ on: jest.fn(function () { return this; }) }))
 };
 
+const { getGameMessages } = require('../src/gameMessages');
+const { DEFAULT_DATA_DIR, createMessageResolver } = require('./testFixtures');
+
 describe('new_game.js (integration)', () => {
   let registeredCallbacks;
 
@@ -72,33 +75,56 @@ describe('new_game.js (integration)', () => {
     typeTotals: { Planet: 1, 'Space Station': 1 }
   };
 
-  beforeEach(() => {
+  let newGame;
+  let galaxyDefaults;
+  let messages;
+
+  /**
+   * Load new_game.js against the current DOM and wait for its form setup.
+   * @returns {Promise<void>}
+   */
+  async function loadNewGame() {
+    jest.isolateModules(() => {
+      newGame = require('./new_game');
+    });
+    await newGame.newGameFormReady;
+  }
+
+  beforeEach(async () => {
     document.body.innerHTML = `
+      <h1 data-message="new_game.heading"></h1>
       <div class="universe-view">
         <form id="new-game-form">
+          <span data-message="new_game.system_count"></span>
           <input type="text" name="systemCount" value="10" />
           <input type="text" name="connectionCount" value="2" />
           <input type="text" name="stellarObjectCount" value="3" />
-          <button id="generate-btn" type="submit">Generate Universe</button>
+          <button id="generate-btn" type="submit" data-message="new_game.generate"></button>
         </form>
-        <button id="close-btn">Close</button>
-        <button id="proceed-btn" style="display:none" disabled>Proceed</button>
+        <button id="close-btn" data-message="new_game.close"></button>
+        <button id="proceed-btn" class="hidden" data-message="new_game.proceed" disabled></button>
         <div id="universe-diagram" style="width:800px;height:600px;"></div>
         <div class="universe-info"></div>
       </div>
     `;
 
     registeredCallbacks = {};
+    galaxyDefaults = { systemCount: 30, connectionCount: 75, stellarObjectCount: 60 };
+    messages = createMessageResolver();
     window.api = {
       send: jest.fn(),
+      invoke: jest.fn(async (channel, key) => {
+        if (channel === 'get-galaxy-defaults') return galaxyDefaults;
+        if (channel === 'get-game-messages') return getGameMessages(DEFAULT_DATA_DIR, key);
+        return undefined;
+      }),
       receive: jest.fn().mockImplementation((channel, cb) => {
         registeredCallbacks[channel] = cb;
       })
     };
+    require('./gameHelpers'); // sets window.gameHelpers, as its <script> tag does
 
-    jest.isolateModules(() => {
-      require('./new_game');
-    });
+    await loadNewGame();
   });
 
   afterEach(() => {
@@ -106,19 +132,51 @@ describe('new_game.js (integration)', () => {
     delete window.api;
   });
 
+  test('fills the labels and title from game_messages.json', () => {
+    expect(document.querySelector('h1').textContent).toBe('New Universe Settings');
+    expect(document.querySelector('[data-message="new_game.system_count"]').textContent).toBe('Number of Systems:');
+    expect(document.getElementById('generate-btn').textContent).toBe('Generate Universe');
+    expect(document.title).toBe('New Universe - Universe Market Builder');
+    expect(messages.missingKeys).toEqual([]);
+  });
+
+  test('starts the form at the galaxy defaults from the main process (M1.1)', () => {
+    const form = document.getElementById('new-game-form');
+    expect(window.api.invoke).toHaveBeenCalledWith('get-galaxy-defaults');
+    expect(form.querySelector('[name="systemCount"]').value).toBe('30');
+    expect(form.querySelector('[name="connectionCount"]').value).toBe('75');
+    expect(form.querySelector('[name="stellarObjectCount"]').value).toBe('60');
+  });
+
+  test('keeps the markup values when the defaults cannot be read', async () => {
+    window.api.invoke.mockImplementation(async (channel, key) => {
+      if (channel === 'get-galaxy-defaults') throw new Error('IPC down');
+      return getGameMessages(DEFAULT_DATA_DIR, key);
+    });
+    window.logger = { error: jest.fn() };
+    document.querySelector('[name="systemCount"]').value = '12';
+
+    await loadNewGame();
+
+    expect(document.querySelector('[name="systemCount"]').value).toBe('12');
+    expect(window.logger.error).toHaveBeenCalledWith('Error loading galaxy defaults:', expect.any(Error));
+    delete window.logger;
+  });
+
   test('submitting the form sends create-universe with parsed numbers', () => {
     const form = document.getElementById('new-game-form');
     form.dispatchEvent(new Event('submit'));
     expect(window.api.send).toHaveBeenCalledWith('create-universe', {
-      systemCount: 10,
-      connectionCount: 2,
-      stellarObjectCount: 3
+      systemCount: 30,
+      connectionCount: 75,
+      stellarObjectCount: 60
     });
   });
 
-  test('submitting the form disables the generate button', () => {
+  test('submitting the form disables the generate button', async () => {
     const form = document.getElementById('new-game-form');
     form.dispatchEvent(new Event('submit'));
+    await new Promise(r => setTimeout(r, 0));
     const btn = document.getElementById('generate-btn');
     expect(btn.disabled).toBe(true);
     expect(btn.textContent).toBe('Generating...');
@@ -160,7 +218,7 @@ describe('new_game.js (integration)', () => {
       // The original proceedBtn is replaced by cloneNode; find the new one
       const proceedBtn = document.getElementById('proceed-btn');
       expect(proceedBtn).toBeTruthy();
-      expect(proceedBtn.style.display).toBe('block');
+      expect(proceedBtn.classList.contains('hidden')).toBe(false);
       expect(proceedBtn.disabled).toBe(false);
     });
 
@@ -185,8 +243,8 @@ describe('new_game.js (integration)', () => {
 
       const summaryDiv = document.getElementById('stellar-object-summary');
       expect(summaryDiv).toBeTruthy();
-      expect(summaryDiv.innerHTML).toContain('Planet: 1');
-      expect(summaryDiv.innerHTML).toContain('Space Station: 1');
+      expect(Array.from(summaryDiv.children).map(child => child.textContent))
+        .toEqual(['Stellar Object Counts:', 'Planet: 1', 'Space Station: 1']);
     });
 
     test('displays color key for stellar objects', async () => {
@@ -195,8 +253,9 @@ describe('new_game.js (integration)', () => {
 
       const keyDiv = document.getElementById('stellar-object-color-key');
       expect(keyDiv).toBeTruthy();
-      expect(keyDiv.innerHTML).toContain('Planet');
-      expect(keyDiv.innerHTML).toContain('Space Station');
+      expect(Array.from(keyDiv.children).map(child => child.textContent))
+        .toEqual(['System Color Key:', 'Planet', 'Space Station']);
+      expect(keyDiv.querySelectorAll('.universe-color-swatch')).toHaveLength(2);
     });
 
     test('existing stellar-object-summary div is reused on second call', async () => {

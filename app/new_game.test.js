@@ -381,11 +381,13 @@ describe('New Game Module Integration', () => {
     receiveHandlers = {};
     window.api = {
       send: jest.fn(),
+      invoke: jest.fn().mockResolvedValue(undefined),
       receive: jest.fn((channel, handler) => {
         receiveHandlers[channel] = handler;
       })
     };
-    require('./new_game');
+    require('./gameHelpers'); // sets window.gameHelpers, as its <script> tag does
+    return require('./new_game');
   }
 
   beforeEach(() => {
@@ -397,7 +399,7 @@ describe('New Game Module Integration', () => {
         <button id="generate-btn" type="submit">Generate Universe</button>
       </form>
       <button id="close-btn">Close</button>
-      <button id="proceed-btn" style="display:none;">Proceed</button>
+      <button id="proceed-btn" class="hidden">Proceed</button>
       <div id="universe-diagram"></div>
       <div class="universe-view"></div>
       <div class="universe-info"></div>
@@ -426,10 +428,10 @@ describe('New Game Module Integration', () => {
     expect(document.getElementById('generate-btn').disabled).toBe(true);
   });
 
-  test('processes universe-created events and shows proceed button', () => {
-    loadModule();
+  test('processes universe-created events and shows proceed button', async () => {
+    await loadModule().newGameFormReady;
 
-    receiveHandlers['universe-created']({
+    await receiveHandlers['universe-created']({
       graph: {
         systems: [{ id: 1, name: 'Sol', connections: { 2: {} } }, { id: 2, name: 'Alpha', connections: { 1: {} } }],
         stellarObjects: [{ id: 1, type: 'Planet', location: 1 }]
@@ -438,6 +440,6 @@ describe('New Game Module Integration', () => {
     });
 
     expect(document.getElementById('generate-btn').disabled).toBe(false);
-    expect(document.getElementById('proceed-btn').style.display).toBe('block');
+    expect(document.getElementById('proceed-btn').classList.contains('hidden')).toBe(false);
   });
 });

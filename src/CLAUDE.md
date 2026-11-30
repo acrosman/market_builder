@@ -49,8 +49,26 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
 - **src/universe.js** - World generation
   - `Universe`: Container for systems and stellar objects
   - `System`: Star systems with connections (jump routes graph)
-  - `createUniverse()`: Procedural generation function
+  - `createUniverse(systems, connections, objects, typeWeights)`: Procedural generation. Types are drawn by
+    weight, classes evenly within a type; a Farm World is always placed outside System 1. Counts are used as
+    given, so pass player input through `normalizeGalaxyParams()` first. Each call starts the name pools
+    afresh (`resetUsedNames()`)
   - Graph algorithms: `findShortestPath()` for jump route planning
+
+- **src/galaxy.js** - Galaxy tuning and new game input, pure functions with no content loading (the main
+  process uses them without loading data files)
+  - `getGalaxyTuning(internals)`: the `galaxy` block of `game_internals.json`, defaults key by key
+  - `normalizeGalaxyParams(params, tuning, requiredObjectCount)`: makes form input safe to generate: at
+    least 2 systems, connections between `systems - 1` and one per pair, enough objects for System 1 plus the
+    home world. `create-universe` always goes through it
+  - `pickWeightedType(types, weights, random)`
+
+- **src/startingPackage.js** - What a new company starts with (`start` block of `game_internals.json`)
+  - `applyStartingPackage(game, corporation)`: company cash, a home world, its starting buildings granted
+    built, and the home system marked explored. Called by `initializeGame()`
+  - **The player starts in System 1; the home world is a Farm World elsewhere** (an inheritance story: the
+    player travels to the company's world). `findHomeWorld()` only hands out unowned worlds with a market
+  - Company cash comes from tuning, never from the renderer's player data
 
 - **src/stellarObject.js** - Stellar object class (planets, stations, asteroids)
   - `StellarObject`: Full state tracking for each location
@@ -70,12 +88,19 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
       there are no imports yet
     - Each building type is built at most once per world (`hasBuildingOrConstruction()`), built or queued
     - Buildings with `"buildable": false` in buildings.json are never supported or offered
+  - **Finished buildings** are added only through `completeBuilding(type)`: construction completing, and
+    `grantBuilding(type, buildingsData)` for free starting buildings, which follows the construction rules
+    (supported, once per type, under the limit)
   - **EventBus Integration**: Subscribes to tick events during game initialization for automatic updates (population growth, construction advancement)
 
 - **src/corporation.js** - Economic entities
   - Tracks owned assets (stellar objects, ships, goods inventory)
   - Asset valuation methods
   - Player and NPC corporations
+  - `getHomeWorldId()` / `setHomeWorldId(id)`: the world the starting package handed out
+  - **Ownership is keyed by company name**, so names must be unique and never `INDEPENDENT_OWNER`
+    ("Independent", the owner of unowned worlds). `Corporation.checkName(name, otherNames)` is the one rule,
+    applied at player creation and on rename (trimmed, compared without case)
 
 - **src/market.js** - Market stocking and trades
   - `Market` class (built by `Game` with its internals): `initializeMarkets()`, `quoteTrade()`,

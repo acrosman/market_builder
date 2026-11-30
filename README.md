@@ -34,6 +34,8 @@ The backend game logic runs in Electron's main process. Module-level detail for 
 
 - **universe.js** - `Universe` and `System`, procedural generation (`createUniverse()`), and route finding
   (`findShortestPath()`)
+- **galaxy.js** - New galaxy defaults and checks on the counts a player enters
+- **startingPackage.js** - What a new company starts with: cash, and a home Farm World with a Farm
 - **stellarObject.js** - `StellarObject`: planets, stations and asteroids, with population, buildings,
   construction and market stock. Updates itself on every tick
 - **market.js** - `Market`: stocks markets at game start and carries out trades
@@ -170,7 +172,7 @@ The game uses a configurable data directory system to support multiple languages
 
 ### Configuration Files
 
-- **data/game_internals.json** - Simulation tuning shared by every language pack (pricing today). Each block documents its own keys in a `comment` object. For what each value does and how to experiment safely, see [Tuning the Game](docs/TUNING.md).
+- **data/game_internals.json** - Simulation tuning shared by every language pack: pricing, the new game galaxy, and the starting package. Each block documents its own keys in a `comment` object. For what each value does and how to experiment safely, see [Tuning the Game](docs/TUNING.md).
 - **game_settings.json** - Core game configuration including:
   - `data_directory` - Path to the active data directory (default: `data/default/en-us`)
   - `initial_ship` - Starting ship type for new players
@@ -375,6 +377,17 @@ The game will (in future updates) use these production chains to simulate manufa
 - Process them into intermediate goods at industrial facilities
 - Manufacture finished goods for sale at consumer markets
 - Profit from the difference in prices at each stage
+
+## Starting a Game
+
+- The New Universe screen starts at 30 systems, 75 jump routes and 60 planets, stations and asteroids. About
+  half the objects are planets, 30% stations and 20% asteroids. Asteroids have no market.
+- You start in System 1 with 1,000 credits of your own. You've inherited control of a company with 10,000
+  credits and a home Farm World elsewhere in the galaxy, with a Farm already built. The opening messages say
+  where it is, and its system is already on your map.
+- Company names must be unique and can't be "Independent", the name unowned worlds go by.
+
+These numbers live in `data/game_internals.json`; see [Tuning the Game](docs/TUNING.md).
 
 ## Trading and Pricing
 

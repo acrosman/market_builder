@@ -17,6 +17,10 @@
   "ui": {
     "welcome": "Welcome to Universe Market Builder!",
     "help_prompt": "Type a command and press Enter to interact with the game.",
+    "home_world": "{corporationName}'s home world is {objectName} in {systemName}, where the company has a Farm. Jump there to see it.",
+    "object_properties_error": "Unable to display this object's properties.",
+    "location_status_fallback": "System: {systemName}",
+    "ship_status_fallback": "Ship: {shipType}",
     "no_corporation": "None"
   },
   "navigation": {
@@ -129,6 +133,7 @@
     "loading": "Loading game...",
     "load_recent": "Loading most recent save: {savePath}",
     "load_success": "Game loaded successfully.",
+    "no_saves": "No save files found.",
     "load_failed": "Failed to load game: {reason}",
     "load_dialog_error": "Error opening file dialog.",
     "load_error": "the save file could not be read",
@@ -215,7 +220,8 @@
       "fleet": "Fleet",
       "name": "Name:",
       "description": "Description:",
-      "save": "Save Profile"
+      "save": "Save Profile",
+    "save_failed": "The company profile could not be saved."
     },
     "assets": {
       "none_stellar_objects": "No stellar objects owned.",
@@ -258,12 +264,30 @@
   "settings": {
     "not_implemented": "Game Settings feature is not yet implemented."
   },
+  "new_game": {
+    "window_title": "New Universe - Universe Market Builder",
+    "heading": "New Universe Settings",
+    "universe_name": "Universe Name:",
+    "system_count": "Number of Systems:",
+    "connection_count": "Number of Connections:",
+    "stellar_object_count": "Number of Stellar Objects:",
+    "generate": "Generate Universe",
+    "generating": "Generating...",
+    "proceed": "Create Player",
+    "close": "Close",
+    "object_counts_heading": "Stellar Object Counts:",
+    "object_count_line": "{type}: {count}",
+    "color_key_heading": "System Color Key:"
+  },
   "errors": {
     "no_active_game": "No active game",
     "quote_failed": "Unable to price this trade",
     "trade_failed": "Unable to complete this trade",
     "player_fields_required": "All fields are required",
     "universe_required": "Universe must be created first",
-    "save_error": "the game could not be written to disk"
+    "save_error": "the game could not be written to disk",
+    "company_name_empty": "A company needs a name.",
+    "company_name_reserved": "A company can't be called {companyName}. Worlds no company owns are listed as {companyName}.",
+    "company_name_taken": "Another company is already called {companyName}."
   }
 }

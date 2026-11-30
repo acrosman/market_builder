@@ -101,15 +101,31 @@ document.addEventListener(
      * @returns {Promise<string>} Resolved message text.
      */
     async function resolveMessageText(messageKey, vars = {}, fallback = '') {
+      return window.gameHelpers.resolveMessageText(messageKey, vars, fallback);
+    }
+
+    /**
+     * Tell the player where their company's home world is. The player starts in System 1 and travels
+     * there (D-32), so the opening console says which world and system to look for.
+     * @returns {Promise<void>}
+     * @example
+     * await showHomeWorld();
+     */
+    async function showHomeWorld() {
       try {
-        const message = await window.api.invoke('get-game-messages', messageKey);
-        if (typeof message !== 'string') {
-          return fallback;
+        const locationState = await window.api.getLocationState();
+        const corporation = locationState?.playerState?.corporation;
+        const homeWorld = corporation?.homeWorld;
+        if (!homeWorld) {
+          return;
         }
-        return window.gameHelpers.replaceMessageVariables(message, vars);
+        addMessage('message:ui.home_world', {
+          corporationName: corporation.name,
+          objectName: homeWorld.name,
+          systemName: homeWorld.systemName
+        });
       } catch (error) {
-        window.logger.error('Error resolving message text:', error);
-        return fallback;
+        window.gameHelpers.logClientError('Error showing the home world:', error);
       }
     }
 
@@ -194,7 +210,7 @@ document.addEventListener(
         consoleDiv.scrollTop = consoleDiv.scrollHeight;
       } catch (error) {
         window.logger.error('Error displaying stellar object properties:', error);
-        addMessage('Error: Unable to display object properties.');
+        addMessage('message:ui.object_properties_error');
       }
     }
 
@@ -253,7 +269,7 @@ document.addEventListener(
         }
       } catch (error) {
         window.logger.error('Error loading location status template:', error);
-        locationStatus.textContent = `System: ${system.name}`;
+        locationStatus.textContent = await resolveMessageText('ui.location_status_fallback', { systemName: system.name });
       }
 
       let imageToShow = system.image;
@@ -336,7 +352,7 @@ document.addEventListener(
         document.getElementById('ship-max-energy').textContent = playerState.shipMaxEnergy;
       } catch (error) {
         window.logger.error('Error loading ship status template:', error);
-        shipStatus.textContent = `Ship: ${shipType}`;
+        shipStatus.textContent = await resolveMessageText('ui.ship_status_fallback', { shipType });
       }
     }
 
@@ -403,6 +419,7 @@ document.addEventListener(
     addMessage('messages:game_start');
     addMessage('message:ui.welcome');
     addMessage('message:ui.help_prompt');
+    await showHomeWorld();
 
     await updateLocationDisplay();
     await updateShipStatus();
@@ -472,7 +489,7 @@ document.addEventListener(
 
     window.api.receive('save-files-list', (saveFiles) => {
       if (saveFiles.length === 0) {
-        addMessage('No save files found.');
+        addMessage('message:save_load.no_saves');
         return;
       }
       const mostRecentSave = saveFiles[saveFiles.length - 1];

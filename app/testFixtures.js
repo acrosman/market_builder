@@ -114,19 +114,20 @@ function createAppFileFetch() {
 }
 
 /**
- * List every data-message key used in the markup under app/modals and app/templates.
+ * List every data-message key used in the page markup in app/ and the markup under app/modals and
+ * app/templates.
  * @returns {{file: string, key: string}[]} One entry per attribute.
  * @example
  * listMarkupMessageKeys().forEach(({ key }) => expect(getGameMessages(dataDir, key)).toEqual(expect.any(String)));
  */
 function listMarkupMessageKeys() {
   const entries = [];
-  for (const dir of ['modals', 'templates']) {
+  for (const dir of ['.', 'modals', 'templates']) {
     const dirPath = path.join(APP_DIR, dir);
     for (const name of fs.readdirSync(dirPath).filter(n => n.endsWith('.html'))) {
       const html = fs.readFileSync(path.join(dirPath, name), 'utf-8');
       for (const match of html.matchAll(/data-message="([^"]+)"/g)) {
-        entries.push({ file: `${dir}/${name}`, key: match[1] });
+        entries.push({ file: path.posix.join(dir, name), key: match[1] });
       }
     }
   }

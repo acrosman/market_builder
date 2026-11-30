@@ -246,7 +246,7 @@ See also Code Style Section above.
 - `src/eventBus.js` - Event system for game-wide notifications
 - `src/contentCache.js` - Cached, deep-frozen loader for `data/` content files; use instead of `fs.readFileSync` for game content
 - `src/internals.js` / `data/game_internals.json` - Language-independent tuning; new tuning values go here, not in `game_settings.json`
-- `app/gameHelpers.js` - Canonical shared renderer helper module (`loadTemplate()`, `calculateCargoMass()`, `replaceMessageVariables()`, `applyMessageLabels()`) - see `app/CLAUDE.md`
+- `app/gameHelpers.js` - Canonical shared renderer helper module (`resolveMessageText()`, `loadTemplate()`, `calculateCargoMass()`, `replaceMessageVariables()`, `applyMessageLabels()`) - see `app/CLAUDE.md`
 - `jest.config.js` - Test configuration (dual environments)
 - `data/default/en-us/game_settings.json` - Game configuration
 - `data/default/en-us/game_messages.json` - Localized text templates

@@ -219,7 +219,15 @@ describe('companyModal', () => {
       mockCompanyApi(createCompanyState());
 
       await companyModal.openCompanyManagementModal('Trade Guild');
-      mockCompanyApi(createCompanyState({ name: 'Trade Guild Prime' }));
+      // Like the main process: the state is found only under the company's current name.
+      const renamed = createCompanyState({ name: 'Trade Guild Prime' });
+      mockApi.invoke.mockImplementation(async (channel, payload) => {
+        if (channel === 'update-company-profile') return { success: true, company: renamed };
+        if (channel === 'get-company-management-state') {
+          return payload.companyName === 'Trade Guild Prime' ? renamed : null;
+        }
+        return { success: true };
+      });
       document.getElementById('save-company-profile-btn').click();
       await flush();
       mockApi.invoke.mockClear();
@@ -229,6 +237,43 @@ describe('companyModal', () => {
       expect(mockApi.invoke).toHaveBeenCalledWith('take-company-loan', expect.objectContaining({
         companyName: 'Trade Guild Prime'
       }));
+    });
+
+    test('a refused rename shows the reason and keeps the old name (M1.1)', async () => {
+      mockCompanyApi(createCompanyState());
+      await companyModal.openCompanyManagementModal('Trade Guild');
+      mockApi.invoke.mockImplementation(async (channel) => {
+        if (channel === 'update-company-profile') {
+          return { success: false, reason: 'reserved', message: "A company can't be called Independent." };
+        }
+        if (channel === 'get-company-management-state') return createCompanyState();
+        return { success: true };
+      });
+
+      document.getElementById('company-name-input').value = 'Independent';
+      document.getElementById('save-company-profile-btn').click();
+      await flush();
+
+      expect(mockContext.addMessage).toHaveBeenCalledWith("A company can't be called Independent.");
+      expect(document.getElementById('company-name-input').value).toBe('Trade Guild');
+    });
+
+    test('a failed save call is reported, not swallowed', async () => {
+      mockCompanyApi(createCompanyState());
+      await companyModal.openCompanyManagementModal('Trade Guild');
+      mockApi.invoke.mockImplementation(async (channel) => {
+        if (channel === 'update-company-profile') throw new Error('IPC down');
+        if (channel === 'get-company-management-state') return createCompanyState();
+        return { success: true };
+      });
+      window.logger = { error: jest.fn() };
+
+      document.getElementById('save-company-profile-btn').click();
+      await flush();
+
+      expect(mockContext.addMessage).toHaveBeenCalledWith('message:company_management.profile.save_failed');
+      expect(window.logger.error).toHaveBeenCalledWith('Error saving company profile:', expect.any(Error));
+      delete window.logger;
     });
 
     test('loan payment sends the selected loan and amount, then refreshes', async () => {

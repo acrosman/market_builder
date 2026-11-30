@@ -131,6 +131,7 @@ async function loadGameJs() {
   window.gameHelpers = {
     calculateCargoMass: jest.fn().mockReturnValue(0),
     loadTemplate: gameHelpers.loadTemplate,
+    resolveMessageText: gameHelpers.resolveMessageText,
     replaceMessageVariables: jest.fn((msg, vars) => {
       return msg.replace(/\{(\w+)\}/g, (match, key) =>
         vars[key] !== undefined ? String(vars[key]) : match
@@ -832,6 +833,38 @@ describe('game.js coordinator', () => {
     });
   });
 
+  describe('home world at startup (M1.1)', () => {
+    test("names the company's home world and its system in the console", async () => {
+      window.api = createMockApi();
+      const locationState = createMockLocationState();
+      locationState.playerState.corporation = {
+        name: 'Acme Hauling',
+        homeWorld: { id: 3, name: 'Harvest', systemId: 3, systemName: 'Gamma' }
+      };
+      window.api.getLocationState.mockResolvedValue(locationState);
+      window.api.invoke.mockImplementation(async (channel, key) =>
+        (channel === 'get-game-messages' && key === 'ui.home_world'
+          ? "{corporationName}'s home world is {objectName} in {systemName}."
+          : null));
+
+      await loadGameJs();
+      await new Promise(r => setTimeout(r, 0));
+
+      expect(document.getElementById('game-console').textContent)
+        .toContain("Acme Hauling's home world is Harvest in Gamma.");
+    });
+
+    test('says nothing about a home world when the company has none', async () => {
+      window.api = createMockApi();
+      window.api.getLocationState.mockResolvedValue(createMockLocationState());
+
+      await loadGameJs();
+      await new Promise(r => setTimeout(r, 0));
+
+      expect(window.api.invoke).not.toHaveBeenCalledWith('get-game-messages', 'ui.home_world');
+    });
+  });
+
   describe('IPC receive handlers', () => {
     test('save-game-result success triggers save_success message', async () => {
       window.api = createMockApi();
@@ -905,7 +938,8 @@ describe('game.js coordinator', () => {
       expect(saveFilesHandler).toBeDefined();
 
       saveFilesHandler([]);
-      expect(document.getElementById('game-console').textContent).toContain('No save files found');
+      await new Promise(r => setTimeout(r, 0));
+      expect(window.api.invoke).toHaveBeenCalledWith('get-game-messages', 'save_load.no_saves');
     });
 
     test('save-files-list loads most recent save file', async () => {

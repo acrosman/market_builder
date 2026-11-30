@@ -14,7 +14,7 @@ All interface code lives in this directory tree.
 ## Shared patterns
 
 - Load HTML templates from `app/templates/` or `app/modals/` via shared helpers (`window.gameHelpers.loadTemplate()` in renderer modules)
-- Use available shared helpers in `app/gameHelpers.js`: `loadTemplate(templatePath)`, `calculateCargoMass(cargo, goodsData)`, `replaceMessageVariables(message, vars)`, `applyMessageLabels(root, resolveMessageText)`
+- Use available shared helpers in `app/gameHelpers.js`: `resolveMessageText(messageKey, vars, fallback)`, `loadTemplate(templatePath)`, `calculateCargoMass(cargo, goodsData)`, `replaceMessageVariables(message, vars)`, `applyMessageLabels(root, resolveMessageText)`, `logClientError(message, error)`. A page outside the game window loads `../shared/messageUtils.js` and `gameHelpers.js` before its own script (see `new_game.html`)
 - For new cross-module utility logic, add it to `app/gameHelpers.js` and export it via `window.gameHelpers` instead of duplicating per file
 - See Code Style: No HTML in JS rule
 - CSS files in `app/css/` (one per page + shared)
@@ -41,7 +41,8 @@ Static text in modal and template markup comes from `data-message` attributes ho
 
 - `loadModal` fills every `[data-message]` element after the modal's `onLoad` runs, including rows `onLoad` appended. Anything added later must call `window.gameHelpers.applyMessageLabels(root, resolveMessageText)` itself.
 - Put the attribute on a leaf element: filling it replaces its children. Text with values in it (`Trading at {locationName}`) is set from JS with `resolveMessageText(key, vars)`.
-- A test in `modalManager.test.js` fails if any `data-message` key under `app/modals` or `app/templates` is missing from `game_messages.json`.
+- A test in `modalManager.test.js` fails if any `data-message` key in the pages in `app/`, `app/modals` or `app/templates` is missing from `game_messages.json`.
+- Pages outside the game window (such as `new_game.html`) fill their own labels: `applyMessageLabels(document, window.gameHelpers.resolveMessageText)`.
 - **Data directory pattern**: Thread `dataDir` parameter through constructors (defaults to `data/default/en-us`), use `path.join(__dirname, '..', dataDir, 'file.json')` for file access
 
 ### Template Loading Pattern

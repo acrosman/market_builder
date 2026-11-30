@@ -1,4 +1,4 @@
-const { Corporation } = require('./corporation');
+const { Corporation, INDEPENDENT_OWNER } = require('./corporation');
 const { Universe } = require('./universe');
 
 describe('Corporation', () => {
@@ -28,6 +28,51 @@ describe('Corporation', () => {
     test('should default isPlayerOwned to false', () => {
       const npcCorp = new Corporation('NPC Corp', 'An NPC corporation');
       expect(npcCorp.isPlayerOwned).toBe(false);
+    });
+  });
+
+  describe('home world', () => {
+    test('starts with none, and holds a stellar object id', () => {
+      expect(corporation.getHomeWorldId()).toBeNull();
+      corporation.setHomeWorldId(4);
+      expect(corporation.getHomeWorldId()).toBe(4);
+      corporation.setHomeWorldId(null);
+      expect(corporation.getHomeWorldId()).toBeNull();
+    });
+
+    test('refuses anything but a non-negative integer or null', () => {
+      expect(() => corporation.setHomeWorldId(-1)).toThrow(TypeError);
+      expect(() => corporation.setHomeWorldId('4')).toThrow(TypeError);
+      expect(() => corporation.setHomeWorldId(undefined)).toThrow(TypeError);
+    });
+
+    test('round-trips through toJSON and fromJSON', () => {
+      corporation.setHomeWorldId(7);
+      const restored = Corporation.fromJSON(JSON.parse(JSON.stringify(corporation)));
+      expect(restored.getHomeWorldId()).toBe(7);
+    });
+  });
+
+  describe('checkName', () => {
+    test('accepts a new name, trimmed', () => {
+      expect(Corporation.checkName('  Acme Hauling ', ['Rival Co']))
+        .toEqual({ valid: true, name: 'Acme Hauling', reason: null });
+    });
+
+    test('refuses an empty or non-text name', () => {
+      expect(Corporation.checkName('   ')).toEqual({ valid: false, name: '', reason: 'empty' });
+      expect(Corporation.checkName(undefined).reason).toBe('empty');
+      expect(Corporation.checkName(42).reason).toBe('empty');
+    });
+
+    test(`refuses "${INDEPENDENT_OWNER}" in any case, since unowned worlds carry that name`, () => {
+      expect(Corporation.checkName('Independent').reason).toBe('reserved');
+      expect(Corporation.checkName(' INDEPENDENT ')).toEqual({ valid: false, name: 'INDEPENDENT', reason: 'reserved' });
+    });
+
+    test("refuses another company's name in any case, since worlds are owned by name", () => {
+      expect(Corporation.checkName('rival co', ['Rival Co'])).toEqual({ valid: false, name: 'rival co', reason: 'taken' });
+      expect(Corporation.checkName('Rival', ['Rival Co']).valid).toBe(true);
     });
   });
 

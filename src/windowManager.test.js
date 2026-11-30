@@ -1,6 +1,8 @@
 const { createUniverse } = require('./universe');
 const { Game } = require('./game');
 const { registerIpcHandlers } = require('./windowManager');
+const { loadInternals } = require('./internals');
+const { DEFAULT_GALAXY_TUNING } = require('./galaxy');
 
 const mockShowOpenDialog = jest.fn();
 const mockShowMessageBox = jest.fn();
@@ -48,6 +50,10 @@ jest.mock('./logger', () => ({
 
 jest.mock('./universe', () => ({
   createUniverse: jest.fn()
+}));
+
+jest.mock('./internals', () => ({
+  loadInternals: jest.fn(() => ({}))
 }));
 
 jest.mock('./game', () => ({
@@ -277,7 +283,7 @@ describe('windowManager IPC registration', () => {
 
     const summary = handleHandlers['get-universe-summary']();
 
-    expect(createUniverse).toHaveBeenCalledWith(5, 8, 20);
+    expect(createUniverse).toHaveBeenCalledWith(5, 8, 20, DEFAULT_GALAXY_TUNING.typeWeights);
     expect(summary).toEqual({
       typeTotals: { Planet: 1 },
       typeCountsBySystem: { 1: { Planet: 1 } }
@@ -804,5 +810,173 @@ describe('windowManager IPC registration', () => {
       .toEqual({ success: true, loaded: 2 });
     expect(context.handleHandlers['unload-passengers']({}, { stellarObjectId: 1, passengerCount: 2 }))
       .toEqual({ success: true, unloaded: 2 });
+  });
+
+  describe('galaxy setup (M1.1)', () => {
+    /**
+     * Register handlers with settings that place two objects in System 1, like the shipped settings.
+     * @returns {Object} Registration context.
+     */
+    function registerWithStartingSystem() {
+      createUniverse.mockReturnValue({
+        systems: [],
+        stellarObjects: [],
+        getStellarObjectTypeTotals: jest.fn(() => ({})),
+        getStellarObjectTypeCountsBySystem: jest.fn(() => ({}))
+      });
+      return registerWithMocks({
+        gameSettings: {
+          data_directory: 'data/default/en-us',
+          starting_system: { required_objects: [{ type: 'Planet' }, { type: 'Space Station' }] }
+        }
+      });
+    }
+
+    test('get-galaxy-defaults returns the tuning counts, or the defaults when tuning is missing', () => {
+      const { handleHandlers } = registerWithMocks();
+      expect(handleHandlers['get-galaxy-defaults']()).toEqual({
+        systemCount: 30,
+        connectionCount: 75,
+        stellarObjectCount: 60
+      });
+
+      loadInternals.mockReturnValueOnce({ galaxy: { systemCount: 12, connectionCount: 20, stellarObjectCount: 25 } });
+      expect(handleHandlers['get-galaxy-defaults']()).toEqual({
+        systemCount: 12,
+        connectionCount: 20,
+        stellarObjectCount: 25
+      });
+    });
+
+    test('create-universe clamps connections to one per pair and objects to the required minimum', () => {
+      const { onHandlers } = registerWithStartingSystem();
+      onHandlers['create-universe']({}, { systemCount: 5, connectionCount: 500, stellarObjectCount: 1 });
+
+      // 5 systems have 10 pairs; System 1's two objects plus the home Farm World need 3 objects.
+      expect(createUniverse).toHaveBeenCalledWith(5, 10, 3, DEFAULT_GALAXY_TUNING.typeWeights);
+    });
+
+    test('create-universe uses the defaults for missing or non-numeric input', () => {
+      const { onHandlers } = registerWithStartingSystem();
+      onHandlers['create-universe']({}, { systemCount: 'many', connectionCount: null });
+
+      expect(createUniverse).toHaveBeenCalledWith(30, 75, 60, DEFAULT_GALAXY_TUNING.typeWeights);
+    });
+
+    test('create-universe passes the tuned type weights', () => {
+      const typeWeights = { Planet: 1, 'Space Station': 0, Asteroid: 0 };
+      loadInternals.mockReturnValueOnce({ galaxy: { typeWeights } });
+      const { onHandlers } = registerWithStartingSystem();
+      onHandlers['create-universe']({}, { systemCount: 4, connectionCount: 3, stellarObjectCount: 6 });
+
+      expect(createUniverse).toHaveBeenCalledWith(4, 3, 6, typeWeights);
+    });
+  });
+
+  describe('company names (M1.1)', () => {
+    test('create-player refuses "Independent" in any case and starts no game', () => {
+      const universe = {
+        systems: [],
+        stellarObjects: [],
+        getStellarObjectTypeTotals: jest.fn(() => ({})),
+        getStellarObjectTypeCountsBySystem: jest.fn(() => ({}))
+      };
+      createUniverse.mockReturnValue(universe);
+      const context = registerWithMocks();
+      context.onHandlers['create-universe']({}, { systemCount: 2, connectionCount: 1, stellarObjectCount: 2 });
+
+      const event = { reply: jest.fn() };
+      const payload = createPlayerPayload();
+      payload.corporation.name = '  independent ';
+      context.onHandlers['create-player'](event, payload);
+
+      expect(event.reply).toHaveBeenCalledWith('player-creation-error', {
+        message: "A company can't be called independent"
+      });
+      expect(Game).not.toHaveBeenCalled();
+      expect(context.dependencies.setCurrentGame).not.toHaveBeenCalled();
+    });
+
+    test('create-player starts the game with the trimmed company name', () => {
+      const universe = {
+        systems: [],
+        stellarObjects: [],
+        getStellarObjectTypeTotals: jest.fn(() => ({})),
+        getStellarObjectTypeCountsBySystem: jest.fn(() => ({}))
+      };
+      const mockGame = createGameMock({ universe });
+      createUniverse.mockReturnValue(universe);
+      Game.mockImplementation(() => mockGame);
+      const context = registerWithMocks();
+      context.onHandlers['create-universe']({}, { systemCount: 2, connectionCount: 1, stellarObjectCount: 2 });
+
+      const payload = createPlayerPayload();
+      payload.corporation.name = '  Acme Hauling  ';
+      context.onHandlers['create-player']({ reply: jest.fn() }, payload);
+
+      expect(mockGame.initializeGame).toHaveBeenCalledWith(expect.objectContaining({
+        corporation: { name: 'Acme Hauling', description: 'Test corporation' }
+      }));
+    });
+
+    /**
+     * Start a game whose player controls `Test Corp`, beside a rival `Rival Co`.
+     * @returns {Object} The registration context, the player's corporation, and its world.
+     */
+    function startGameWithRival() {
+      const corporation = {
+        name: 'Test Corp',
+        description: 'Old description',
+        getCompanyManagementState: jest.fn(function () { return { name: this.name }; })
+      };
+      const rival = { name: 'Rival Co', description: '' };
+      const world = { id: 1, owner: 'Test Corp', setOwner: jest.fn(), type: 'Planet', location: 1 };
+      const universe = {
+        systems: [],
+        stellarObjects: [world],
+        getStellarObjectTypeTotals: jest.fn(() => ({})),
+        getStellarObjectTypeCountsBySystem: jest.fn(() => ({}))
+      };
+      const mockGame = createGameMock({
+        universe,
+        player: { getOwnedCorporations: jest.fn(() => [corporation]) },
+        corporations: [corporation, rival]
+      });
+      const context = registerWithMocks();
+      initializeGame(context, universe, mockGame);
+      return { context, corporation, world };
+    }
+
+    test.each([
+      ['Independent', 'reserved', "A company can't be called Independent"],
+      [' rival co ', 'taken', 'Another company is already called rival co']
+    ])('a rename to %p is refused as %s and changes nothing', (name, reason, message) => {
+      const { context, corporation, world } = startGameWithRival();
+
+      const result = context.handleHandlers['update-company-profile']({}, {
+        currentName: 'Test Corp',
+        name,
+        description: 'New description'
+      });
+
+      expect(result).toEqual({ success: false, reason, message });
+      expect(corporation.name).toBe('Test Corp');
+      expect(corporation.description).toBe('Old description');
+      expect(world.setOwner).not.toHaveBeenCalled();
+    });
+
+    test('a rename can change only the case of the company\'s own name, and its worlds follow', () => {
+      const { context, corporation, world } = startGameWithRival();
+
+      const result = context.handleHandlers['update-company-profile']({}, {
+        currentName: 'Test Corp',
+        name: 'TEST CORP'
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.company).toEqual({ name: 'TEST CORP' });
+      expect(corporation.name).toBe('TEST CORP');
+      expect(world.setOwner).toHaveBeenCalledWith('TEST CORP');
+    });
   });
 });

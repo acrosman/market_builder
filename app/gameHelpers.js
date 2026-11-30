@@ -87,7 +87,31 @@
     }));
   }
 
+  /**
+   * Resolve a `game_messages.json` key to its text through the main process, substituting `{token}`
+   * variables. Never throws: a missing key or a failed call returns the fallback, and failures are logged.
+   * @param {string} messageKey - Dot-delimited key, without the `message:` prefix.
+   * @param {Object} [vars={}] - Values for `{token}` placeholders.
+   * @param {string} [fallback=''] - Returned when the message is unavailable.
+   * @returns {Promise<string>} The message text.
+   * @example
+   * const label = await window.gameHelpers.resolveMessageText('new_game.generating');
+   */
+  async function resolveMessageText(messageKey, vars = {}, fallback = '') {
+    try {
+      const message = await window.api.invoke('get-game-messages', messageKey);
+      if (typeof message !== 'string') {
+        return fallback;
+      }
+      return replaceMessageVariables(message, vars);
+    } catch (error) {
+      logClientError('Error resolving message text:', error);
+      return fallback;
+    }
+  }
+
   const api = {
+    resolveMessageText,
     calculateCargoMass,
     replaceMessageVariables,
     loadTemplate,
