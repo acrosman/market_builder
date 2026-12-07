@@ -5,7 +5,9 @@ const {
   getGalaxyTuning,
   maxConnections,
   normalizeGalaxyParams,
-  pickWeightedType
+  allocateByWeight,
+  shuffle,
+  planObjectTypes
 } = require('./galaxy');
 
 /**
@@ -109,29 +111,84 @@ describe('normalizeGalaxyParams', () => {
   });
 });
 
-describe('pickWeightedType', () => {
-  const types = ['Planet', 'Space Station', 'Asteroid'];
-  const weights = { Planet: 0.5, 'Space Station': 0.3, Asteroid: 0.2 };
-
-  test('maps the random roll onto cumulative weights', () => {
-    expect(pickWeightedType(types, weights, sequence([0]))).toBe('Planet');
-    expect(pickWeightedType(types, weights, sequence([0.49]))).toBe('Planet');
-    expect(pickWeightedType(types, weights, sequence([0.5]))).toBe('Space Station');
-    expect(pickWeightedType(types, weights, sequence([0.79]))).toBe('Space Station');
-    expect(pickWeightedType(types, weights, sequence([0.8]))).toBe('Asteroid');
-    expect(pickWeightedType(types, weights, sequence([0.999999]))).toBe('Asteroid');
+describe('allocateByWeight', () => {
+  test('splits a total exactly by weight', () => {
+    expect(allocateByWeight(60, { Planet: 0.5, 'Space Station': 0.3, Asteroid: 0.2 }))
+      .toEqual({ Planet: 30, 'Space Station': 18, Asteroid: 12 });
   });
 
-  test('never picks a type with no weight', () => {
-    const random = sequence([0, 0.25, 0.5, 0.75, 0.999]);
-    for (let i = 0; i < 5; i++) {
-      expect(pickWeightedType(types, { Planet: 1, Asteroid: 1 }, random)).not.toBe('Space Station');
+  test('gives leftover units to the largest remainders, ties to the earlier key', () => {
+    // 7 x 0.5/0.3/0.2 = 3.5/2.1/1.4: wholes 3/2/1, the one left over goes to Planet (0.5)
+    expect(allocateByWeight(7, { Planet: 0.5, 'Space Station': 0.3, Asteroid: 0.2 }))
+      .toEqual({ Planet: 4, 'Space Station': 2, Asteroid: 1 });
+    expect(allocateByWeight(1, { a: 1, b: 1 })).toEqual({ a: 1, b: 0 });
+  });
+
+  test('always adds up to the total, and splits equally when nothing has weight', () => {
+    for (const total of [0, 1, 13, 57, 998]) {
+      const parts = allocateByWeight(total, { a: 0.37, b: 0.41, c: 0.22 });
+      expect(Object.values(parts).reduce((sum, part) => sum + part, 0)).toBe(total);
+    }
+    expect(allocateByWeight(6, { a: 0, b: -1, c: 'x' })).toEqual({ a: 2, b: 2, c: 2 });
+  });
+});
+
+describe('shuffle', () => {
+  test('returns the same items in a new array, leaving the input alone', () => {
+    const items = [1, 2, 3, 4, 5];
+    const shuffled = shuffle(items, sequence([0.9, 0.1, 0.5, 0.3]));
+    expect(shuffled).not.toBe(items);
+    expect(items).toEqual([1, 2, 3, 4, 5]);
+    expect([...shuffled].sort()).toEqual(items);
+  });
+});
+
+describe('planObjectTypes', () => {
+  const types = ['Planet', 'Space Station', 'Asteroid'];
+  const typeWeights = { Planet: 0.5, 'Space Station': 0.3, Asteroid: 0.2 };
+
+  /**
+   * Count how many of each type a plan holds.
+   * @param {string[]} plan - Planned types.
+   * @returns {Object<string, number>} Count per type.
+   * @example
+   * countTypes(['Planet', 'Planet']); // { Planet: 2 }
+   */
+  function countTypes(plan) {
+    return plan.reduce((counts, type) => ({ ...counts, [type]: (counts[type] || 0) + 1 }), {});
+  }
+
+  test('makes the default galaxy exactly 30/18/12, counting System 1 and the Farm World (D-37)', () => {
+    const fixedCounts = { Planet: 2, 'Space Station': 1 };
+    for (let i = 0; i < 20; i++) {
+      const plan = planObjectTypes({ types, typeWeights, slots: 57, fixedCounts });
+      expect(plan).toHaveLength(57);
+      expect(countTypes(plan)).toEqual({ Planet: 28, 'Space Station': 17, Asteroid: 12 });
     }
   });
 
-  test('picks evenly when no listed type has weight', () => {
-    expect(pickWeightedType(types, {}, sequence([0.1]))).toBe('Planet');
-    expect(pickWeightedType(types, { Moon: 1 }, sequence([0.5]))).toBe('Space Station');
-    expect(pickWeightedType(types, undefined, sequence([0.9]))).toBe('Asteroid');
+  test('shuffles the order', () => {
+    const plan = planObjectTypes({ types, typeWeights, slots: 10, random: sequence([0]) });
+    expect(plan).toHaveLength(10);
+    expect(plan).not.toEqual([...plan].sort());
+  });
+
+  test('when fixed objects overfill a type, splits the slots across what the others still need', () => {
+    // Total 6: quota Planet 3, Station 2, Asteroid 1. Five fixed planets leave Station 2 and Asteroid 1
+    // needed but only one slot, which goes to the station.
+    expect(planObjectTypes({ types, typeWeights, slots: 1, fixedCounts: { Planet: 5 } })).toEqual(['Space Station']);
+  });
+
+  test('never generates a type with no weight, unless no type has weight', () => {
+    const plan = planObjectTypes({ types, typeWeights: { Planet: 1, Asteroid: 1 }, slots: 20 });
+    expect(plan).not.toContain('Space Station');
+    expect(countTypes(planObjectTypes({ types, typeWeights: {}, slots: 9 })))
+      .toEqual({ Planet: 3, 'Space Station': 3, Asteroid: 3 });
+  });
+
+  test('plans nothing for no slots or no types', () => {
+    expect(planObjectTypes({ types, typeWeights, slots: 0 })).toEqual([]);
+    expect(planObjectTypes({ types, typeWeights, slots: -3 })).toEqual([]);
+    expect(planObjectTypes({ types: [], typeWeights, slots: 5 })).toEqual([]);
   });
 });

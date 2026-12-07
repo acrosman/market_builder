@@ -205,7 +205,7 @@ describe('createUniverse', () => {
     expect(countConnections(universe)).toBe(10);
   });
 
-  test('draws object types by weight; a type with no weight never appears outside System 1 (M1.1)', () => {
+  test('a type with no weight never appears outside System 1 (M1.1)', () => {
     const universe = createUniverse(10, 15, 40, { Planet: 1, 'Space Station': 0, Asteroid: 0 });
     const generated = universe.stellarObjects.filter(obj => obj.location !== 1);
     expect(generated).toHaveLength(38);
@@ -221,14 +221,12 @@ describe('createUniverse', () => {
     expect(new Set(planetNames).size).toBe(planetNames.length);
   });
 
-  test('uses the 50/30/20 default mix when no weights are given (M1.1)', () => {
-    const universe = createUniverse(30, 75, 1000);
-    const generated = universe.stellarObjects.filter(obj => obj.location !== 1);
-    const share = type => generated.filter(obj => obj.type === type).length / generated.length;
-    // 998 draws: each share lands well within 0.07 of its weight (over 4 standard deviations).
-    expect(Math.abs(share('Planet') - 0.5)).toBeLessThan(0.07);
-    expect(Math.abs(share('Space Station') - 0.3)).toBeLessThan(0.07);
-    expect(Math.abs(share('Asteroid') - 0.2)).toBeLessThan(0.07);
+  test('every default galaxy is exactly 50/30/20, counting System 1 and the Farm World (D-37)', () => {
+    for (let i = 0; i < 10; i++) {
+      const universe = createUniverse(30, 75, 60);
+      const count = type => universe.stellarObjects.filter(obj => obj.type === type).length;
+      expect([count('Planet'), count('Space Station'), count('Asteroid')]).toEqual([30, 18, 12]);
+    }
   });
 
   test('Creates correct number of systems and stellar objects', () => {

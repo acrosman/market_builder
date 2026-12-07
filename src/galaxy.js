@@ -1,6 +1,6 @@
 /**
  * Galaxy tuning and new game input, as pure functions: the defaults for a new galaxy, checks that make
- * player-entered counts safe to generate, and the weighted choice of stellar object type. Kept apart from
+ * player-entered counts safe to generate, and the exact split of a galaxy's objects by type. Kept apart from
  * `universe.js` so the main process can use them without loading content files.
  *
  * Tuning is the `galaxy` block of `data/game_internals.json`; see docs/TUNING.md.
@@ -119,34 +119,90 @@ function normalizeGalaxyParams(params = {}, tuning = DEFAULT_GALAXY_TUNING, requ
 }
 
 /**
- * Pick a stellar object type at random, weighted by `typeWeights`. Types missing from the weights get 0; if
- * no listed type has weight, every type is equally likely.
- * @param {string[]} types - Type ids available in stellarObjects.json.
- * @param {Object<string, number>} [typeWeights={}] - Relative weight per type id.
- * @param {Function} [random=Math.random] - Source of numbers in [0, 1).
- * @returns {string} The chosen type id.
+ * Split a whole number across keys in proportion to their weights, by largest remainder: each key gets the
+ * whole part of its share, and the units left over go to the largest fractions (ties to the earlier key).
+ * The parts always add up to `total`. If no key has a positive weight, the keys share equally.
+ * @param {number} total - Whole number to split, 0 or more.
+ * @param {Object<string, number>} weights - Weight per key; non-numbers and negatives count as 0.
+ * @returns {Object<string, number>} Whole-number part per key.
  * @example
- * pickWeightedType(['Planet', 'Asteroid'], { Planet: 3, Asteroid: 1 }); // 'Planet' three times in four
+ * allocateByWeight(10, { Planet: 0.5, 'Space Station': 0.3, Asteroid: 0.2 }); // { Planet: 5, 'Space Station': 3, Asteroid: 2 }
  */
-function pickWeightedType(types, typeWeights = {}, random = Math.random) {
-  const weights = types.map(type => {
-    const weight = typeWeights[type];
-    return Number.isFinite(weight) && weight > 0 ? weight : 0;
-  });
-  const total = weights.reduce((sum, weight) => sum + weight, 0);
-  if (total <= 0) {
-    return types[Math.floor(random() * types.length)];
+function allocateByWeight(total, weights) {
+  const keys = Object.keys(weights);
+  const usable = keys.map(key => (Number.isFinite(weights[key]) && weights[key] > 0 ? weights[key] : 0));
+  const weightSum = usable.reduce((sum, weight) => sum + weight, 0);
+  const shares = weightSum > 0
+    ? usable.map(weight => (total * weight) / weightSum)
+    : keys.map(() => total / Math.max(keys.length, 1));
+
+  const parts = shares.map(share => Math.floor(share));
+  let leftover = total - parts.reduce((sum, part) => sum + part, 0);
+  const byRemainder = shares
+    .map((share, index) => ({ index, remainder: share - Math.floor(share) }))
+    .sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+  for (const { index } of byRemainder) {
+    if (leftover <= 0) break;
+    parts[index] += 1;
+    leftover -= 1;
   }
-  let roll = random() * total;
-  for (let i = 0; i < types.length; i++) {
-    roll -= weights[i];
-    if (roll < 0) return types[i];
+
+  return Object.fromEntries(keys.map((key, index) => [key, parts[index]]));
+}
+
+/**
+ * Shuffle a copy of an array (Fisher-Yates).
+ * @param {Array} items - Items to shuffle; not changed.
+ * @param {Function} [random=Math.random] - Source of numbers in [0, 1).
+ * @returns {Array} The items in random order.
+ * @example
+ * const order = shuffle(universe.systems);
+ */
+function shuffle(items, random = Math.random) {
+  const copy = items.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
   }
-  // Floating-point remainder: fall back to the last type with weight.
-  for (let i = types.length - 1; i >= 0; i--) {
-    if (weights[i] > 0) return types[i];
-  }
-  return types[types.length - 1];
+  return copy;
+}
+
+/**
+ * Plan the types of a galaxy's randomly placed objects so the whole galaxy matches `typeWeights` exactly
+ * (D-37), not just on average. The galaxy's total is split by weight first; objects already fixed by type
+ * (System 1's required objects, the home Farm World) count toward their type's share; the rest of each share
+ * is what gets generated, in random order.
+ *
+ * When the fixed objects exceed a type's share, the remaining slots are split across the other types in
+ * proportion to what they still need. Types with no weight are only ever fixed, never generated, unless no
+ * listed type has weight, in which case every type is weighted equally.
+ * @param {Object} plan - What to plan.
+ * @param {string[]} plan.types - Type ids available in stellarObjects.json.
+ * @param {Object<string, number>} [plan.typeWeights={}] - Weight per type id.
+ * @param {number} plan.slots - Objects to generate.
+ * @param {Object<string, number>} [plan.fixedCounts={}] - Objects of each type placed outside the plan.
+ * @param {Function} [plan.random=Math.random] - Source of numbers in [0, 1), for the order.
+ * @returns {string[]} One type id per slot, shuffled.
+ * @example
+ * planObjectTypes({ types, typeWeights, slots: 57, fixedCounts: { Planet: 2, 'Space Station': 1 } });
+ * // 28 Planet, 17 Space Station and 12 Asteroid, in random order: 30/18/12 across the whole galaxy
+ */
+function planObjectTypes({ types, typeWeights = {}, slots, fixedCounts = {}, random = Math.random }) {
+  if (!(slots > 0) || types.length === 0) return [];
+
+  const listed = Object.fromEntries(types.map(type => [type, typeWeights[type]]));
+  const anyWeight = types.some(type => Number.isFinite(listed[type]) && listed[type] > 0);
+  const weights = anyWeight ? listed : Object.fromEntries(types.map(type => [type, 1]));
+
+  const fixedTotal = types.reduce((sum, type) => sum + (fixedCounts[type] || 0), 0);
+  const quota = allocateByWeight(slots + fixedTotal, weights);
+  const need = Object.fromEntries(types.map(type => [type, Math.max(0, quota[type] - (fixedCounts[type] || 0))]));
+  const needTotal = types.reduce((sum, type) => sum + need[type], 0);
+
+  // Fixed objects can overfill a type's share, leaving the others needing more than there are slots.
+  const counts = needTotal === slots ? need : allocateByWeight(slots, needTotal > 0 ? need : weights);
+
+  return shuffle(types.flatMap(type => Array(counts[type]).fill(type)), random);
 }
 
 module.exports = {
@@ -155,5 +211,7 @@ module.exports = {
   getGalaxyTuning,
   maxConnections,
   normalizeGalaxyParams,
-  pickWeightedType
+  allocateByWeight,
+  shuffle,
+  planObjectTypes
 };

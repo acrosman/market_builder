@@ -49,8 +49,8 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
 - **src/universe.js** - World generation
   - `Universe`: Container for systems and stellar objects
   - `System`: Star systems with connections (jump routes graph)
-  - `createUniverse(systems, connections, objects, typeWeights)`: Procedural generation. Types are drawn by
-    weight, classes evenly within a type; a Farm World is always placed outside System 1. Counts are used as
+  - `createUniverse(systems, connections, objects, typeWeights)`: Procedural generation. The galaxy's types
+    match the weights exactly (quota, then shuffled; D-37), classes evenly within a type; a Farm World is always placed outside System 1. Counts are used as
     given, so pass player input through `normalizeGalaxyParams()` first. Each call starts the name pools
     afresh (`resetUsedNames()`)
   - Graph algorithms: `findShortestPath()` for jump route planning
@@ -61,7 +61,8 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - `normalizeGalaxyParams(params, tuning, requiredObjectCount)`: makes form input safe to generate: at
     least 2 systems, connections between `systems - 1` and one per pair, enough objects for System 1 plus the
     home world. `create-universe` always goes through it
-  - `pickWeightedType(types, weights, random)`
+  - `planObjectTypes({ types, typeWeights, slots, fixedCounts })`: the exact type quota for the generated
+    objects, counting fixed ones (System 1, the Farm World); `allocateByWeight()` and `shuffle()` behind it
 
 - **src/startingPackage.js** - What a new company starts with (`start` block of `game_internals.json`)
   - `applyStartingPackage(game, corporation)`: company cash, a home world, its starting buildings granted

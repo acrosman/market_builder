@@ -4,7 +4,7 @@ const { StellarObject } = require('./stellarObject');
 const { createLogger } = require('./logger');
 const { toPlainData, restoreFields } = require('./serialization');
 
-const { DEFAULT_GALAXY_TUNING, maxConnections, pickWeightedType } = require('./galaxy');
+const { DEFAULT_GALAXY_TUNING, maxConnections, planObjectTypes, shuffle } = require('./galaxy');
 
 const logger = createLogger('Universe');
 
@@ -327,7 +327,8 @@ function getUniqueName(type, typeDetails, dataDirectory = 'data/default/en-us') 
 /**
  * Generate a universe: systems joined in one connected chain plus random extra connections, System 1's
  * required objects from `game_settings.json`, a guaranteed Farm World outside System 1, and the remaining
- * objects placed at random outside System 1 with types drawn by `typeWeights`.
+ * objects placed at random outside System 1. Types follow `typeWeights` exactly across the whole galaxy
+ * (`planObjectTypes()`); classes are chosen evenly within a type.
  *
  * Counts are used as given; validate player input with `normalizeGalaxyParams()` first. Extra connections
  * stop once every pair of systems is joined.
@@ -352,11 +353,7 @@ function createUniverse(systemCount, connectionCount, objectsCount, typeWeights 
   }
 
   // Shuffle systems to ensure all are connected in a chain
-  const shuffled = universe.systems.slice();
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
+  const shuffled = shuffle(universe.systems);
 
   // Connect each system to the next in the shuffled list
   for (let i = 0; i < shuffled.length - 1; i++) {
@@ -425,8 +422,23 @@ function createUniverse(systemCount, connectionCount, objectsCount, typeWeights 
   // Check if we need to ensure a Farm World exists outside system 1
   const needsFarmWorld = systemCount > 1 && remainingObjects > 0;
 
+  // The whole galaxy matches the type weights exactly (D-37): System 1's objects and the Farm World count
+  // toward their types, and the rest are planned by quota and shuffled.
+  const fixedCounts = {};
+  universe.stellarObjects.forEach(obj => {
+    fixedCounts[obj.type] = (fixedCounts[obj.type] || 0) + 1;
+  });
+  if (needsFarmWorld) {
+    fixedCounts.Planet = (fixedCounts.Planet || 0) + 1;
+  }
+  const plannedTypes = planObjectTypes({
+    types: stellarTypes,
+    typeWeights,
+    slots: remainingObjects - (needsFarmWorld ? 1 : 0),
+    fixedCounts
+  });
+
   for (let i = 0; i < remainingObjects; i++) {
-    // Randomly select a type and class
     let type, className;
 
     // On the first iteration, create a Farm World if needed
@@ -434,7 +446,8 @@ function createUniverse(systemCount, connectionCount, objectsCount, typeWeights 
       type = 'Planet';
       className = 'Farm World';
     } else {
-      type = pickWeightedType(stellarTypes, typeWeights);
+      // Type from the plan; class chosen evenly within the type
+      type = plannedTypes[needsFarmWorld ? i - 1 : i];
       const typeDetails = stellarObjectsData[type];
       const classNames = Object.keys(typeDetails.classes);
       className = classNames[Math.floor(Math.random() * classNames.length)];

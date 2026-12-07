@@ -66,7 +66,7 @@ system joined" and "every pair joined", enough objects for System 1 plus a home 
 | `systemCount` | 30 | systems | 15-60 | More systems means longer trips between worlds and emptier space for the same number of objects. The form accepts 2-1000. |
 | `connectionCount` | 75 | jump routes | 1.5-4 × systems | Every galaxy first joins all systems in one chain, then adds random routes up to this total. Fewer gives long detours; many more makes distance stop mattering. Capped at one route per pair of systems. |
 | `stellarObjectCount` | 60 | planets, stations and asteroids | about 2 × systems | Includes the 2 objects placed in System 1. Too few leaves most systems empty, with nothing to trade or build. |
-| `typeWeights` | Planet 0.5, Space Station 0.3, Asteroid 0.2 | relative chance per type | any non-negative numbers | How often each type is generated; classes are equally likely within a type. Asteroids have no market, so raising their weight leaves fewer places to trade. A type left out is never generated. Weights don't have to add up to 1. |
+| `typeWeights` | Planet 0.5, Space Station 0.3, Asteroid 0.2 | share of objects per type | any non-negative numbers | Every galaxy has exactly this mix (60 objects: 30 planets, 18 stations, 12 asteroids), counting System 1's objects and the home world. Classes are equally likely within a type. Asteroids have no market, so raising their weight leaves fewer places to trade. A type left out is never generated. Weights don't have to add up to 1. |
 
 ## Starting package (`start`)
 

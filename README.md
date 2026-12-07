@@ -380,8 +380,8 @@ The game will (in future updates) use these production chains to simulate manufa
 
 ## Starting a Game
 
-- The New Universe screen starts at 30 systems, 75 jump routes and 60 planets, stations and asteroids. About
-  half the objects are planets, 30% stations and 20% asteroids. Asteroids have no market.
+- The New Universe screen starts at 30 systems, 75 jump routes and 60 planets, stations and asteroids. Half
+  the objects are planets, 30% stations and 20% asteroids, in every galaxy. Asteroids have no market.
 - You start in System 1 with 1,000 credits of your own. You've inherited control of a company with 10,000
   credits and a home Farm World elsewhere in the galaxy, with a Farm already built. The opening messages say
   where it is, and its system is already on your map.
