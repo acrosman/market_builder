@@ -140,8 +140,10 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - Amounts are positive whole credits, and every movement names a reason from `REASONS`. A transfer the
     payer can't cover is refused, changing nothing. Only companies can go negative, and only through
     `allowOverdraft` (charges they can't refuse: upkeep, interest)
-  - `game.getMoney()`, `getBank()`, `getGalaxy()`, `getMoneyHolders()`, `auditMoney()`. A new game's books
-    open in `openBooks()` (traders, world wallets, bank, galaxy) and `applyStartingPackage()` (company cash)
+  - `game.getMoney()`, `getBank()`, `getGalaxy()`, `getMoneyHolders()`, `auditMoney()`, `restoreMoney()`
+    delegate to `gameMoney.js`, which keeps the game's state (`{ money, bank, galaxy }` on `game.economy`) and
+    its save data. A new game's books open in `openBooks()` (traders, world wallets, bank, galaxy) and
+    `applyStartingPackage()` (company cash)
   - **Tests that move money assert `game.auditMoney().balanced`.** Give a holder credits in tests with
     `giveCredits(holder, amount, game.getMoney())` from `src/testFixtures.js`
   - `companyFinance.js`: construction payment, `transferToCompany`, `takeCompanyLoan` (out of bank
