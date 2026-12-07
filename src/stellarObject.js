@@ -1,149 +1,7 @@
 const { loadContent } = require('./contentCache');
 const { toPlainData, restoreFields } = require('./serialization');
 const { quotePurchase } = require('./pricing');
-
-/**
- * Normalize a credit amount, rejecting non-finite or non-positive values.
- * @param {*} amount - Raw amount to validate.
- * @returns {number|null} The normalized positive amount, or null if invalid.
- */
-function normalizePositiveAmount(amount) {
-  const normalizedAmount = Number(amount);
-  return Number.isFinite(normalizedAmount) && normalizedAmount > 0 ? normalizedAmount : null;
-}
-
-/**
- * Create external credit support for construction at a controlled object.
- * Uses player-owned corporation reserves first, then falls back to player credits.
- * @param {Object} stellarObject - Controlled local object.
- * @param {Object} player - Active player state.
- * @param {Object[]} corporations - All game corporations.
- * @param {Function} getMessage - Construction message resolver.
- * @returns {Object} External credit support for construction.
- * @example
- * const creditSupport = createConstructionCreditSupport(object, player, corporations, getMessage);
- */
-function createConstructionCreditSupport(stellarObject, player, corporations, getMessage) {
-  const controlledCorporation = stellarObject?.findControllingCorporation(player, corporations) || null;
-  const getCorporationCredits = () => Number(
-    controlledCorporation?.getTotalCashReserves?.() ??
-    controlledCorporation?.cashReserves ??
-    0
-  );
-  const getPlayerCredits = () => Number(player?.credits || 0);
-  const creditSources = [];
-
-  if (controlledCorporation) {
-    creditSources.push({
-      getAvailableCredits: getCorporationCredits,
-      spendCredits: (amount) => {
-        const normalizedAmount = normalizePositiveAmount(amount);
-        if (normalizedAmount === null) {
-          return true;
-        }
-
-        const availableCorporationCredits = getCorporationCredits();
-        if (typeof controlledCorporation.spendCashReserve === 'function') {
-          return controlledCorporation.spendCashReserve(normalizedAmount);
-        }
-
-        if (availableCorporationCredits < normalizedAmount) {
-          return false;
-        }
-
-        controlledCorporation.cashReserves = availableCorporationCredits - normalizedAmount;
-        return true;
-      },
-      refundCredits: (amount) => {
-        const normalizedAmount = normalizePositiveAmount(amount);
-        if (normalizedAmount === null) {
-          return true;
-        }
-
-        if (typeof controlledCorporation.addCashReserve === 'function') {
-          return controlledCorporation.addCashReserve(normalizedAmount);
-        }
-
-        controlledCorporation.cashReserves = getCorporationCredits() + normalizedAmount;
-        return true;
-      }
-    });
-  }
-
-  if (player && typeof player.removeCredits === 'function') {
-    creditSources.push({
-      getAvailableCredits: getPlayerCredits,
-      spendCredits: (amount) => {
-        const normalizedAmount = normalizePositiveAmount(amount);
-        if (normalizedAmount === null) {
-          return true;
-        }
-        return player.removeCredits(normalizedAmount);
-      },
-      refundCredits: (amount) => {
-        const normalizedAmount = normalizePositiveAmount(amount);
-        if (normalizedAmount === null) {
-          return true;
-        }
-
-        if (typeof player.addCredits === 'function') {
-          player.addCredits(normalizedAmount);
-          return true;
-        }
-
-        return false;
-      }
-    });
-  }
-
-  return {
-    getMessage: (messageKey, vars = {}, fallback = '') => {
-      if (typeof getMessage === 'function') {
-        return getMessage(messageKey, vars, fallback);
-      }
-      return fallback;
-    },
-    get availableCredits() {
-      return creditSources.reduce(
-        (totalCredits, source) => totalCredits + Number(source.getAvailableCredits() || 0),
-        0
-      );
-    },
-    spendCredits: (amount) => {
-      const normalizedAmount = normalizePositiveAmount(amount);
-      if (normalizedAmount === null) {
-        return true;
-      }
-
-      let remainingCredits = normalizedAmount;
-      const withdrawals = [];
-
-      for (const source of creditSources) {
-        const availableCredits = Number(source.getAvailableCredits() || 0);
-        const spendAmount = Math.min(remainingCredits, availableCredits);
-
-        if (spendAmount <= 0) {
-          continue;
-        }
-
-        if (!source.spendCredits(spendAmount)) {
-          for (let i = withdrawals.length - 1; i >= 0; i -= 1) {
-            withdrawals[i].source.refundCredits(withdrawals[i].amount);
-          }
-          return false;
-        }
-
-        withdrawals.push({ source, amount: spendAmount });
-        remainingCredits -= spendAmount;
-        if (remainingCredits <= 0) {
-          return true;
-        }
-      }
-
-      return remainingCredits <= 0;
-    }
-  };
-}
+const { SET_BALANCE } = require('./economy/balance');
 
 /**
  * Represents a stellar object (planet, station, asteroid) in the universe.
@@ -169,6 +27,7 @@ class StellarObject {
     this.landedImage = ''; // Image shown when player is docked/landed
     this.owner = 'Independent'; // Corporation name or "Independent"
     this.value = 0; // Calculated economic value
+    this.wallet = 0; // The population's money; endowed when a game starts, changed only by money.js
     this.dataDir = dataDir; // Store for later use
 
     // Load game settings for population growth divisor. Cached: this runs once
@@ -369,7 +228,8 @@ class StellarObject {
    * @param {Object} [goodsData={}] - Goods definitions, for build-cost labels and prices.
    * @param {Object} [internals={}] - Parsed game_internals.json, for pricing.
    * @returns {Object[]} List of supported build options. `goodsCost` lists each build-cost good with its
-   *   label; `goodsTotal` is what those goods cost here now, or null when the market can't supply them.
+   *   label; `goodsTotal` is what those goods cost now (local market plus galaxy imports), and
+   *   `goodsImportTotal` the imported part; both null only when a cost names an unknown good.
    * @example
    * const options = obj.getBuildableBuildingOptions(buildingsData, goodsData, internals);
    */
@@ -393,6 +253,7 @@ class StellarObject {
             quantity
           })),
           goodsTotal: purchase.success ? purchase.total : null,
+          goodsImportTotal: purchase.success ? purchase.importTotal : null,
           image: buildingData.image || '',
           data: buildingData,
           builtCount: this.buildings?.[buildingType]?.count || 0,
@@ -428,23 +289,25 @@ class StellarObject {
 
   /**
    * Queue construction and pay for it: the build credits plus the build-cost goods, bought from this
-   * object's own market through `quotePurchase()` at the current price. Each type is built at most once.
+   * object's own market through `quotePurchase()` at the current price, with any shortfall imported from the
+   * galaxy. Each type is built at most once.
    * @param {string} buildingType - Type of building to construct
    * @param {Object} buildingsData - Building definitions from buildings.json
-   * @param {Object} [externalCreditSupport={}] - External credits available to fund construction
+   * @param {Object} [payment={}] - Who pays: `{ availableCredits, pay({ world, toWorld, toGalaxy }), getMessage }`,
+   *   from `createConstructionPayment()` in `src/economy/companyFinance.js`.
    * @param {Object} [pricing={}] - `{ goodsData, internals }` for pricing the build-cost goods.
    * @returns {Object} Construction result: `{ success: true, buildingType, buildingLabel, ticksRemaining,
-   *   goodsCost, totalCost }` (totalCost is build credits plus goods), or `{ success: false, reason }`.
+   *   goodsCost, importCost, totalCost }` (totalCost is build credits plus goods), or `{ success: false, reason }`.
    * @example
-   * const result = obj.constructBuilding('Mine', buildingsData, { availableCredits: 1500, spendCredits: () => true }, { goodsData, internals });
+   * const result = obj.constructBuilding('Mine', buildingsData, payment, { goodsData, internals });
    */
-  constructBuilding(buildingType, buildingsData, externalCreditSupport = {}, pricing = {}) {
+  constructBuilding(buildingType, buildingsData, payment = {}, pricing = {}) {
     const buildingData = buildingsData?.[buildingType];
     if (!buildingData) {
       return {
         success: false,
         reason: this.resolveConstructionMessage(
-          externalCreditSupport,
+          payment,
           'construction.reasons.unknown_building_type',
           {},
           'Unknown building type'
@@ -456,7 +319,7 @@ class StellarObject {
       return {
         success: false,
         reason: this.resolveConstructionMessage(
-          externalCreditSupport,
+          payment,
           'construction.reasons.unsupported_building',
           { buildingType },
           `${buildingType} is not supported here`
@@ -468,7 +331,7 @@ class StellarObject {
       return {
         success: false,
         reason: this.resolveConstructionMessage(
-          externalCreditSupport,
+          payment,
           'construction.reasons.already_built',
           { buildingType: buildingData.label || buildingType },
           `${buildingType} is already built here`
@@ -477,26 +340,29 @@ class StellarObject {
     }
 
     const buildCost = buildingData.buildCost || {};
-    const requiredGoods = buildCost.goods || {};
-    const purchase = quotePurchase(this, requiredGoods, pricing.goodsData, pricing.internals);
+    const purchase = quotePurchase(this, buildCost.goods || {}, pricing.goodsData, pricing.internals);
     if (!purchase.success) {
-      return { success: false, reason: this.describePurchaseFailure(purchase, pricing.goodsData, externalCreditSupport) };
+      return { success: false, reason: this.describePurchaseFailure(purchase, pricing.goodsData, payment) };
     }
 
-    const requiredCredits = Number(buildCost.credits || 0) + purchase.total;
-    const localCredits = Number(this.buildingCredits || 0);
-    const externalCredits = Number(externalCreditSupport?.availableCredits || 0);
+    // The builder pays the build credits and local goods to this world, and imports to the galaxy. World
+    // building credits no longer pay for anything (D-41).
+    // TODO(D-41): `buildingCredits` stays in stellarObjects.json unused; decide whether it becomes a subsidy.
+    const buildCredits = Number(buildCost.credits || 0);
+    const requiredCredits = buildCredits + purchase.total;
+    const availableCredits = Number(payment?.availableCredits || 0);
+    const insufficientCredits = () => ({
+      success: false,
+      reason: this.resolveConstructionMessage(
+        payment,
+        'construction.reasons.insufficient_building_credits',
+        { requiredCredits, availableCredits },
+        `Not enough credits to build here. Need ${requiredCredits} cr, have ${availableCredits} cr`
+      )
+    });
 
-    if (localCredits + externalCredits < requiredCredits) {
-      return {
-        success: false,
-        reason: this.resolveConstructionMessage(
-          externalCreditSupport,
-          'construction.reasons.insufficient_building_credits',
-          { requiredCredits, availableCredits: localCredits + externalCredits },
-          `Not enough credits to build here. Need ${requiredCredits} cr, have ${localCredits + externalCredits} cr`
-        )
-      };
+    if (availableCredits < requiredCredits) {
+      return insufficientCredits();
     }
 
     const queuedConstructionIndex = this.buildingsUnderConstruction.length;
@@ -505,7 +371,7 @@ class StellarObject {
       return {
         success: false,
         reason: this.resolveConstructionMessage(
-          externalCreditSupport,
+          payment,
           'construction.reasons.building_limit_reached',
           {},
           'Building limit reached or cannot construct building'
@@ -513,31 +379,20 @@ class StellarObject {
       };
     }
 
-    const localCreditsToSpend = Math.min(localCredits, requiredCredits);
-    const externalCreditsToSpend = requiredCredits - localCreditsToSpend;
-
-    if (
-      externalCreditsToSpend > 0 &&
-      (typeof externalCreditSupport?.spendCredits !== 'function' ||
-      !externalCreditSupport.spendCredits(externalCreditsToSpend))
-    ) {
+    const paid = typeof payment?.pay === 'function' && payment.pay({
+      world: this,
+      toWorld: buildCredits + purchase.localTotal,
+      toGalaxy: purchase.importTotal
+    });
+    if (!paid) {
       this.buildingsUnderConstruction.splice(queuedConstructionIndex, 1);
-      return {
-        success: false,
-        reason: this.resolveConstructionMessage(
-          externalCreditSupport,
-          'construction.reasons.insufficient_building_credits',
-          { requiredCredits, availableCredits: localCredits + externalCredits },
-          `Not enough credits to build here. Need ${requiredCredits} cr, have ${localCredits + externalCredits} cr`
-        )
-      };
+      return insufficientCredits();
     }
 
-    this.buildingCredits = localCredits - localCreditsToSpend;
-    // TODO(M1.2): the goods payment (purchase.total) and the build credits go to nobody. Pay the goods to
-    // this world's wallet once worlds hold money.
-    purchase.purchases.forEach(({ goodName, quantity }) => {
-      this.adjustMarketStock(goodName, -quantity);
+    purchase.purchases.forEach(({ goodName, localQuantity }) => {
+      if (localQuantity > 0) {
+        this.adjustMarketStock(goodName, -localQuantity);
+      }
     });
 
     return {
@@ -546,40 +401,25 @@ class StellarObject {
       buildingLabel: buildingData.label || buildingType,
       ticksRemaining: buildingData.buildCost?.ticks || 0,
       goodsCost: purchase.total,
+      importCost: purchase.importTotal,
       totalCost: requiredCredits
     };
   }
 
   /**
-   * Turn a failed build-cost purchase into a localized construction message.
+   * Turn a failed build-cost purchase into a localized construction message. Shortfalls are imported, so
+   * the only failure left is a cost naming a good that doesn't exist (a data error).
    * @param {{reason: string, vars: Object}} failure - From `quotePurchase()`.
    * @param {Object} [goodsData={}] - Goods definitions, for labels.
-   * @param {Object} [externalCreditSupport={}] - External construction helpers (message resolver).
+   * @param {Object} [payment={}] - Construction payment, for its message resolver.
    * @returns {string} Localized reason.
    * @example
-   * const reason = obj.describePurchaseFailure({ reason: 'insufficient_stock', vars: { goodName: 'lumber', available: 2, required: 5 } }, goodsData);
+   * const reason = obj.describePurchaseFailure({ reason: 'unknown_good', vars: { goodName: 'unobtainium' } }, goodsData);
    */
-  describePurchaseFailure(failure, goodsData = {}, externalCreditSupport = {}) {
+  describePurchaseFailure(failure, goodsData = {}, payment = {}) {
     const goodName = goodsData?.[failure.vars?.goodName]?.label || failure.vars?.goodName || '';
-    if (failure.reason === 'insufficient_stock') {
-      const { required: requiredQuantity, available: availableQuantity } = failure.vars;
-      return this.resolveConstructionMessage(
-        externalCreditSupport,
-        'construction.reasons.insufficient_good',
-        { goodName, requiredQuantity, availableQuantity },
-        `Insufficient ${goodName} at this location. Need ${requiredQuantity}, have ${availableQuantity}`
-      );
-    }
-    if (failure.reason === 'no_market') {
-      return this.resolveConstructionMessage(
-        externalCreditSupport,
-        'construction.reasons.no_market',
-        {},
-        'This location has no market to buy building materials from'
-      );
-    }
     return this.resolveConstructionMessage(
-      externalCreditSupport,
+      payment,
       'construction.reasons.unknown_good',
       { goodName },
       `Unknown building material: ${goodName}`
@@ -589,7 +429,7 @@ class StellarObject {
   /**
    * Resolve a localized construction failure message from external support.
    * Falls back to the provided English message when no resolver is supplied.
-   * @param {Object} [externalCreditSupport={}] - External construction helpers
+   * @param {Object} [payment={}] - Construction payment, whose `getMessage` resolves the text
    * @param {string} messageKey - Dot-delimited message key from game_messages.json
    * @param {Object} [vars={}] - Template variables for replacement
    * @param {string} fallback - Fallback English message when lookup fails
@@ -597,11 +437,30 @@ class StellarObject {
    * @example
    * const reason = obj.resolveConstructionMessage({ getMessage: () => 'Localized text' }, 'construction.reasons.insufficient_building_credits', {}, 'Insufficient building credits at this location');
    */
-  resolveConstructionMessage(externalCreditSupport = {}, messageKey, vars = {}, fallback = '') {
-    if (typeof externalCreditSupport?.getMessage === 'function') {
-      return externalCreditSupport.getMessage(messageKey, vars, fallback);
+  resolveConstructionMessage(payment = {}, messageKey, vars = {}, fallback = '') {
+    if (typeof payment?.getMessage === 'function') {
+      return payment.getMessage(messageKey, vars, fallback);
     }
     return fallback;
+  }
+
+  /**
+   * The world's wallet: the money its population holds, which also pays for what its market buys.
+   * @returns {number} Whole credits.
+   * @example
+   * const wallet = world.getBalance();
+   */
+  getBalance() {
+    return this.wallet;
+  }
+
+  /**
+   * Set the wallet. Only money.js calls this; everything else moves money with `transfer()`.
+   * @param {number} value - New balance.
+   * @returns {void}
+   */
+  [SET_BALANCE](value) {
+    this.wallet = value;
   }
 
   /**
@@ -882,6 +741,5 @@ class StellarObject {
 }
 
 module.exports = {
-  StellarObject,
-  createConstructionCreditSupport
+  StellarObject
 };

@@ -383,15 +383,42 @@
         });
       }
 
+      /**
+       * Run a money action (invest, borrow, repay) and show its localized result in the console.
+       * @param {string} channel - IPC channel.
+       * @param {Object} payload - Request fields, besides the company name.
+       * @returns {Promise<void>}
+       * @example
+       * await runMoneyAction('transfer-to-company', { amount: '500' });
+       */
+      async function runMoneyAction(channel, payload) {
+        try {
+          const result = await _ctx.api.invoke(channel, { companyName: selectedCompanyName, ...payload });
+          if (result?.message) {
+            _ctx.addMessage(result.message);
+          }
+        } catch (error) {
+          window.gameHelpers.logClientError(`Error running ${channel}:`, error);
+          _ctx.addMessage('message:company_management.results.request_failed');
+        }
+        await refreshCompanyState();
+      }
+
+      const investBtn = document.getElementById('invest-in-company-btn');
+      if (investBtn) {
+        investBtn.addEventListener('click', async () => {
+          const investInput = document.getElementById('company-invest-amount-input');
+          await runMoneyAction('transfer-to-company', { amount: investInput ? investInput.value : '' });
+        });
+      }
+
       const takeCompanyLoanBtn = document.getElementById('take-company-loan-btn');
       if (takeCompanyLoanBtn) {
         takeCompanyLoanBtn.addEventListener('click', async () => {
           const companyLoanAmountInput = document.getElementById('company-loan-amount-input');
-          await _ctx.api.invoke('take-company-loan', {
-            companyName: selectedCompanyName,
+          await runMoneyAction('take-company-loan', {
             amount: companyLoanAmountInput ? companyLoanAmountInput.value : ''
           });
-          await refreshCompanyState();
         });
       }
 
@@ -400,12 +427,10 @@
         makeCompanyLoanPaymentBtn.addEventListener('click', async () => {
           const loanSelect = document.getElementById('company-loan-payment-select');
           const paymentInput = document.getElementById('company-loan-payment-amount-input');
-          await _ctx.api.invoke('make-company-loan-payment', {
-            companyName: selectedCompanyName,
+          await runMoneyAction('make-company-loan-payment', {
             loanId: loanSelect ? loanSelect.value : '',
             amount: paymentInput ? paymentInput.value : ''
           });
-          await refreshCompanyState();
         });
       }
 
@@ -430,8 +455,9 @@
 
   /**
    * Format the build cost text shown in the buildings modal: the build credits, then each good with its
-   * label, and what those goods cost at this market now (or that it can't supply them).
-   * @param {Object} building - Build option from the main process ({ buildCost, goodsCost, goodsTotal }).
+   * label, and what those goods cost now, including any imported from the galaxy because this market is short.
+   * @param {Object} building - Build option from the main process ({ buildCost, goodsCost, goodsTotal,
+   *   goodsImportTotal }).
    * @param {Function} resolveMessageText - Async message resolver.
    * @returns {Promise<string>} Localized build cost string.
    * @example
@@ -452,11 +478,16 @@
     if (building.goodsTotal === null || building.goodsTotal === undefined) {
       return resolveMessageText('construction.menu.cost_goods_unavailable', { credits, goods });
     }
-    return resolveMessageText('construction.menu.cost_goods_total', {
-      credits,
-      goods,
-      goodsTotal: Number(building.goodsTotal).toLocaleString()
-    });
+    const goodsTotal = Number(building.goodsTotal).toLocaleString();
+    if (Number(building.goodsImportTotal) > 0) {
+      return resolveMessageText('construction.menu.cost_goods_imported', {
+        credits,
+        goods,
+        goodsTotal,
+        importTotal: Number(building.goodsImportTotal).toLocaleString()
+      });
+    }
+    return resolveMessageText('construction.menu.cost_goods_total', { credits, goods, goodsTotal });
   }
 
   /**

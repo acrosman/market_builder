@@ -89,9 +89,24 @@ Hauling 10 units: buy them at A in one trade for 630 (63 each), then sell them a
 ## Construction buys its goods the same way
 
 A building's goods cost (`buildCost.goods`) is bought from the world's own market through `quotePurchase()`,
-in as many transactions as the per-trade limit needs, each at the price the last one left. The player pays
-the total, plus the building's credit cost. If the market doesn't hold enough of a good, construction is
-refused. The build menu shows what the goods cost at that world now.
+in as many transactions as the per-trade limit needs, each at the price the last one left. Whatever the
+market can't supply is imported from the wider galaxy at `pricing.importPremium` (1.5) × the good's base
+value, rounded up; a world without a market imports everything. The company pays the total plus the
+building's credit cost, topped up from the player's own credits if it is short. The build credits and the
+local goods are paid to the world's wallet, and imports to the galaxy. The build menu shows what the goods
+cost now and how much of that is imported.
+
+## A world's wallet sets what it can pay
+
+Every world's population holds a wallet, and its market buys goods with that money: a sale pays the world's
+wallet into the player's credits, and a purchase pays the other way. A new game gives each world its healthy
+wallet, `money.walletPerDemandScale` (8,000) × `max(0, log10(population) − 4)`, about 52,000 credits on a
+Farm World.
+
+`walletFactor` scales what a world pays sellers. It is 1 while the wallet holds at least
+`money.walletFullPriceShare` (half) of its healthy size, then falls linearly to 0 at empty. A world that
+can't afford a sale refuses it. Buy prices don't change. The factor never exceeds 1, so it can't make round
+trips pay.
 
 ## Where you can trade
 
@@ -107,8 +122,10 @@ stations. The main process checks this on every trade.
   - `tradeLimit(ctx, internals)` returns the most one transaction may trade
   - `quote(world, good, quantity, side, goodsData, internals)` returns `{ unitPrice, total, tradeLimit, … }`
   - `quotePurchase(world, goods, goodsData, internals)` prices buying several goods, for construction
+  - `importUnitPrice(good, internals)` is what one imported unit costs
+- **[src/economy/wallets.js](../src/economy/wallets.js):** `healthyWallet(world)` and `walletFactor(world)`.
 - **[src/market.js](../src/market.js):** `quoteTrade()` prices a transaction. `buyGood()` and `sellGood()`
-  check the player's position, credits and cargo, then trade at the quote.
+  check the player's position, credits and cargo, then trade at the quote, paying through `money.transfer()`.
 - **IPC:**
   - `get-trade-quote`: `{ stellarObjectId, goodName, quantity, side }` returns the quote
   - `trade-goods`: `{ action, goodName, quantity, stellarObjectId }` carries out the trade. It sends no price;
@@ -116,5 +133,3 @@ stations. The main process checks this on every trade.
 - **[app/tradeModal.js](../app/tradeModal.js):** shows unit prices, limits and totals, and reopens after
   each trade.
 
-`walletFactor` is always 1 for now. Once worlds hold money, it will lower what a world with little money
-can pay sellers. It can never exceed 1, so it can't make round trips pay.

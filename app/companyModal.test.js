@@ -239,6 +239,59 @@ describe('companyModal', () => {
       }));
     });
 
+    test('Invest sends transfer-to-company and shows the result in the console (M1.2)', async () => {
+      mockCompanyApi(createCompanyState());
+      await companyModal.openCompanyManagementModal('Trade Guild');
+      mockApi.invoke.mockImplementation(async (channel) => {
+        if (channel === 'transfer-to-company') return { success: true, message: 'You put 500 cr into Trade Guild.' };
+        if (channel === 'get-company-management-state') return createCompanyState();
+        return { success: true };
+      });
+
+      document.getElementById('company-invest-amount-input').value = '500';
+      document.getElementById('invest-in-company-btn').click();
+      await flush();
+
+      expect(mockApi.invoke).toHaveBeenCalledWith('transfer-to-company', { companyName: 'Trade Guild', amount: '500' });
+      expect(mockContext.addMessage).toHaveBeenCalledWith('You put 500 cr into Trade Guild.');
+      expect(mockApi.invoke).toHaveBeenCalledWith('get-company-management-state', { companyName: 'Trade Guild' });
+    });
+
+    test('a refused loan shows why (M1.2)', async () => {
+      mockCompanyApi(createCompanyState());
+      await companyModal.openCompanyManagementModal('Trade Guild');
+      mockApi.invoke.mockImplementation(async (channel) => {
+        if (channel === 'take-company-loan') {
+          return { success: false, reason: 'bank_reserves_short', message: 'The bank can lend at most 10 cr right now.' };
+        }
+        if (channel === 'get-company-management-state') return createCompanyState();
+        return { success: true };
+      });
+
+      document.getElementById('take-company-loan-btn').click();
+      await flush();
+
+      expect(mockContext.addMessage).toHaveBeenCalledWith('The bank can lend at most 10 cr right now.');
+    });
+
+    test('a failed money request is reported, not swallowed (M1.2)', async () => {
+      mockCompanyApi(createCompanyState());
+      await companyModal.openCompanyManagementModal('Trade Guild');
+      mockApi.invoke.mockImplementation(async (channel) => {
+        if (channel === 'transfer-to-company') throw new Error('IPC down');
+        if (channel === 'get-company-management-state') return createCompanyState();
+        return { success: true };
+      });
+      window.logger = { error: jest.fn() };
+
+      document.getElementById('invest-in-company-btn').click();
+      await flush();
+
+      expect(mockContext.addMessage).toHaveBeenCalledWith('message:company_management.results.request_failed');
+      expect(window.logger.error).toHaveBeenCalledWith('Error running transfer-to-company:', expect.any(Error));
+      delete window.logger;
+    });
+
     test('a refused rename shows the reason and keeps the old name (M1.1)', async () => {
       mockCompanyApi(createCompanyState());
       await companyModal.openCompanyManagementModal('Trade Guild');
@@ -407,13 +460,23 @@ describe('companyModal', () => {
       expect(text).toBe('500 cr, 5 Refined Metal, 5 Lumber (about 1,650 cr here)');
     });
 
-    test('says when the market cannot supply the goods', async () => {
+    test('says how much of the goods cost is imported from the galaxy', async () => {
+      const text = await companyModal.formatBuildingCost({
+        buildCost: { credits: 500 },
+        goodsCost: [{ goodName: 'lumber', label: 'Lumber', quantity: 5 }],
+        goodsTotal: 1250,
+        goodsImportTotal: 225
+      }, messages.resolve);
+      expect(text).toBe('500 cr, 5 Lumber (about 1,250 cr, 225 cr of it imported)');
+    });
+
+    test('says when the goods cannot be priced', async () => {
       const text = await companyModal.formatBuildingCost({
         buildCost: { credits: 500 },
         goodsCost: [{ goodName: 'lumber', label: 'Lumber', quantity: 5 }],
         goodsTotal: null
       }, messages.resolve);
-      expect(text).toBe('500 cr, 5 Lumber (not enough here)');
+      expect(text).toBe('500 cr, 5 Lumber (price unknown)');
     });
 
     test('treats a missing cost as zero credits', async () => {

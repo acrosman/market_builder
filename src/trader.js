@@ -1,6 +1,8 @@
+const { SET_BALANCE } = require('./economy/balance');
+
 /**
  * Base class for entities that can trade and move around the universe
- * Both Player and NPC extend this class
+ * Both Player and NPC extend this class. A money holder: credits change only through `src/economy/money.js`.
  */
 class Trader {
   /**
@@ -36,24 +38,22 @@ class Trader {
   }
 
   /**
-   * Add credits to the trader's account
-   * @param {number} amount - Amount to add
+   * The trader's credits.
+   * @returns {number} Whole credits.
+   * @example
+   * const credits = player.getBalance();
    */
-  addCredits(amount) {
-    this.credits += amount;
+  getBalance() {
+    return this.credits;
   }
 
   /**
-   * Remove credits from the trader's account
-   * @param {number} amount - Amount to remove
-   * @returns {boolean} True if successful, false if insufficient credits
+   * Set the trader's credits. Only money.js calls this; everything else moves money with `transfer()`.
+   * @param {number} value - New balance.
+   * @returns {void}
    */
-  removeCredits(amount) {
-    if (!this.canAfford(amount)) {
-      return false;
-    }
-    this.credits -= amount;
-    return true;
+  [SET_BALANCE](value) {
+    this.credits = value;
   }
 
   /**

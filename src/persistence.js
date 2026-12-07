@@ -7,6 +7,8 @@ const { Corporation } = require('./corporation');
 const { Universe, System } = require('./universe');
 const { StellarObject } = require('./stellarObject');
 const { loadContent } = require('./contentCache');
+const { Money } = require('./economy/money');
+const { Reserve } = require('./economy/reserve');
 
 /**
  * Version of the save-file format.
@@ -17,7 +19,7 @@ const { loadContent } = require('./contentCache');
  * rejection message in `game_messages.json` (`save_load.unsupported_version`).
  * @type {number}
  */
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 2;
 
 const DEFAULT_DATA_DIRECTORY = 'data/default/en-us';
 
@@ -66,7 +68,10 @@ function getSaveData(game) {
     turn: game.getTurn(),
     ticks: game.getTicks(),
     settings: game.getSettings(),
-    exploredSystems: game.getExploredSystems()
+    exploredSystems: game.getExploredSystems(),
+    money: game.getMoney().toJSON(),
+    bank: game.getBank().toJSON(),
+    galaxy: game.getGalaxy().toJSON()
   };
 }
 
@@ -154,6 +159,11 @@ function loadGame(saveData) {
   game.setTurn(saveData.turn ?? 0);
   game.setTicks(saveData.ticks ?? 0);
   game.setExploredSystems(saveData.exploredSystems || []);
+  game.restoreMoney(
+    Money.fromJSON(saveData.money),
+    Reserve.fromJSON(saveData.bank),
+    Reserve.fromJSON(saveData.galaxy)
+  );
 
   // EventBus subscriptions are not saved; re-register them on the new game.
   game.subscribeStellarObjectsToTicks();

@@ -109,6 +109,7 @@ This is a **multi-process Electron app** with strict security boundaries:
 - State access: `currentGame.getCurrentLocationState()`, `currentGame.getPlayerState()`
 - Save/load: `main.js` handles file I/O, serializes game state to JSON in `saves/` directory
 - Save/load lives in `src/persistence.js`. Persisted classes serialize themselves through `toJSON()`/`fromJSON()` built on `src/serialization.js`, never through hand-written field lists (see `src/CLAUDE.md`). Saves carry a `saveVersion`; older saves are refused with `save_load.unsupported_version`.
+- **Money is closed**: every credit is endowed, every payment names a payer, a receiver and a reason, and only `src/economy/money.js` changes a balance. Tests that move money check `game.auditMoney().balanced`.
 - If save file reading fails or JSON parsing fails during `loadGame()`, do not set `currentGame`; send a dedicated IPC error event (for example `load-game-error`) and have the renderer display an error via an existing save/load failure message key in `game_messages.json`.
 
 ## Project-Specific Conventions
@@ -236,7 +237,8 @@ See also Code Style Section above.
 - `src/windowManager.js` - Centralized IPC listener/handler registration for renderer ↔ main communication
 - `app/preload.js` - IPC whitelist and bridge
 - `src/game.js` - Core game logic and player state
-- `src/trader.js` - Shared base class for `Player`/`NPC`; always use its methods (`addCredits()`, `removeCargo()`, etc.) instead of direct property mutation — see `src/CLAUDE.md`
+- `src/trader.js` - Shared base class for `Player`/`NPC`; always use its methods (`addCargo()`, `removeCargo()`, etc.) instead of direct property mutation — see `src/CLAUDE.md`
+- `src/economy/money.js` - The only code that changes a balance (player, NPCs, companies, worlds, bank, galaxy): `transfer()`, `endow()`, `audit()` — see `src/CLAUDE.md`
 - `src/player.js` - Player character (extends `Trader`)
 - `src/npc.js` - AI traders (extends `Trader`)
 - `src/corporation.js` - Economic entities: owned assets and asset valuation

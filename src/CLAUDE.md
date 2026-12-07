@@ -32,9 +32,10 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
 - **src/trader.js** - Base class for entities that trade and move
   - `Trader` class: Common functionality for Player and NPC
   - Properties: `id`, `location`, `ship`, `credits`, `cargo`
-  - Methods: `moveTo()`, `addCargo()`, `removeCargo()`, `canAfford()`, `addCredits()`, `removeCredits()`, `getCargoQuantity()`
+  - Methods: `moveTo()`, `addCargo()`, `removeCargo()`, `canAfford()`, `getBalance()`, `getCargoQuantity()`
   - Both Player and NPC extend this class
-  - **Usage**: Always use Trader methods instead of direct property manipulation for credits and cargo
+  - **Usage**: Always use Trader methods instead of direct property manipulation for cargo. Credits change
+    only through `money.transfer()` (see Money below); there is no `addCredits()`
 
 - **src/player.js** - Player character (extends Trader)
   - Additional properties: `dockedAt`, `landedOn`, `shipEnergy`, `shipMaxEnergy`, `energyPerJump`, `energyRecharge`, `stats`
@@ -83,12 +84,15 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - **Market/Shipyard State**: Objects tracking inventory, prices, construction queues when capability enabled
   - **Productivity Modifiers**: 0-10 ratings for `metal`, `food`, `chemicals`, `energy` - modify production building effectiveness
   - Methods: `addBuilding(type, buildingsData)` (queues construction), `removeBuilding()`, `getMarketStock()`, `adjustMarketStock()`, `getShieldStrength()`, `getCannonStrength()`, `addFighters()`, `updatePopulation()`, `calculateValue()`, `onTick(data)` (automatic time-based updates)
-  - **Construction** (`constructBuilding(type, buildingsData, creditSupport, { goodsData, internals })`):
-    - Pays the build credits plus the build-cost goods, bought from this world's own market through
-      `quotePurchase()` at the current price. If the market lacks the goods, construction is refused;
-      there are no imports yet
+  - **Construction** (`constructBuilding(type, buildingsData, payment, { goodsData, internals })`):
+    - Costs the build credits plus the build-cost goods, bought from this world's own market through
+      `quotePurchase()` at the current price, with any shortfall imported from the galaxy (D-42)
+    - `payment` comes from `createConstructionPayment()` (src/economy/companyFinance.js): the controlling
+      company pays, topped up from the player's credits by an owner investment. Build credits and local goods
+      go to this world's wallet, imports to the galaxy. World `buildingCredits` pay for nothing (D-41)
     - Each building type is built at most once per world (`hasBuildingOrConstruction()`), built or queued
     - Buildings with `"buildable": false` in buildings.json are never supported or offered
+  - **Wallet**: `wallet` holds the population's money (a money holder: `getBalance()`)
   - **Finished buildings** are added only through `completeBuilding(type)`: construction completing, and
     `grantBuilding(type, buildingsData)` for free starting buildings, which follows the construction rules
     (supported, once per type, under the limit)
@@ -113,16 +117,40 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
 - **src/pricing.js** - All pricing. Pure functions, no I/O
   - `pricingContext(world, good, goodsData, internals)`, `unitPrice(stock, ctx, side)` (unrounded),
     `tradeLimit(ctx, internals)`, `quote(world, good, quantity, side, goodsData, internals)`,
-    `quotePurchase(world, goods, goodsData, internals)` (several goods, each in limit-sized transactions)
+    `quotePurchase(world, goods, goodsData, internals)` (several goods, each in limit-sized transactions,
+    the shortfall imported at `importUnitPrice()`)
   - **One flat unit price per transaction**, from the stock before the trade; the price moves after it (see
     `docs/DYNAMIC_PRICING.md`). A transaction may trade at most `tradeLimit()` units
   - **Every trade path prices through `quote()`**: player trades and construction materials now, and
     factory inputs and sales of output as they arrive. Don't compute a price any other way
   - Invariants the round-trip tests rely on: the buy price never rises with stock, the sell ratio is at most
-    `MAX_SELL_RATIO` (0.8), `walletFactor` is at most 1, the per-trade limit holds, and unit prices round to
+    `MAX_SELL_RATIO` (0.8), `walletFactor` (from `src/economy/wallets.js`) is at most 1, the per-trade limit holds, and unit prices round to
     whole credits in the market's favour (buys up, sells down, never below 1). Totals are exactly quantity ×
     unit price; prices are never shown or charged in fractions of a credit
   - Tuning is the `pricing` block of `data/game_internals.json`; see `docs/TUNING.md`
+
+- **Money** (`src/economy/`) - closed balances, decisions D-09 and D-38
+  - **`money.js` is the only code that changes a balance.** `transfer(from, to, amount, reason)` moves
+    credits; `endow(holder, amount, reason)` is the only way credits are created, and may be called at any
+    time (the money supply can grow); `audit(groups)` checks every balance against the total endowed
+  - Holders: the player and NPCs (`credits`), companies (`cashReserves`), worlds (`wallet`), and two
+    `Reserve`s, the bank and the galaxy. Each implements `getBalance()` and a setter keyed by `SET_BALANCE`
+    (`balance.js`) that only money.js calls. A test fails if any other module calls it or assigns a
+    balance field
+  - Amounts are positive whole credits, and every movement names a reason from `REASONS`. A transfer the
+    payer can't cover is refused, changing nothing. Only companies can go negative, and only through
+    `allowOverdraft` (charges they can't refuse: upkeep, interest)
+  - `game.getMoney()`, `getBank()`, `getGalaxy()`, `getMoneyHolders()`, `auditMoney()`. A new game's books
+    open in `openBooks()` (traders, world wallets, bank, galaxy) and `applyStartingPackage()` (company cash)
+  - **Tests that move money assert `game.auditMoney().balanced`.** Give a holder credits in tests with
+    `giveCredits(holder, amount, game.getMoney())` from `src/testFixtures.js`
+  - `companyFinance.js`: construction payment, `transferToCompany`, `takeCompanyLoan` (out of bank
+    reserves), `repayCompanyLoan`. `wallets.js`: healthy wallets and the price factor (D-39, D-40)
+  - Tuning is the `money` block of `data/game_internals.json`
+
+- **src/ipc/companyHandlers.js** - `registerCompanyHandlers(deps)`: `transfer-to-company`, `take-company-loan`,
+  `make-company-loan-payment`, with localized `company_management.results.*` messages. The other company
+  handlers move here in M1.8 (#50)
 
 - **src/persistence.js** - Save and load
   - `getSaveData(game)`, `saveGame(game, filename)`, `loadGame(saveDataOrFilename)`

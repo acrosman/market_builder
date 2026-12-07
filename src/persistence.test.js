@@ -16,8 +16,11 @@ const {
 const {
   createTestPlayerData,
   createTestSettings,
-  createTestUniverse
+  createTestUniverse,
+  giveCredits
 } = require('./testFixtures');
+const { REASONS } = require('./economy/money');
+const { takeCompanyLoan } = require('./economy/companyFinance');
 
 /**
  * Build an initialized game on the shared real-object fixture.
@@ -80,14 +83,14 @@ describe('persistence', () => {
       world.marketState.inventory.wheat = 77;
 
       const player = game.getPlayer();
-      player.addCredits(250);
+      giveCredits(player, 250, game.getMoney());
       player.addCargo('wheat', 9);
       player.stats.jumps = 4;
       player.landedOn = 1;
 
       const corporation = player.corporation;
-      corporation.addCashReserve(5000);
-      corporation.takeLoan(1500);
+      giveCredits(corporation, 5000, game.getMoney());
+      expect(takeCompanyLoan(game.getMoney(), game.getBank(), corporation, 1500).success).toBe(true);
 
       const npc = game.getNPCs()[0];
       npc.moveTo(1);
@@ -98,6 +101,33 @@ describe('persistence', () => {
       const before = getSaveData(game);
       const after = getSaveData(roundTrip(game));
       expect(after).toEqual(before);
+    });
+
+    test('money survives a save and load: every balance, the bank, the galaxy and the endowed total (M1.2)', () => {
+      const game = createSavedGameFixture();
+      const world = game.findStellarObject(1);
+      giveCredits(world, 1234, game.getMoney());
+
+      const loaded = roundTrip(game);
+
+      expect(loaded.getMoney().getTotalEndowed()).toBe(game.getMoney().getTotalEndowed());
+      expect(loaded.getBank().getBalance()).toBe(game.getBank().getBalance());
+      expect(loaded.getGalaxy().getBalance()).toBe(game.getGalaxy().getBalance());
+      expect(loaded.findStellarObject(1).getBalance()).toBe(world.getBalance());
+      expect(loaded.auditMoney()).toEqual(expect.objectContaining({ balanced: true }));
+    });
+
+    test('an overdraft survives a save and load (signed company cash)', () => {
+      const game = createSavedGameFixture();
+      const company = game.getPlayer().corporation;
+      const cash = company.getBalance();
+      game.getMoney().transfer(company, game.getBank(), cash + 300, REASONS.LOAN_REPAYMENT, { allowOverdraft: true });
+      expect(company.getBalance()).toBe(-300);
+
+      const loaded = roundTrip(game);
+
+      expect(loaded.getPlayer().corporation.getBalance()).toBe(-300);
+      expect(loaded.auditMoney().balanced).toBe(true);
     });
 
     test("the company's home world and its granted Farm survive a save and load (M1.1)", () => {

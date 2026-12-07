@@ -1,4 +1,5 @@
 const { toPlainData, restoreFields } = require('./serialization');
+const { SET_BALANCE } = require('./economy/balance');
 
 /**
  * Owner name of worlds no company owns. No company may take this name.
@@ -85,26 +86,28 @@ class Corporation {
   }
 
   /**
-   * Convert reserve input to a fungible numeric amount
-   * Numeric input is used directly when finite and non-negative.
-   * Object input is summed across numeric positive properties.
-   * Negative, non-finite, and invalid values are ignored and default to 0.
+   * Convert reserve input to a whole number of credits. Company cash is signed: a negative balance (an
+   * overdraft from charges the company can't refuse) is kept, not turned into 0.
+   * Object input (an old reserve format) is summed across its numeric properties.
+   * Non-finite and invalid values default to 0; fractions round toward zero.
    * @param {number|Object} cashReserves - Reserve value to normalize
-   * @returns {number} Numeric reserve amount
+   * @returns {number} Whole credits, possibly negative
+   * @example
+   * Corporation.normalizeCashReserves(-250); // -250
    */
   static normalizeCashReserves(cashReserves) {
-    if (typeof cashReserves === 'number' && Number.isFinite(cashReserves) && cashReserves >= 0) {
-      return cashReserves;
+    if (typeof cashReserves === 'number' && Number.isFinite(cashReserves)) {
+      return Math.trunc(cashReserves);
     }
 
     if (cashReserves && typeof cashReserves === 'object') {
       const total = Object.values(cashReserves).reduce((sum, amount) => {
-        if (typeof amount === 'number' && Number.isFinite(amount) && amount > 0) {
+        if (typeof amount === 'number' && Number.isFinite(amount)) {
           return sum + amount;
         }
         return sum;
       }, 0);
-      return total;
+      return Math.trunc(total);
     }
 
     return 0;
@@ -182,32 +185,31 @@ class Corporation {
   }
 
   /**
-   * Adds cash to corporation reserves
-   * @param {number} amount - Amount to add
-   * @returns {boolean} True if successful, false otherwise
+   * The company's cash. Signed: negative while overdrawn.
+   * @returns {number} Whole credits.
+   * @example
+   * const cash = company.getBalance();
    */
-  addCashReserve(amount) {
-    if (typeof amount !== 'number' || amount <= 0) {
-      return false;
-    }
-    this.cashReserves += amount;
-    return true;
+  getBalance() {
+    return this.cashReserves;
   }
 
   /**
-   * Spends cash from corporation reserves
-   * @param {number} amount - Amount to spend
-   * @returns {boolean} True if successful, false when insufficient funds or invalid input
+   * Set the company's cash. Only money.js calls this; everything else moves money with `transfer()`.
+   * @param {number} value - New balance.
+   * @returns {void}
    */
-  spendCashReserve(amount) {
-    if (
-      typeof amount !== 'number' ||
-      amount <= 0 ||
-      this.cashReserves < amount
-    ) {
-      return false;
-    }
-    this.cashReserves -= amount;
+  [SET_BALANCE](value) {
+    this.cashReserves = value;
+  }
+
+  /**
+   * Companies may be overdrawn, but only by charges they can't refuse (`allowOverdraft` transfers).
+   * @returns {boolean} Always true.
+   * @example
+   * company.canOverdraw(); // true
+   */
+  canOverdraw() {
     return true;
   }
 
@@ -291,14 +293,17 @@ class Corporation {
   }
 
   /**
-   * Take out a loan for this corporation.
-   * @param {number} amount - Principal amount to borrow.
+   * Record a new loan. The principal itself moves from the bank through `money.transfer()`; see
+   * `takeCompanyLoan()` in `src/economy/companyFinance.js`, the only caller.
    * Interest rate is fixed at loan origination using the corporation's
    * current credit profile at the time the loan is created.
+   * @param {number} amount - Principal, positive whole credits.
    * @returns {Object|null} Created loan object, or null when invalid.
+   * @example
+   * const loan = company.recordLoan(5000);
    */
-  takeLoan(amount) {
-    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+  recordLoan(amount) {
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
       return null;
     }
 
@@ -312,27 +317,37 @@ class Corporation {
     };
     this.nextLoanId += 1;
     this.loans.push(loan);
-    this.addCashReserve(amount);
     return loan;
   }
 
   /**
-   * Make a one-time payment on an outstanding loan.
+   * Find an outstanding loan.
    * @param {number} loanId - Loan identifier.
-   * @param {number} amount - Amount to apply to the loan.
-   * @returns {boolean} True when payment succeeds, false otherwise.
+   * @returns {Object|null} The loan, or null.
+   * @example
+   * const loan = company.findLoan(1);
    */
-  makeLoanPayment(loanId, amount) {
-    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+  findLoan(loanId) {
+    return this.loans.find(entry => entry.id === loanId) || null;
+  }
+
+  /**
+   * Apply a payment to an outstanding loan. The cash itself moves to the bank through `money.transfer()`;
+   * see `repayCompanyLoan()` in `src/economy/companyFinance.js`, the only caller.
+   * TODO(M1.7): cap an overpayment at what is owed (salvaged fix); today the whole amount is applied.
+   * @param {number} loanId - Loan identifier.
+   * @param {number} amount - Positive whole credits paid.
+   * @returns {boolean} True when applied, false for an unknown loan or invalid amount.
+   * @example
+   * company.applyLoanPayment(1, 500);
+   */
+  applyLoanPayment(loanId, amount) {
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
       return false;
     }
 
-    const loan = this.loans.find(entry => entry.id === loanId);
+    const loan = this.findLoan(loanId);
     if (!loan) {
-      return false;
-    }
-
-    if (!this.spendCashReserve(amount)) {
       return false;
     }
 

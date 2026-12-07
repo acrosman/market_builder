@@ -5,12 +5,15 @@ const { NPC } = require('./npc');
 const { Market } = require('./market');
 const { getLocalizedGameMessage } = require('./gameMessages');
 const { createLogger } = require('./logger');
-const { createConstructionCreditSupport } = require('./stellarObject');
 const { loadContent } = require('./contentCache');
 const { loadInternals } = require('./internals');
 const { loadPassengers, unloadPassengers } = require('./passengers');
 const navigation = require('./navigation');
 const { applyStartingPackage } = require('./startingPackage');
+const { Money } = require('./economy/money');
+const { Reserve } = require('./economy/reserve');
+const { openBooks } = require('./economy/openBooks');
+const { createConstructionPayment } = require('./economy/companyFinance');
 
 const logger = createLogger('Game');
 
@@ -98,7 +101,87 @@ class Game {
     this.ticks = 0; // Track game time in ticks
     this.exploredSystems = []; // List of system ids the player has explored
     this.eventBus = new EventBus(); // Event system for tick events
-    this.market = new Market(universe, settings, internals); // Market management
+    this.market = new Market(universe, settings, internals, () => this.getMoney()); // Market management
+    this.money = new Money(); // Endowment totals; balances live on the holders (src/economy/money.js)
+    this.bank = new Reserve('bank'); // Bank reserves: the source of all lending
+    this.galaxy = new Reserve('galaxy'); // The wider galaxy: paid for construction imports
+  }
+
+  /**
+   * The game's money: the only way balances change.
+   * @returns {Money} Money for this game.
+   * @example
+   * game.getMoney().transfer(player, company, 500, REASONS.OWNER_INVESTMENT);
+   */
+  getMoney() {
+    return this.money;
+  }
+
+  /**
+   * The bank's reserve holder.
+   * @returns {Reserve} Bank reserve.
+   * @example
+   * const reserves = game.getBank().getBalance();
+   */
+  getBank() {
+    return this.bank;
+  }
+
+  /**
+   * The wider galaxy's reserve holder.
+   * @returns {Reserve} Galaxy reserve.
+   * @example
+   * const galaxy = game.getGalaxy();
+   */
+  getGalaxy() {
+    return this.galaxy;
+  }
+
+  /**
+   * Put saved money state back on a loaded game. Only `loadGame()` calls this.
+   * @param {Money} money - Restored endowment totals.
+   * @param {Reserve} bank - Restored bank reserve.
+   * @param {Reserve} galaxy - Restored galaxy reserve.
+   * @returns {void}
+   * @throws {TypeError} When any argument is the wrong type.
+   * @example
+   * game.restoreMoney(Money.fromJSON(data.money), Reserve.fromJSON(data.bank), Reserve.fromJSON(data.galaxy));
+   */
+  restoreMoney(money, bank, galaxy) {
+    if (!(money instanceof Money) || !(bank instanceof Reserve) || !(galaxy instanceof Reserve)) {
+      throw new TypeError('restoreMoney needs a Money and two Reserves');
+    }
+    this.money = money;
+    this.bank = bank;
+    this.galaxy = galaxy;
+  }
+
+  /**
+   * Every money holder, grouped by kind, for `money.audit()` and reports of money by kind of holder.
+   * @returns {{player: Object[], npcs: Object[], companies: Object[], worlds: Object[], bank: Object[],
+   *   galaxy: Object[]}} Holders by kind.
+   * @example
+   * const result = game.getMoney().audit(game.getMoneyHolders());
+   */
+  getMoneyHolders() {
+    return {
+      player: this.player ? [this.player] : [],
+      npcs: [...this.npcs],
+      companies: [...this.corporations],
+      worlds: [...this.universe.stellarObjects],
+      bank: [this.bank],
+      galaxy: [this.galaxy]
+    };
+  }
+
+  /**
+   * Check money conservation for this game. See `Money.audit()`.
+   * @returns {Object} Audit result.
+   * @example
+   * expect(game.auditMoney().balanced).toBe(true);
+   */
+  auditMoney() {
+    return this.money.audit(this.getMoneyHolders());
   }
 
   /**
@@ -422,6 +505,9 @@ class Game {
       this.addNPC(new NPC(system.id, 'trader', system.id));
     });
 
+    // Endow every opening balance: traders, world wallets, bank and galaxy (company cash came above)
+    openBooks(this);
+
     // Initialize market prices and quantities
     this.getMarket().initializeMarkets();
 
@@ -621,13 +707,14 @@ class Game {
       };
     }
 
-    const creditSupport = createConstructionCreditSupport(
-      stellarObject,
-      this.getPlayer(),
-      this.getCorporations(),
-      (messageKey, vars = {}, fallback = '') => this.getMessage(messageKey, vars, fallback)
-    );
-    const buildResult = stellarObject.constructBuilding(buildingType, this.getBuildingsData(), creditSupport, {
+    const payment = createConstructionPayment({
+      money: this.getMoney(),
+      company: stellarObject.findControllingCorporation(this.getPlayer(), this.getCorporations()),
+      player: this.getPlayer(),
+      galaxy: this.getGalaxy(),
+      getMessage: (messageKey, vars = {}, fallback = '') => this.getMessage(messageKey, vars, fallback)
+    });
+    const buildResult = stellarObject.constructBuilding(buildingType, this.getBuildingsData(), payment, {
       goodsData: this.getMarket().getGoodsData(),
       internals: this.getInternals()
     });

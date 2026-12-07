@@ -3,7 +3,29 @@ const path = require('path');
 const { Game } = require('./game');
 const { Player } = require('./player');
 const { NPC } = require('./npc');
-const { createTestPlayerData, createTestSettings, createTestUniverse } = require('./testFixtures');
+const { createTestPlayerData, createTestSettings, createTestUniverse, giveCredits } = require('./testFixtures');
+const { REASONS } = require('./economy/money');
+const { Reserve } = require('./economy/reserve');
+const { Corporation } = require('./corporation');
+
+/**
+ * Set a money holder's balance to an exact amount through the game's Money, so its audit stays balanced:
+ * credits are endowed to raise a balance, and paid to the bank to lower one.
+ * @param {Game} game - Initialized game.
+ * @param {Object} holder - Player, company or other money holder in the game.
+ * @param {number} amount - Balance the holder should have.
+ * @returns {void}
+ * @example
+ * setBalance(game, game.getPlayer(), 400);
+ */
+function setBalance(game, holder, amount) {
+  const current = holder.getBalance();
+  if (amount > current) {
+    giveCredits(holder, amount - current, game.getMoney());
+  } else if (amount < current) {
+    game.getMoney().transfer(holder, game.getBank(), current - amount, REASONS.LOAN_REPAYMENT);
+  }
+}
 
 /**
  * Set the player company's cash to an exact amount, replacing the starting package's cash.
@@ -14,13 +36,8 @@ const { createTestPlayerData, createTestSettings, createTestUniverse } = require
  * setCompanyCash(game, 700);
  */
 function setCompanyCash(game, amount) {
-  const corporation = game.getPlayer().corporation;
-  corporation.spendCashReserve(corporation.getTotalCashReserves());
-  if (amount > 0) {
-    corporation.addCashReserve(amount);
-  }
+  setBalance(game, game.getPlayer().corporation, amount);
 }
-
 
 describe('Game Module', () => {
   let mockUniverse;
@@ -688,7 +705,7 @@ describe('Game Module', () => {
           expect.any(Object),
           expect.objectContaining({
             availableCredits: expect.any(Number),
-            spendCredits: expect.any(Function)
+            pay: expect.any(Function)
           }),
           {
             goodsData: expect.objectContaining({ refinedMetal: expect.any(Object) }),
@@ -698,81 +715,65 @@ describe('Game Module', () => {
         expect(object.constructBuilding.mock.calls[0][1]).toEqual(expect.objectContaining({ Mine: expect.any(Object) }));
       });
 
-      test('buildBuildingAtCurrentObject exposes corporation reserves for controlled assets', () => {
+      test('buildBuildingAtCurrentObject pays from the controlling company first', () => {
         const game = new Game(mockUniverse, mockSettings);
         game.initializeGame(createTestPlayerData());
         setCompanyCash(game, 700);
+        setBalance(game, game.getPlayer(), 0);
         game.getPlayer().location = 0;
-        game.getPlayer().credits = 0;
 
-        const object = createBuildableObject({ buildingCredits: 0 });
+        const object = createBuildableObject();
         game.getUniverse().stellarObjects = [object];
         game.getPlayer().landedOn = object.id;
 
         game.buildBuildingAtCurrentObject('Mine');
 
-        const creditSupport = object.constructBuilding.mock.calls[0][2];
-        expect(creditSupport.availableCredits).toBe(700);
-        expect(creditSupport.spendCredits(500)).toBe(true);
-        expect(game.getPlayer().corporation.cashReserves).toBe(200);
+        const payment = object.constructBuilding.mock.calls[0][2];
+        const world = new Reserve('stand-in world');
+        expect(payment.availableCredits).toBe(700);
+        expect(payment.pay({ world, toWorld: 500 })).toBe(true);
+        expect(game.getPlayer().corporation.getBalance()).toBe(200);
+        expect(world.getBalance()).toBe(500);
       });
 
-      test('buildBuildingAtCurrentObject falls back to player credits for controlled assets', () => {
-        const game = new Game(mockUniverse, mockSettings);
-        game.initializeGame(createTestPlayerData());
-        game.getPlayer().location = 0;
-        setCompanyCash(game, 0);
-
-        const object = createBuildableObject({ buildingCredits: 0 });
-        game.getUniverse().stellarObjects = [object];
-        game.getPlayer().landedOn = object.id;
-
-        game.buildBuildingAtCurrentObject('Mine');
-
-        const creditSupport = object.constructBuilding.mock.calls[0][2];
-        expect(creditSupport.availableCredits).toBe(mockSettings.starting_credits);
-        expect(creditSupport.spendCredits(500)).toBe(true);
-        expect(game.getPlayer().credits).toBe(mockSettings.starting_credits - 500);
-      });
-
-      test('buildBuildingAtCurrentObject combines corporation and player funding when needed', () => {
+      test("buildBuildingAtCurrentObject tops the company up from the player's credits", () => {
         const game = new Game(mockUniverse, mockSettings);
         game.initializeGame(createTestPlayerData());
         setCompanyCash(game, 200);
+        setBalance(game, game.getPlayer(), 400);
         game.getPlayer().location = 0;
-        game.getPlayer().credits = 400;
 
-        const object = createBuildableObject({ buildingCredits: 0 });
+        const object = createBuildableObject();
         game.getUniverse().stellarObjects = [object];
         game.getPlayer().landedOn = object.id;
 
         game.buildBuildingAtCurrentObject('Mine');
 
-        const creditSupport = object.constructBuilding.mock.calls[0][2];
-        expect(creditSupport.availableCredits).toBe(600);
-        expect(creditSupport.spendCredits(500)).toBe(true);
-        expect(game.getPlayer().corporation.cashReserves).toBe(0);
-        expect(game.getPlayer().credits).toBe(100);
+        const payment = object.constructBuilding.mock.calls[0][2];
+        expect(payment.availableCredits).toBe(600);
+        expect(payment.pay({ world: new Reserve('stand-in world'), toWorld: 450, toGalaxy: 50 })).toBe(true);
+        expect(game.getPlayer().corporation.getBalance()).toBe(0);
+        expect(game.getPlayer().getBalance()).toBe(100);
+        expect(game.getGalaxy().getBalance()).toBe(game.getInternals().money.galaxyReserves + 50);
       });
 
-      test('buildBuildingAtCurrentObject rolls back earlier deductions when a later funder fails', () => {
+      test('buildBuildingAtCurrentObject moves nothing when the company and player together fall short', () => {
         const game = new Game(mockUniverse, mockSettings);
         game.initializeGame(createTestPlayerData());
         setCompanyCash(game, 200);
+        setBalance(game, game.getPlayer(), 100);
         game.getPlayer().location = 0;
-        game.getPlayer().credits = 400;
-        game.getPlayer().removeCredits = jest.fn(() => false);
 
-        const object = createBuildableObject({ buildingCredits: 0 });
+        const object = createBuildableObject();
         game.getUniverse().stellarObjects = [object];
         game.getPlayer().landedOn = object.id;
 
         game.buildBuildingAtCurrentObject('Mine');
 
-        const creditSupport = object.constructBuilding.mock.calls[0][2];
-        expect(creditSupport.spendCredits(500)).toBe(false);
-        expect(game.getPlayer().corporation.cashReserves).toBe(200);
-        expect(game.getPlayer().credits).toBe(400);
+        const payment = object.constructBuilding.mock.calls[0][2];
+        expect(payment.pay({ world: new Reserve('stand-in world'), toWorld: 500 })).toBe(false);
+        expect(game.getPlayer().corporation.getBalance()).toBe(200);
+        expect(game.getPlayer().getBalance()).toBe(100);
       });
 
       test('buildBuildingAtCurrentObject charges the exact owner-name match over an earlier corporation with a stale asset match', () => {
@@ -784,10 +785,10 @@ describe('Game Module', () => {
           }
         }));
         setCompanyCash(game, 900);
+        setBalance(game, game.getPlayer(), 0);
         game.getPlayer().location = 0;
-        game.getPlayer().credits = 0;
 
-        const object = createBuildableObject({ buildingCredits: 0, owner: 'Real Owner Corp' });
+        const object = createBuildableObject({ owner: 'Real Owner Corp' });
         game.getUniverse().stellarObjects = [object];
         game.getPlayer().landedOn = object.id;
 
@@ -795,22 +796,17 @@ describe('Game Module', () => {
         // stale asset reference to this object but is not its actual owner. A second,
         // later corporation is the object's exact owner and must be the one charged.
         game.getPlayer().corporation.stellarObjects = [object.id];
-        game.setCorporations([
-          game.getPlayer().corporation,
-          {
-            name: 'Real Owner Corp',
-            isPlayerOwned: true,
-            cashReserves: 300
-          }
-        ]);
+        const realOwner = new Corporation('Real Owner Corp', '', true);
+        giveCredits(realOwner, 300, game.getMoney());
+        game.setCorporations([game.getPlayer().corporation, realOwner]);
 
         game.buildBuildingAtCurrentObject('Mine');
 
-        const creditSupport = object.constructBuilding.mock.calls[0][2];
-        expect(creditSupport.availableCredits).toBe(300);
-        expect(creditSupport.spendCredits(200)).toBe(true);
-        expect(game.getCorporations()[1].cashReserves).toBe(100);
-        expect(game.getPlayer().corporation.cashReserves).toBe(900);
+        const payment = object.constructBuilding.mock.calls[0][2];
+        expect(payment.availableCredits).toBe(300);
+        expect(payment.pay({ world: new Reserve('stand-in world'), toWorld: 200 })).toBe(true);
+        expect(realOwner.getBalance()).toBe(100);
+        expect(game.getPlayer().corporation.getBalance()).toBe(900);
       });
     });
   });

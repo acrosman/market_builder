@@ -3,6 +3,7 @@ const { getGalaxyTuning, normalizeGalaxyParams } = require('./galaxy');
 const { Game } = require('./game');
 const { Corporation } = require('./corporation');
 const { loadInternals } = require('./internals');
+const { registerCompanyHandlers } = require('./ipc/companyHandlers');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -389,33 +390,13 @@ function registerIpcHandlers(dependencies) {
     return { success, company: getCompanyManagementState(corporation) };
   });
 
-  // IPC: Take a new company loan.
-  ipcMain.handle('take-company-loan', (event, payload = {}) => {
-    const corporation = findPlayerControlledCorporation(payload.companyName);
-    if (!corporation) {
-      return { success: false };
-    }
-
-    const amount = Number(payload.amount);
-    const loan = corporation.takeLoan(amount);
-    return {
-      success: Boolean(loan),
-      loan,
-      company: getCompanyManagementState(corporation)
-    };
-  });
-
-  // IPC: Make a payment against an existing company loan.
-  ipcMain.handle('make-company-loan-payment', (event, payload = {}) => {
-    const corporation = findPlayerControlledCorporation(payload.companyName);
-    if (!corporation) {
-      return { success: false };
-    }
-
-    const loanId = Number(payload.loanId);
-    const amount = Number(payload.amount);
-    const success = corporation.makeLoanPayment(loanId, amount);
-    return { success, company: getCompanyManagementState(corporation) };
+  // Company money handlers (transfer to company, loans) live in src/ipc/companyHandlers.js.
+  registerCompanyHandlers({
+    ipcMain,
+    getCurrentGame,
+    findPlayerControlledCorporation,
+    getCompanyManagementState,
+    getMessageText
   });
 
   // IPC: Set a recurring repayment rate for a company loan.

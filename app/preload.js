@@ -91,6 +91,7 @@ contextBridge.exposeInMainWorld('api', {
       'issue-company-shares',
       'take-company-loan',
       'make-company-loan-payment',
+      'transfer-to-company',
       'set-company-loan-repayment-rate'
     ];
     if (validChannels.includes(channel)) {

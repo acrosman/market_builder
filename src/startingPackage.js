@@ -6,6 +6,7 @@
  * Tuning is the `start` block of `data/game_internals.json`; see docs/TUNING.md.
  */
 const { createLogger } = require('./logger');
+const { REASONS } = require('./economy/money');
 
 const logger = createLogger('StartingPackage');
 
@@ -76,7 +77,7 @@ function findHomeWorld(universe, startingSystemId = 1) {
 function applyStartingPackage(game, corporation) {
   const { companyCash, homeWorldBuildings } = getStartTuning(game.getInternals());
   if (companyCash > 0) {
-    corporation.addCashReserve(companyCash);
+    game.getMoney().endow(corporation, companyCash, REASONS.OPENING_BALANCE);
   }
 
   const startingSystemId = game.getPlayer()?.location ?? 1;

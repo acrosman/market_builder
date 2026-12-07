@@ -3,25 +3,30 @@ const { loadContent } = require('./contentCache');
 const { loadInternals } = require('./internals');
 const { getLocalizedGameMessage } = require('./gameMessages');
 const { quote } = require('./pricing');
+const { REASONS } = require('./economy/money');
 
 const logger = createLogger('Market');
 
 /**
  * Market manager: stocks markets at the start of a game and carries out trades.
- * Every price comes from `quote()` in `src/pricing.js`.
+ * Every price comes from `quote()` in `src/pricing.js`, and every payment goes through the game's `Money`:
+ * the player trades with the world's own wallet.
  */
 class Market {
   /**
    * @param {Object} universe - Universe whose stellar objects hold the markets.
    * @param {Object} settings - Game settings (`data_directory`).
    * @param {Object} [internals=loadInternals()] - Parsed `data/game_internals.json` (pricing tuning).
+   * @param {Function} [getMoney] - Returns the game's `Money`, which every trade pays through. A getter,
+   *   because a loaded game replaces its `Money` after the market is built.
    * @example
-   * const market = new Market(universe, settings, game.getInternals());
+   * const market = new Market(universe, settings, game.getInternals(), () => game.getMoney());
    */
-  constructor(universe, settings, internals = loadInternals()) {
+  constructor(universe, settings, internals = loadInternals(), getMoney = () => null) {
     this.universe = universe;
     this.settings = settings;
     this.internals = internals;
+    this.getMoney = getMoney;
   }
 
   /**
@@ -249,7 +254,9 @@ class Market {
       });
     }
 
-    player.removeCredits(quoted.total);
+    if (!this.getMoney().transfer(player, stellarObject, quoted.total, REASONS.TRADE_PURCHASE).success) {
+      return this.describeQuoteFailure({ reason: 'insufficient_credits', vars: { total: quoted.total } });
+    }
     stellarObject.adjustMarketStock(goodName, -quantity);
     player.addCargo(goodName, quantity);
 
@@ -283,7 +290,14 @@ class Market {
     }
 
     const good = this.getGoodsData()[goodName];
-    player.addCredits(quoted.total);
+    // The world's wallet pays; a world that can't afford the goods doesn't buy them (D-40).
+    const paid = this.getMoney().transfer(stellarObject, player, quoted.total, REASONS.TRADE_SALE);
+    if (!paid.success) {
+      return this.describeQuoteFailure({
+        reason: 'market_cannot_afford',
+        vars: { objectName: stellarObject.name, total: quoted.total, available: paid.available }
+      });
+    }
     stellarObject.adjustMarketStock(goodName, quantity);
     player.removeCargo(goodName, quantity);
 

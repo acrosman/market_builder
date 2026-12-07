@@ -356,8 +356,6 @@ describe('windowManager IPC registration', () => {
       description: 'Old description',
       setDividendRate: jest.fn(() => true),
       issueShares: jest.fn(() => true),
-      takeLoan: jest.fn(() => ({ id: 7, amount: 5000 })),
-      makeLoanPayment: jest.fn(() => true),
       setLoanRepaymentRate: jest.fn(() => true),
       getCompanyManagementState: jest.fn(() => ({ companyName: 'Test Corp' }))
     };
@@ -408,16 +406,11 @@ describe('windowManager IPC registration', () => {
       shares: '100'
     }).success).toBe(true);
 
-    expect(context.handleHandlers['take-company-loan']({}, {
-      companyName: 'Renamed Corp',
-      amount: '5000'
-    })).toEqual(expect.objectContaining({ success: true, loan: { id: 7, amount: 5000 } }));
-
-    expect(context.handleHandlers['make-company-loan-payment']({}, {
-      companyName: 'Renamed Corp',
-      loanId: '7',
-      amount: '50'
-    }).success).toBe(true);
+    // Loans and transfer-to-company are registered here but tested with a real game in
+    // src/ipc/companyHandlers.test.js.
+    expect(context.handleHandlers['take-company-loan']).toEqual(expect.any(Function));
+    expect(context.handleHandlers['make-company-loan-payment']).toEqual(expect.any(Function));
+    expect(context.handleHandlers['transfer-to-company']).toEqual(expect.any(Function));
 
     expect(context.handleHandlers['set-company-loan-repayment-rate']({}, {
       companyName: 'Renamed Corp',
@@ -441,6 +434,8 @@ describe('windowManager IPC registration', () => {
     expect(handleHandlers['take-company-loan']({}, { companyName: 'Missing', amount: 10 }))
       .toEqual({ success: false });
     expect(handleHandlers['make-company-loan-payment']({}, { companyName: 'Missing', loanId: 1, amount: 10 }))
+      .toEqual({ success: false });
+    expect(handleHandlers['transfer-to-company']({}, { companyName: 'Missing', amount: 10 }))
       .toEqual({ success: false });
     expect(handleHandlers['set-company-loan-repayment-rate']({}, { companyName: 'Missing', loanId: 1, repaymentRate: 0.1 }))
       .toEqual({ success: false });

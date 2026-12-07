@@ -30,6 +30,10 @@ here.** Older language-independent keys (`starting_credits`, `food_per_person`,
 `population_growth_divisor`, the non-text parts of `starting_system`) still live in
 `game_settings.json` until a PR moves them along with their readers; the TODO is in `src/internals.js`.
 
+The `money` block sets every balance a new game starts with besides the player's `starting_credits` and
+the company's `start.companyCash`. All of them are endowed through `src/economy/money.js`, so the audit
+balances; never give a holder credits any other way.
+
 Some internals name content ids: `galaxy.typeWeights` is keyed by stellar object types from
 `stellarObjects.json`, and `start.homeWorldBuildings` lists building types from `buildings.json`. They are
 ids, not display text, so a language pack keeps them as they are.
