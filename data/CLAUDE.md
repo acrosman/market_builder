@@ -30,6 +30,10 @@ here.** Older language-independent keys (`starting_credits`, `food_per_person`,
 `population_growth_divisor`, the non-text parts of `starting_system`) still live in
 `game_settings.json` until a PR moves them along with their readers; the TODO is in `src/internals.js`.
 
+Some internals name content ids: `galaxy.typeWeights` is keyed by stellar object types from
+`stellarObjects.json`, and `start.homeWorldBuildings` lists building types from `buildings.json`. They are
+ids, not display text, so a language pack keeps them as they are.
+
 **Every key is documented in two places, in the PR that adds it** (#47):
 - a `comment` object inside its block, keyed by the value's name: what it controls in game terms, units,
   a sensible range, what breaks outside it, and what it interacts with. Readers ignore `comment`

@@ -1,8 +1,68 @@
+/**
+ * Set an element's text from a message key, recording the key in `data-message` as the page's labels do.
+ * @param {HTMLElement} element - Leaf element to fill.
+ * @param {string} messageKey - Key in game_messages.json.
+ * @returns {Promise<void>}
+ * @example
+ * await setMessageLabel(generateBtn, 'new_game.generating');
+ */
+async function setMessageLabel(element, messageKey) {
+  element.dataset.message = messageKey;
+  element.textContent = await window.gameHelpers.resolveMessageText(messageKey);
+}
+
+/**
+ * Fill the page's labels and title, and start the form at the galaxy defaults from the main process.
+ * If the defaults can't be read, the values in the markup stay.
+ * @returns {Promise<void>}
+ * @example
+ * await initializeNewGameForm();
+ */
+async function initializeNewGameForm() {
+  try {
+    await window.gameHelpers.applyMessageLabels(document, window.gameHelpers.resolveMessageText);
+    document.title = await window.gameHelpers.resolveMessageText('new_game.window_title', {}, document.title);
+  } catch (error) {
+    reportError('Error loading new game labels:', error);
+  }
+
+  try {
+    const defaults = await window.api.invoke('get-galaxy-defaults');
+    const form = document.getElementById('new-game-form');
+    ['systemCount', 'connectionCount', 'stellarObjectCount'].forEach(name => {
+      const input = form.querySelector(`[name="${name}"]`);
+      if (input && Number.isInteger(defaults?.[name])) {
+        input.value = String(defaults[name]);
+      }
+    });
+  } catch (error) {
+    reportError('Error loading galaxy defaults:', error);
+  }
+}
+
+/**
+ * Log a renderer error through the shared helper, or the console if the helpers failed to load.
+ * @param {string} message - Error message prefix.
+ * @param {*} error - Error payload.
+ * @returns {void}
+ * @example
+ * reportError('Error loading galaxy defaults:', error);
+ */
+function reportError(message, error) {
+  if (window.gameHelpers?.logClientError) {
+    window.gameHelpers.logClientError(message, error);
+  } else {
+    console.error(message, error);
+  }
+}
+
+const newGameFormReady = initializeNewGameForm();
+
 document.getElementById('new-game-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(e.target).entries());
 
-  // Convert numeric fields from string to number
+  // Convert numeric fields from string to number. The main process checks and clamps them again.
   data.systemCount = parseInt(data.systemCount, 10);
   data.connectionCount = parseInt(data.connectionCount, 10);
   data.stellarObjectCount = parseInt(data.stellarObjectCount, 10);
@@ -13,7 +73,8 @@ document.getElementById('new-game-form').addEventListener('submit', (e) => {
   // Disable the form during document generation.
   const generateBtn = document.getElementById('generate-btn');
   generateBtn.disabled = true;
-  generateBtn.textContent = 'Generating...';
+  setMessageLabel(generateBtn, 'new_game.generating')
+    .catch(error => reportError('Error updating generate button:', error));
 });
 
 document.getElementById('close-btn').addEventListener('click', () => {
@@ -25,17 +86,14 @@ window.api.receive('universe-created', async (payload) => {
   const graph = payload.graph;
   const summary = payload.summary;
   renderUniverseDiagram(graph);
-  displayStellarObjectCounts(summary.typeTotals);
-  displayColorKey(graph.stellarObjects);
 
   // Re-enable the generate button for subsequent generations
   const generateBtn = document.getElementById('generate-btn');
   generateBtn.disabled = false;
-  generateBtn.textContent = 'Generate Universe';
 
   // Show and enable the proceed button after universe is generated
   const proceedBtn = document.getElementById('proceed-btn');
-  proceedBtn.style.display = 'block';
+  proceedBtn.classList.remove('hidden');
   proceedBtn.disabled = false;
 
   // Remove any existing event listeners to avoid duplicates
@@ -46,6 +104,14 @@ window.api.receive('universe-created', async (payload) => {
   newProceedBtn.addEventListener('click', () => {
     window.api.send('proceed-to-player-creation');
   });
+
+  try {
+    await setMessageLabel(generateBtn, 'new_game.generate');
+    await displayStellarObjectCounts(summary.typeTotals);
+    await displayColorKey(graph.stellarObjects);
+  } catch (error) {
+    reportError('Error showing the generated universe:', error);
+  }
 });
 
 function renderUniverseDiagram(universe) {
@@ -208,33 +274,84 @@ function renderUniverseDiagram(universe) {
   }
 }
 
-function displayStellarObjectCounts(typeTotals) {
-  let summaryDiv = document.getElementById('stellar-object-summary');
-  if (!summaryDiv) {
-    summaryDiv = document.createElement('div');
-    summaryDiv.id = 'stellar-object-summary';
-    summaryDiv.className = 'universe-summary';
-    document.querySelector('.universe-info').appendChild(summaryDiv);
+/**
+ * Find or create a panel inside the `.universe-info` box that `renderUniverseDiagram()` builds.
+ * @param {string} id - Panel element id.
+ * @param {string} className - Panel CSS class.
+ * @returns {HTMLElement} The emptied panel.
+ * @example
+ * const panel = getInfoPanel('stellar-object-summary', 'universe-summary');
+ */
+function getInfoPanel(id, className) {
+  let panel = document.getElementById(id);
+  if (!panel) {
+    panel = document.createElement('div');
+    panel.id = id;
+    panel.className = className;
+    document.querySelector('.universe-info').appendChild(panel);
   }
-  summaryDiv.innerHTML = `<b>Stellar Object Counts:</b><br>` +
-    Object.entries(typeTotals).map(([type, count]) => `${type}: ${count}`).join('<br>');
+  panel.replaceChildren();
+  return panel;
 }
 
-function displayColorKey(stellarObjects) {
-  let keyDiv = document.getElementById('stellar-object-color-key');
-  if (!keyDiv) {
-    keyDiv = document.createElement('div');
-    keyDiv.id = 'stellar-object-color-key';
-    keyDiv.className = 'universe-color-key';
-    document.querySelector('.universe-info').appendChild(keyDiv);
+/**
+ * Add a bold heading line to an info panel.
+ * @param {HTMLElement} panel - Panel from `getInfoPanel()`.
+ * @param {string} messageKey - Heading key in game_messages.json.
+ * @returns {Promise<void>}
+ * @example
+ * await addPanelHeading(panel, 'new_game.object_counts_heading');
+ */
+async function addPanelHeading(panel, messageKey) {
+  const heading = document.createElement('b');
+  await setMessageLabel(heading, messageKey);
+  panel.appendChild(heading);
+}
+
+/**
+ * Show how many objects of each type the generated universe holds.
+ * @param {Object<string, number>} typeTotals - Count per stellar object type.
+ * @returns {Promise<void>}
+ * @example
+ * await displayStellarObjectCounts({ Planet: 30, Asteroid: 12 });
+ */
+async function displayStellarObjectCounts(typeTotals) {
+  const panel = getInfoPanel('stellar-object-summary', 'universe-summary');
+  await addPanelHeading(panel, 'new_game.object_counts_heading');
+  for (const [type, count] of Object.entries(typeTotals)) {
+    const line = document.createElement('div');
+    line.textContent = await window.gameHelpers.resolveMessageText('new_game.object_count_line', { type, count });
+    panel.appendChild(line);
   }
+}
+
+/**
+ * Show the colour the diagram uses for each stellar object type.
+ * @param {Object[]} stellarObjects - Objects with a `type`.
+ * @returns {Promise<void>}
+ * @example
+ * await displayColorKey(graph.stellarObjects);
+ */
+async function displayColorKey(stellarObjects) {
+  const panel = getInfoPanel('stellar-object-color-key', 'universe-color-key');
+  await addPanelHeading(panel, 'new_game.color_key_heading');
   const types = Array.from(new Set(stellarObjects.map(obj => obj.type)));
   const color = d3.scaleOrdinal()
     .domain(types)
     .range(d3.schemeCategory10);
 
-  keyDiv.innerHTML = `<b>System Color Key:</b><br>` +
-    types.map(type =>
-      `<span style="display:inline-block;width:16px;height:16px;background:${color(type)};margin-right:8px;border-radius:50%;vertical-align:middle;"></span>${type}`
-    ).join('<br>');
+  types.forEach(type => {
+    const line = document.createElement('div');
+    const swatch = document.createElement('span');
+    swatch.className = 'universe-color-swatch';
+    swatch.style.background = color(type); // Data-driven colour, not show/hide
+    const label = document.createElement('span');
+    label.textContent = type;
+    line.append(swatch, label);
+    panel.appendChild(line);
+  });
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { newGameFormReady, initializeNewGameForm, displayStellarObjectCounts, displayColorKey };
 }

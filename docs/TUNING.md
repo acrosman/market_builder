@@ -7,7 +7,7 @@ behind the simulation. You don't need to change any code.
 
 | File | What it holds | Translated? |
 |---|---|---|
-| `data/game_internals.json` | Simulation tuning: pricing now, and more as the economy grows | No, one copy for every language |
+| `data/game_internals.json` | Simulation tuning: pricing, the new game galaxy and the starting package now, and more as the economy grows | No, one copy for every language |
 | `data/default/en-us/game_settings.json` | Starting setup: ship, credits, the home system, and some older tuning values | Each language pack has its own |
 | `data/default/en-us/goods.json`, `buildings.json`, `ships.json`, `stellarObjects.json` | Game content: what exists and what it is worth | Each language pack has its own |
 
@@ -54,6 +54,30 @@ How prices work is explained in [DYNAMIC_PRICING.md](DYNAMIC_PRICING.md). These 
 paying. At 0.1, buying a good and selling it straight back never makes money, and loses at least 11%
 wherever ideal stock is 10 or more. At about 0.2 a round trip can break even, and above that it can pay.
 The round-trip tests in `src/pricing.test.js` check the shipped value; run `npm test` after changing it.
+
+## New game galaxy (`galaxy`)
+
+The galaxy a new game generates. The three counts are what the New Universe form starts with; players can
+change them there, and the game checks what they enter (at least 2 systems, connections between "every
+system joined" and "every pair joined", enough objects for System 1 plus a home world).
+
+| Key | Default | Units | Range | What changing it does |
+|---|---|---|---|---|
+| `systemCount` | 30 | systems | 15-60 | More systems means longer trips between worlds and emptier space for the same number of objects. The form accepts 2-1000. |
+| `connectionCount` | 75 | jump routes | 1.5-4 × systems | Every galaxy first joins all systems in one chain, then adds random routes up to this total. Fewer gives long detours; many more makes distance stop mattering. Capped at one route per pair of systems. |
+| `stellarObjectCount` | 60 | planets, stations and asteroids | about 2 × systems | Includes the 2 objects placed in System 1. Too few leaves most systems empty, with nothing to trade or build. |
+| `typeWeights` | Planet 0.5, Space Station 0.3, Asteroid 0.2 | share of objects per type | any non-negative numbers | Every galaxy has exactly this mix (60 objects: 30 planets, 18 stations, 12 asteroids), counting System 1's objects and the home world. Classes are equally likely within a type. Asteroids have no market, so raising their weight leaves fewer places to trade. A type left out is never generated. Weights don't have to add up to 1. |
+
+## Starting package (`start`)
+
+What the player's company starts with. The player's own credits are `starting_credits` in
+`game_settings.json`. The company's home world is always a Farm World outside System 1; the player starts in
+System 1 and travels there.
+
+| Key | Default | Units | Range | What changing it does |
+|---|---|---|---|---|
+| `companyCash` | 10000 | credits | 3000-20000 | The company's cash at the start. A Farm or Mine costs about 1,000-1,500 with its goods, a Factory about 4,500 or more. Much lower and the company can't build until it trades; much higher and the first choices stop mattering. |
+| `homeWorldBuildings` | `["Farm"]` | building type ids | | Buildings already standing on the home world, free. Each must be one a Farm World can have; others are skipped. `[]` starts the home world empty. |
 
 ## Adding a new tuning value
 

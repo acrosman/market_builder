@@ -474,6 +474,47 @@ describe('StellarObject', () => {
     });
   });
 
+  describe('grantBuilding', () => {
+    const realBuildings = loadContent('buildings', 'data/default/en-us');
+
+    test('adds a finished building at no cost, with nothing queued', () => {
+      const obj = new StellarObject(1, 'Planet', 'Earth-like', 5, mockTypeDetails, 'Test Planet');
+      const creditsBefore = obj.buildingCredits;
+
+      expect(obj.grantBuilding('Farm', realBuildings)).toBe(true);
+      expect(obj.buildings).toEqual({ Farm: { count: 1 } });
+      expect(obj.buildingsUnderConstruction).toEqual([]);
+      expect(obj.buildingCredits).toBe(creditsBefore);
+    });
+
+    test('follows the construction rules: known, supported, once per type, under the limit', () => {
+      const obj = new StellarObject(1, 'Planet', 'Earth-like', 5, mockTypeDetails, 'Test Planet');
+      expect(obj.grantBuilding('Bogus', realBuildings)).toBe(false);
+      expect(obj.grantBuilding('Cannon', realBuildings)).toBe(false); // not buildable yet
+
+      expect(obj.grantBuilding('Farm', realBuildings)).toBe(true);
+      expect(obj.grantBuilding('Farm', realBuildings)).toBe(false);
+
+      obj.buildingsUnderConstruction = [{ type: 'Mine', ticksRemaining: 3 }];
+      expect(obj.grantBuilding('Mine', realBuildings)).toBe(false);
+
+      obj.buildingLimit = 2;
+      expect(obj.grantBuilding('Factory', realBuildings)).toBe(false);
+      expect(obj.buildings).toEqual({ Farm: { count: 1 } });
+    });
+
+    test('a granted building counts as built, like one that finished construction', () => {
+      const granted = new StellarObject(1, 'Planet', 'Earth-like', 5, mockTypeDetails, 'Granted');
+      const constructed = new StellarObject(2, 'Planet', 'Earth-like', 5, mockTypeDetails, 'Constructed');
+      granted.grantBuilding('Farm', realBuildings);
+      constructed.buildingsUnderConstruction = [{ type: 'Farm', ticksRemaining: 1 }];
+      constructed.onTick({ ticks: 1, delta: 1 });
+
+      expect(granted.buildings).toEqual(constructed.buildings);
+      expect(granted.hasBuildingOrConstruction('Farm')).toBe(true);
+    });
+  });
+
   describe('constructBuilding', () => {
     /**
      * A planet that makes metal well and holds refined metal, ready to build a Mine.

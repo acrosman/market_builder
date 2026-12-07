@@ -188,6 +188,47 @@ describe('StellarObject', () => {
 });
 
 describe('createUniverse', () => {
+  /**
+   * Count the distinct connections in a universe.
+   * @param {Universe} universe - Generated universe.
+   * @returns {number} Number of system pairs joined.
+   * @example
+   * countConnections(createUniverse(5, 6, 3)); // 6
+   */
+  function countConnections(universe) {
+    const total = universe.systems.reduce((sum, system) => sum + Object.keys(system.connections).length, 0);
+    return total / 2;
+  }
+
+  test('stops adding connections once every pair is joined, instead of looping forever (M1.1)', () => {
+    const universe = createUniverse(5, 500, 5);
+    expect(countConnections(universe)).toBe(10);
+  });
+
+  test('a type with no weight never appears outside System 1 (M1.1)', () => {
+    const universe = createUniverse(10, 15, 40, { Planet: 1, 'Space Station': 0, Asteroid: 0 });
+    const generated = universe.stellarObjects.filter(obj => obj.location !== 1);
+    expect(generated).toHaveLength(38);
+    generated.forEach(obj => expect(obj.type).toBe('Planet'));
+  });
+
+  test('each new universe can use the whole name pool again, so regenerating never repeats names (M1.1)', () => {
+    for (let i = 0; i < 6; i++) {
+      createUniverse(30, 75, 60);
+    }
+    const universe = createUniverse(30, 75, 60);
+    const planetNames = universe.stellarObjects.filter(obj => obj.type === 'Planet').map(obj => obj.name);
+    expect(new Set(planetNames).size).toBe(planetNames.length);
+  });
+
+  test('every default galaxy is exactly 50/30/20, counting System 1 and the Farm World (D-37)', () => {
+    for (let i = 0; i < 10; i++) {
+      const universe = createUniverse(30, 75, 60);
+      const count = type => universe.stellarObjects.filter(obj => obj.type === type).length;
+      expect([count('Planet'), count('Space Station'), count('Asteroid')]).toEqual([30, 18, 12]);
+    }
+  });
+
   test('Creates correct number of systems and stellar objects', () => {
     const universe = createUniverse(5, 6, 3);
     expect(universe.systems.length).toBe(5);
@@ -335,7 +376,8 @@ describe('createUniverse', () => {
   });
 
   test('Asteroids in generated universe receive proper names from station names', () => {
-    const universe = createUniverse(5, 6, 15);
+    // Weighted so the galaxy is sure to hold asteroids; at the default 20% a small galaxy may have none.
+    const universe = createUniverse(5, 6, 15, { Asteroid: 1 });
 
     // Find all asteroids
     const asteroids = universe.stellarObjects.filter(obj => obj.type === 'Asteroid');

@@ -8,5 +8,33 @@
     },
     "idealStockFloor": 5,
     "tradeLimitShare": 0.1
+  },
+  "galaxy": {
+    "comment": {
+      "_block": "New game galaxy (src/universe.js). These are the defaults the New Universe form starts with; the player can change the three counts there. See docs/TUNING.md.",
+      "systemCount": "Systems, whole number, 2 or more. About 30 gives a galaxy you can learn in a session. More systems means longer trips and emptier space at the same object count. The form accepts up to 1000.",
+      "connectionCount": "Jump routes between systems, whole number. Every galaxy first joins all systems in one chain (systems - 1 routes), then adds random routes up to this total; it is capped at one route per pair of systems. Around 2.5 x systems gives several routes out of most systems. Fewer means long detours; many more makes distance stop mattering.",
+      "stellarObjectCount": "Planets, stations and asteroids, whole number, including the 2 placed in System 1. About 2 per system. Too few leaves most systems empty, with nothing to trade or build.",
+      "typeWeights": "Share of the galaxy's objects of each stellar object type (keys are type ids from stellarObjects.json). Every galaxy matches it exactly, counting the objects placed in System 1 and the home Farm World; classes are equally likely within a type. Asteroids have no market, so a high asteroid weight leaves fewer places to trade. Weights need not add up to 1. A missing type is never generated; if every weight is 0 or the block is invalid, the default (Planet 0.5, Space Station 0.3, Asteroid 0.2) is used."
+    },
+    "systemCount": 30,
+    "connectionCount": 75,
+    "stellarObjectCount": 60,
+    "typeWeights": {
+      "Planet": 0.5,
+      "Space Station": 0.3,
+      "Asteroid": 0.2
+    }
+  },
+  "start": {
+    "comment": {
+      "_block": "What a new company starts with (src/startingPackage.js). The player's own credits are starting_credits in game_settings.json. See docs/TUNING.md.",
+      "companyCash": "Credits, whole number, 0 or more. The company's cash at the start. 10000 pays for a few buildings (a Farm costs about 1,000-1,500 with its goods) while still forcing a choice. Much lower and the company can't build until it trades; much higher and early choices stop mattering.",
+      "homeWorldBuildings": "Building type ids from buildings.json, already built on the company's home Farm World at the start, free. Each must be one the Farm World supports. Unknown or unsupported types are skipped."
+    },
+    "companyCash": 10000,
+    "homeWorldBuildings": [
+      "Farm"
+    ]
   }
 }

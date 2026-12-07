@@ -70,6 +70,7 @@ contextBridge.exposeInMainWorld('api', {
       'get-ship-data',
       'get-universe-graph',
       'get-universe-summary',
+      'get-galaxy-defaults',
       'get-universe-state',
       'get-universe-map-data',
       'open-load-game-dialog',

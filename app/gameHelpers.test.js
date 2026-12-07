@@ -3,7 +3,8 @@ const {
   replaceMessageVariables,
   loadTemplate,
   logClientError,
-  applyMessageLabels
+  applyMessageLabels,
+  resolveMessageText
 } = require('./gameHelpers');
 
 describe('gameHelpers', () => {
@@ -168,6 +169,35 @@ describe('gameHelpers', () => {
       logClientError('Example message', new Error('example'));
 
       expect(consoleErrorSpy).toHaveBeenCalledWith('Example message', expect.any(Error));
+    });
+  });
+
+  describe('resolveMessageText', () => {
+    afterEach(() => {
+      delete window.api;
+      delete window.logger;
+    });
+
+    test('asks the main process for the key and fills in variables', async () => {
+      window.api = { invoke: jest.fn().mockResolvedValue('Generating {count} systems') };
+
+      await expect(resolveMessageText('new_game.generating', { count: 30 })).resolves.toBe('Generating 30 systems');
+      expect(window.api.invoke).toHaveBeenCalledWith('get-game-messages', 'new_game.generating');
+    });
+
+    test('returns the fallback for a missing key, or an empty string without one', async () => {
+      window.api = { invoke: jest.fn().mockResolvedValue({ nested: true }) };
+
+      await expect(resolveMessageText('new_game', {}, 'fallback')).resolves.toBe('fallback');
+      await expect(resolveMessageText('new_game')).resolves.toBe('');
+    });
+
+    test('logs and returns the fallback when the call fails', async () => {
+      window.api = { invoke: jest.fn().mockRejectedValue(new Error('IPC down')) };
+      window.logger = { error: jest.fn() };
+
+      await expect(resolveMessageText('new_game.generate', {}, 'fallback')).resolves.toBe('fallback');
+      expect(window.logger.error).toHaveBeenCalledWith('Error resolving message text:', expect.any(Error));
     });
   });
 

@@ -100,6 +100,17 @@ describe('persistence', () => {
       expect(after).toEqual(before);
     });
 
+    test("the company's home world and its granted Farm survive a save and load (M1.1)", () => {
+      const game = createSavedGameFixture();
+      const homeWorldId = game.getPlayer().corporation.getHomeWorldId();
+
+      const loaded = roundTrip(game);
+
+      expect(homeWorldId).not.toBeNull();
+      expect(loaded.getPlayer().corporation.getHomeWorldId()).toBe(homeWorldId);
+      expect(loaded.findStellarObject(homeWorldId).buildings).toEqual({ Farm: { count: 1 } });
+    });
+
     test('a field added to a class later round-trips without being listed (#39)', () => {
       const game = createSavedGameFixture();
       game.getPlayer().corporation.futureField = { reputation: 7 };

@@ -336,11 +336,24 @@
           const companyNameInput = document.getElementById('company-name-input');
           const companyDescriptionInput = document.getElementById('company-description-input');
 
-          await _ctx.api.invoke('update-company-profile', {
-            currentName: selectedCompanyName,
-            name: companyNameInput ? companyNameInput.value : '',
-            description: companyDescriptionInput ? companyDescriptionInput.value : ''
-          });
+          try {
+            const result = await _ctx.api.invoke('update-company-profile', {
+              currentName: selectedCompanyName,
+              name: companyNameInput ? companyNameInput.value : '',
+              description: companyDescriptionInput ? companyDescriptionInput.value : ''
+            });
+
+            if (result?.success && result.company?.name) {
+              // The main process looks companies up by name, so follow a rename.
+              selectedCompanyName = result.company.name;
+            } else if (result?.success === false && result.message) {
+              // The main process already localized why the name was refused.
+              _ctx.addMessage(result.message);
+            }
+          } catch (error) {
+            window.gameHelpers.logClientError('Error saving company profile:', error);
+            _ctx.addMessage('message:company_management.profile.save_failed');
+          }
 
           await refreshCompanyState();
         });

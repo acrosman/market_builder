@@ -22,4 +22,15 @@ describe('stylesheets', () => {
     expect(hiddenRule).not.toBeNull();
     expect(hiddenRule[2]).toMatch(/display:\s*none\s*!important/);
   });
+
+  // Regression (M1.1 hand check): `#proceed-btn { display: none }` outranks a class, so once new_game.js
+  // switched from an inline style to removing `.hidden`, the Create Player button never appeared.
+  test('the Create Player button is hidden only by the hidden class', () => {
+    const proceedRule = readStylesheet('new_game.css').match(/(^|\n)#proceed-btn\s*\{([^}]*)\}/);
+    const markup = fs.readFileSync(path.join(__dirname, 'new_game.html'), 'utf8');
+
+    expect(proceedRule).not.toBeNull();
+    expect(proceedRule[2]).not.toMatch(/display\s*:/);
+    expect(markup).toMatch(/<button[^>]*id="proceed-btn"[^>]*class="hidden"/);
+  });
 });

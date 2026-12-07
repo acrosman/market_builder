@@ -10,6 +10,7 @@ const { loadContent } = require('./contentCache');
 const { loadInternals } = require('./internals');
 const { loadPassengers, unloadPassengers } = require('./passengers');
 const navigation = require('./navigation');
+const { applyStartingPackage } = require('./startingPackage');
 
 const logger = createLogger('Game');
 
@@ -400,12 +401,11 @@ class Game {
     player.description = playerData.description;
     this.setPlayer(player);
 
-    // Create player's corporation
+    // Create player's corporation. Its cash comes from the starting package, never from the renderer.
     const playerCorp = new Corporation(
       playerData.corporation?.name || 'Unknown Corp',
       playerData.corporation?.description || 'A trading company',
-      true,  // isPlayerOwned
-      playerData.corporation?.cashReserves || 0
+      true  // isPlayerOwned
     );
     this.addCorporation(playerCorp);
     player.corporation = playerCorp;
@@ -413,19 +413,8 @@ class Game {
     // Initialize stellar object values and ownership
     this.initializeStellarObjects();
 
-    // Find a Farm World planet (not in system 1) and assign it to the player's corporation
-    const farmPlanet = this.getUniverse().stellarObjects.find(obj =>
-      obj.type === 'Planet' &&
-      obj.className === 'Farm World' &&
-      obj.location !== 1
-    );
-
-    if (farmPlanet) {
-      farmPlanet.setOwner(playerCorp.name);
-      playerCorp.addStellarObject(farmPlanet.id);
-    } else {
-      logger.warn('No Farm World found outside system 1; player corporation starts without a planet');
-    }
+    // Starting cash, and a home Farm World outside the starting system with its Farm built
+    applyStartingPackage(this, playerCorp);
 
     // Create NPCs (one trader per system for now)
     this.getUniverse().systems.forEach((system) => {
@@ -687,8 +676,32 @@ class Game {
         value: corporationValue,
         stellarObjects: player.corporation?.stellarObjects || [],
         cashReserves: player.corporation?.cashReserves || 0,
-        totalCashReserves: player.corporation?.getTotalCashReserves?.() || 0
+        totalCashReserves: player.corporation?.getTotalCashReserves?.() || 0,
+        homeWorld: this.getHomeWorldSummary(player.corporation)
       }
+    };
+  }
+
+  /**
+   * Describe a company's home world for the interface.
+   * @param {Object} [corporation] - Company whose home world to describe.
+   * @returns {{id: number, name: string, systemId: number, systemName: string}|null} The home world, or null
+   *   when the company has none.
+   * @example
+   * const home = game.getHomeWorldSummary(game.getPlayer().corporation);
+   */
+  getHomeWorldSummary(corporation) {
+    const homeWorldId = corporation?.getHomeWorldId?.();
+    const homeWorld = homeWorldId === null || homeWorldId === undefined ? null : this.findStellarObject(homeWorldId);
+    if (!homeWorld) {
+      return null;
+    }
+    const system = this.getUniverse().systems.find(entry => entry.id === homeWorld.location);
+    return {
+      id: homeWorld.id,
+      name: homeWorld.name,
+      systemId: homeWorld.location,
+      systemName: system?.name || String(homeWorld.location)
     };
   }
 

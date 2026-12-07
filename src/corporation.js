@@ -1,6 +1,12 @@
 const { toPlainData, restoreFields } = require('./serialization');
 
 /**
+ * Owner name of worlds no company owns. No company may take this name.
+ * @type {string}
+ */
+const INDEPENDENT_OWNER = 'Independent';
+
+/**
  * Represents a Corporation in Universe Market Builder.
  * Corporations own assets (stellar objects, ships, goods) and track their total value.
  */
@@ -24,6 +30,58 @@ class Corporation {
     this.sharesIssued = 0;
     this.loans = [];
     this.nextLoanId = 1;
+    this.homeWorldId = null; // Stellar object id of the company's home world, set by the starting package
+  }
+
+  /**
+   * Get the id of the company's home world.
+   * @returns {number|null} Stellar object id, or null when the company has none.
+   * @example
+   * const homeWorld = game.findStellarObject(corporation.getHomeWorldId());
+   */
+  getHomeWorldId() {
+    return this.homeWorldId;
+  }
+
+  /**
+   * Set the company's home world.
+   * @param {number|null} stellarObjectId - Stellar object id, or null to clear it.
+   * @returns {void}
+   * @throws {TypeError} When the id is neither a non-negative integer nor null.
+   * @example
+   * corporation.setHomeWorldId(homeWorld.id);
+   */
+  setHomeWorldId(stellarObjectId) {
+    if (stellarObjectId !== null && !(Number.isInteger(stellarObjectId) && stellarObjectId >= 0)) {
+      throw new TypeError('homeWorldId must be a non-negative integer or null');
+    }
+    this.homeWorldId = stellarObjectId;
+  }
+
+  /**
+   * Check a proposed company name. Worlds are owned by company name, so two companies with the same name
+   * would share ownership, and a company called "Independent" would make its worlds read as unowned.
+   * Names are trimmed and compared without regard to case.
+   * @param {*} name - Proposed name.
+   * @param {string[]} [otherNames=[]] - Names of every other company (leave out the one being renamed).
+   * @returns {{valid: boolean, name: string, reason: ('empty'|'reserved'|'taken'|null)}} The trimmed name,
+   *   and why it was refused, if it was.
+   * @example
+   * Corporation.checkName(' Independent ', ['Acme']); // { valid: false, name: 'Independent', reason: 'reserved' }
+   */
+  static checkName(name, otherNames = []) {
+    const trimmed = typeof name === 'string' ? name.trim() : '';
+    if (trimmed.length === 0) {
+      return { valid: false, name: trimmed, reason: 'empty' };
+    }
+    const folded = trimmed.toLowerCase();
+    if (folded === INDEPENDENT_OWNER.toLowerCase()) {
+      return { valid: false, name: trimmed, reason: 'reserved' };
+    }
+    if (otherNames.some(other => typeof other === 'string' && other.trim().toLowerCase() === folded)) {
+      return { valid: false, name: trimmed, reason: 'taken' };
+    }
+    return { valid: true, name: trimmed, reason: null };
   }
 
   /**
@@ -444,5 +502,6 @@ class Corporation {
 }
 
 module.exports = {
+  INDEPENDENT_OWNER,
   Corporation
 };

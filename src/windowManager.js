@@ -1,5 +1,8 @@
 const { createUniverse } = require('./universe');
+const { getGalaxyTuning, normalizeGalaxyParams } = require('./galaxy');
 const { Game } = require('./game');
+const { Corporation } = require('./corporation');
+const { loadInternals } = require('./internals');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -154,6 +157,22 @@ function registerIpcHandlers(dependencies) {
     );
   }
 
+  /**
+   * Localized reason a company name was refused.
+   * @param {{name: string, reason: string}} nameCheck - Result of `Corporation.checkName()`.
+   * @returns {string} Message for the player.
+   * @example
+   * getCompanyNameError({ name: 'Independent', reason: 'reserved' });
+   */
+  function getCompanyNameError(nameCheck) {
+    const fallbacks = {
+      empty: 'A company needs a name',
+      reserved: `A company can't be called ${nameCheck.name}`,
+      taken: `Another company is already called ${nameCheck.name}`
+    };
+    return getMessageText(`errors.company_name_${nameCheck.reason}`, { companyName: nameCheck.name }, fallbacks[nameCheck.reason]);
+  }
+
   // IPC: Open or focus the new game setup modal window.
   ipcMain.on('open-new-game', () => {
     try {
@@ -180,12 +199,32 @@ function registerIpcHandlers(dependencies) {
     rendererLogger[level](...args);
   });
 
+  /**
+   * Number of objects `game_settings.json` places in System 1.
+   * @returns {number} Required object count.
+   * @example
+   * const required = getRequiredObjectCount(); // 2
+   */
+  function getRequiredObjectCount() {
+    const required = gameSettings.starting_system?.required_objects;
+    return Array.isArray(required) ? required.length : 0;
+  }
+
+  // IPC: Return the galaxy defaults the new game form starts with.
+  ipcMain.handle('get-galaxy-defaults', () => {
+    const { systemCount, connectionCount, stellarObjectCount } = getGalaxyTuning(loadInternals());
+    return { systemCount, connectionCount, stellarObjectCount };
+  });
+
   // IPC: Create a universe from setup inputs and return preview data.
   ipcMain.on('create-universe', (event, params) => {
+    const tuning = getGalaxyTuning(loadInternals());
+    const counts = normalizeGalaxyParams(params || {}, tuning, getRequiredObjectCount());
     currentUniverse = createUniverse(
-      params.systemCount,
-      params.connectionCount,
-      params.stellarObjectCount
+      counts.systemCount,
+      counts.connectionCount,
+      counts.stellarObjectCount,
+      tuning.typeWeights
     );
 
     const setupWindow = getGameSetupWindow();
@@ -216,9 +255,17 @@ function registerIpcHandlers(dependencies) {
       event.reply('player-creation-error', { message: getMessageText('errors.universe_required', {}, 'Universe must be created first') });
       return;
     }
+    const nameCheck = Corporation.checkName(playerData.corporation.name);
+    if (!nameCheck.valid) {
+      event.reply('player-creation-error', { message: getCompanyNameError(nameCheck) });
+      return;
+    }
 
     const newGame = new Game(currentUniverse, gameSettings);
-    newGame.initializeGame(playerData);
+    newGame.initializeGame({
+      ...playerData,
+      corporation: { ...playerData.corporation, name: nameCheck.name }
+    });
     setCurrentGame(newGame);
 
     const setupWindow = getGameSetupWindow();
@@ -290,8 +337,17 @@ function registerIpcHandlers(dependencies) {
 
     const previousName = corporation.name;
 
+    // A blank name leaves the name as it is; anything else must pass the company name rules.
     if (typeof payload.name === 'string' && payload.name.trim().length > 0) {
-      corporation.name = payload.name.trim();
+      const otherNames = currentGame.getCorporations()
+        .filter(other => other !== corporation)
+        .map(other => other.name);
+      const nameCheck = Corporation.checkName(payload.name, otherNames);
+      if (!nameCheck.valid) {
+        return { success: false, reason: nameCheck.reason, message: getCompanyNameError(nameCheck) };
+      }
+      // TODO(M1.8): use a Corporation accessor for renames when the company IPC cluster moves (#50).
+      corporation.name = nameCheck.name;
     }
 
     if (typeof payload.description === 'string') {
