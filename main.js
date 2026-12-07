@@ -127,14 +127,25 @@ let gameSetupWindow = null;
 // Single source of truth for the active game session.
 let currentGame = null;
 
+/**
+ * Open the new game setup window (New Universe, then player creation) as a modal child of the main menu,
+ * or focus it if it is already open.
+ * @returns {void}
+ * @example
+ * openGameSetupWindow();
+ */
 function openGameSetupWindow() {
   if (gameSetupWindow) {
     gameSetupWindow.focus();
     return;
   }
+  // On macOS a modal child opens as a sheet over its parent. Match the parent's content size so the sheet
+  // covers it, instead of a fixed 1400x900 that left the main menu showing around the edges.
+  const parentBounds = mainWindow && !mainWindow.isDestroyed() ? mainWindow.getContentBounds() : null;
   gameSetupWindow = new BrowserWindow({
-    width: 1400,
-    height: 900,
+    width: parentBounds?.width || 1400,
+    height: parentBounds?.height || 900,
+    backgroundColor: '#181f2a', // base.css body colour, so no light flash before the page paints
     parent: mainWindow,
     modal: true,
     webPreferences: {

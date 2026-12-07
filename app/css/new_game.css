@@ -72,8 +72,8 @@ select option {
   margin-top: 0;
 }
 
+/* Starts hidden through the .hidden class in new_game.html; a display rule here would keep it hidden for good. */
 #proceed-btn {
-  display: none;
   background-color: #48bb78;
 }
 
