@@ -53,6 +53,19 @@ describe('companyModal', () => {
   }
 
   /**
+   * Check the company window's status line shows a message, in the error style or not.
+   * @param {string} text - Expected message.
+   * @param {boolean} isError - Whether it should use the error style.
+   * @returns {void}
+   */
+  function expectStatus(text, isError) {
+    const status = document.getElementById('company-action-message');
+    expect(status.textContent).toBe(text);
+    expect(status.classList.contains('hidden')).toBe(false);
+    expect(status.classList.contains('is-error')).toBe(isError);
+  }
+
+  /**
    * Let click handlers' awaited IPC calls settle.
    * @returns {Promise<void>}
    */
@@ -91,7 +104,8 @@ describe('companyModal', () => {
       expect(document.getElementById('company-owned-stellar-objects-list').textContent).toContain('Farm World');
       expect(document.getElementById('company-fleet-list').textContent).toContain('Freighter');
       expect(document.getElementById('company-loans-list').textContent).toContain('Loan #1');
-      expect(document.getElementById('company-loan-payment-select').options).toHaveLength(1);
+      expect(document.getElementById('company-loan-select').options).toHaveLength(1);
+      expect(document.getElementById('company-loan-actions').classList.contains('hidden')).toBe(false);
       expect(mockContext.refreshCompanyManagementButtons).toHaveBeenCalled();
       expect(messages.missingKeys).toEqual([]);
     });
@@ -116,7 +130,8 @@ describe('companyModal', () => {
       expect(document.getElementById('company-owned-stellar-objects-list').textContent).toBe('No stellar objects owned.');
       expect(document.getElementById('company-fleet-list').textContent).toBe('No ships owned.');
       expect(document.getElementById('company-loans-list').textContent).not.toBe('');
-      expect(document.getElementById('company-loan-payment-select').options).toHaveLength(0);
+      expect(document.getElementById('company-loan-select').options).toHaveLength(0);
+      expect(document.getElementById('company-loan-actions').classList.contains('hidden')).toBe(true);
     });
 
     test('leaves fields empty when the company state is unavailable', async () => {
@@ -194,14 +209,7 @@ describe('companyModal', () => {
     test.each([
       ['set-company-dividend-btn', 'company-dividend-rate-input', '4', 'update-company-dividend-rate', { dividendRate: '4' }],
       ['issue-company-shares-btn', 'company-issue-shares-input', '100', 'issue-company-shares', { shares: '100' }],
-      ['take-company-loan-btn', 'company-loan-amount-input', '9000', 'take-company-loan', { amount: '9000' }],
-      [
-        'set-company-loan-repayment-btn',
-        'company-loan-repayment-rate-input',
-        '3',
-        'set-company-loan-repayment-rate',
-        { loanId: '1', repaymentRate: '3' }
-      ]
+      ['take-company-loan-btn', 'company-loan-amount-input', '9000', 'take-company-loan', { amount: '9000' }]
     ])('%s sends %s to %s and refreshes', async (buttonId, inputId, value, channel, fields) => {
       mockCompanyApi(createCompanyState());
 
@@ -239,6 +247,86 @@ describe('companyModal', () => {
       }));
     });
 
+    test('Invest sends transfer-to-company and shows the result in the console (M1.2)', async () => {
+      mockCompanyApi(createCompanyState());
+      await companyModal.openCompanyManagementModal('Trade Guild');
+      mockApi.invoke.mockImplementation(async (channel) => {
+        if (channel === 'transfer-to-company') return { success: true, message: 'You put 500 cr into Trade Guild.' };
+        if (channel === 'get-company-management-state') return createCompanyState();
+        return { success: true };
+      });
+
+      document.getElementById('company-invest-amount-input').value = '500';
+      document.getElementById('invest-in-company-btn').click();
+      await flush();
+
+      expect(mockApi.invoke).toHaveBeenCalledWith('transfer-to-company', { companyName: 'Trade Guild', amount: '500' });
+      expect(mockContext.addMessage).toHaveBeenCalledWith('You put 500 cr into Trade Guild.');
+      expectStatus('You put 500 cr into Trade Guild.', false);
+      expect(mockApi.invoke).toHaveBeenCalledWith('get-company-management-state', { companyName: 'Trade Guild' });
+    });
+
+    test('the status line starts hidden, and an invest refused then accepted switches its style', async () => {
+      mockCompanyApi(createCompanyState());
+      await companyModal.openCompanyManagementModal('Trade Guild');
+      expect(document.getElementById('company-action-message').classList.contains('hidden')).toBe(true);
+
+      const replies = [
+        { success: false, reason: 'insufficient_credits', message: 'You only have 1000 cr.' },
+        { success: true, message: 'You put 500 cr into Trade Guild.' }
+      ];
+      mockApi.invoke.mockImplementation(async (channel) => {
+        if (channel === 'transfer-to-company') return replies.shift();
+        if (channel === 'get-company-management-state') return createCompanyState();
+        return { success: true };
+      });
+
+      document.getElementById('invest-in-company-btn').click();
+      await flush();
+      expectStatus('You only have 1000 cr.', true);
+
+      document.getElementById('invest-in-company-btn').click();
+      await flush();
+      expectStatus('You put 500 cr into Trade Guild.', false);
+    });
+
+    test('a refused loan shows why (M1.2)', async () => {
+      mockCompanyApi(createCompanyState());
+      await companyModal.openCompanyManagementModal('Trade Guild');
+      mockApi.invoke.mockImplementation(async (channel) => {
+        if (channel === 'take-company-loan') {
+          return { success: false, reason: 'bank_reserves_short', message: 'The bank can lend at most 10 cr right now.' };
+        }
+        if (channel === 'get-company-management-state') return createCompanyState();
+        return { success: true };
+      });
+
+      document.getElementById('take-company-loan-btn').click();
+      await flush();
+
+      expect(mockContext.addMessage).toHaveBeenCalledWith('The bank can lend at most 10 cr right now.');
+      expectStatus('The bank can lend at most 10 cr right now.', true);
+    });
+
+    test('a failed money request is reported, not swallowed (M1.2)', async () => {
+      mockCompanyApi(createCompanyState());
+      await companyModal.openCompanyManagementModal('Trade Guild');
+      mockApi.invoke.mockImplementation(async (channel) => {
+        if (channel === 'transfer-to-company') throw new Error('IPC down');
+        if (channel === 'get-company-management-state') return createCompanyState();
+        return { success: true };
+      });
+      window.logger = { error: jest.fn() };
+
+      document.getElementById('invest-in-company-btn').click();
+      await flush();
+
+      expect(mockContext.addMessage).toHaveBeenCalledWith('The request could not be completed.');
+      expectStatus('The request could not be completed.', true);
+      expect(window.logger.error).toHaveBeenCalledWith('Error running transfer-to-company:', expect.any(Error));
+      delete window.logger;
+    });
+
     test('a refused rename shows the reason and keeps the old name (M1.1)', async () => {
       mockCompanyApi(createCompanyState());
       await companyModal.openCompanyManagementModal('Trade Guild');
@@ -255,7 +343,30 @@ describe('companyModal', () => {
       await flush();
 
       expect(mockContext.addMessage).toHaveBeenCalledWith("A company can't be called Independent.");
+      expectStatus("A company can't be called Independent.", true);
       expect(document.getElementById('company-name-input').value).toBe('Trade Guild');
+    });
+
+    test('a successful save clears an earlier refusal from the status line', async () => {
+      mockCompanyApi(createCompanyState());
+      await companyModal.openCompanyManagementModal('Trade Guild');
+      const replies = [
+        { success: false, reason: 'reserved', message: "A company can't be called Independent." },
+        { success: true, company: createCompanyState() }
+      ];
+      mockApi.invoke.mockImplementation(async (channel) => {
+        if (channel === 'update-company-profile') return replies.shift();
+        if (channel === 'get-company-management-state') return createCompanyState();
+        return { success: true };
+      });
+
+      document.getElementById('save-company-profile-btn').click();
+      await flush();
+      expectStatus("A company can't be called Independent.", true);
+
+      document.getElementById('save-company-profile-btn').click();
+      await flush();
+      expect(document.getElementById('company-action-message').classList.contains('hidden')).toBe(true);
     });
 
     test('a failed save call is reported, not swallowed', async () => {
@@ -271,27 +382,100 @@ describe('companyModal', () => {
       document.getElementById('save-company-profile-btn').click();
       await flush();
 
-      expect(mockContext.addMessage).toHaveBeenCalledWith('message:company_management.profile.save_failed');
+      expect(mockContext.addMessage).toHaveBeenCalledWith('The company profile could not be saved.');
+      expectStatus('The company profile could not be saved.', true);
       expect(window.logger.error).toHaveBeenCalledWith('Error saving company profile:', expect.any(Error));
       delete window.logger;
     });
 
-    test('loan payment sends the selected loan and amount, then refreshes', async () => {
-      mockCompanyApi(createCompanyState());
+    describe('one loan interface: pick the loan, the action, a value, Apply', () => {
+      /**
+       * Open the Loans tab and choose an action.
+       * @param {string} action - pay_amount, pay_off or set_rate.
+       * @returns {Promise<{input: HTMLInputElement, label: HTMLElement}>} The value field and its label.
+       */
+      async function chooseLoanAction(action) {
+        mockCompanyApi(createCompanyState());
+        await companyModal.openCompanyManagementModal('Trade Guild');
+        document.getElementById('company-tab-loans').click();
+        const actionSelect = document.getElementById('company-loan-action-select');
+        actionSelect.value = action;
+        actionSelect.dispatchEvent(new Event('change'));
+        await flush();
+        mockApi.invoke.mockClear();
+        return {
+          input: document.getElementById('company-loan-value-input'),
+          label: document.getElementById('company-loan-value-label')
+        };
+      }
 
-      await companyModal.openCompanyManagementModal('Trade Guild');
-      document.getElementById('company-tab-loans').click();
-      document.getElementById('company-loan-payment-amount-input').value = '500';
-      mockApi.invoke.mockClear();
-      document.getElementById('make-company-loan-payment-btn').click();
-      await flush();
-
-      expect(mockApi.invoke).toHaveBeenCalledWith('make-company-loan-payment', {
-        companyName: 'Trade Guild',
-        loanId: '1',
-        amount: '500'
+      test('the actions are listed with localized names', async () => {
+        await chooseLoanAction('pay_amount');
+        const options = Array.from(document.getElementById('company-loan-action-select').options);
+        expect(options.map(option => [option.value, option.textContent])).toEqual([
+          ['pay_amount', 'Pay an amount'],
+          ['pay_off', 'Pay off in full'],
+          ['set_rate', 'Set repayment rate']
+        ]);
+        expect(document.getElementById('company-loan-apply-btn').textContent).toBe('Apply');
       });
-      expect(mockApi.invoke).toHaveBeenCalledWith('get-company-management-state', { companyName: 'Trade Guild' });
+
+      test('paying an amount sends the selected loan and amount, then refreshes', async () => {
+        const { input, label } = await chooseLoanAction('pay_amount');
+        expect(label.textContent).toBe('Payment:');
+        input.value = '500';
+        document.getElementById('company-loan-apply-btn').click();
+        await flush();
+
+        expect(mockApi.invoke).toHaveBeenCalledWith('make-company-loan-payment', {
+          companyName: 'Trade Guild',
+          loanId: '1',
+          amount: '500'
+        });
+        expect(mockApi.invoke).toHaveBeenCalledWith('get-company-management-state', { companyName: 'Trade Guild' });
+      });
+
+      test('paying off shows the remaining balance read-only and asks the main process to pay it all', async () => {
+        const { input } = await chooseLoanAction('pay_off');
+        expect(input.value).toBe('40000');
+        expect(input.disabled).toBe(true);
+        document.getElementById('company-loan-apply-btn').click();
+        await flush();
+
+        expect(mockApi.invoke).toHaveBeenCalledWith('make-company-loan-payment', {
+          companyName: 'Trade Guild',
+          loanId: '1',
+          payOff: true
+        });
+      });
+
+      test('setting the rate relabels the field, starts it at the current rate, and sends it', async () => {
+        const { input, label } = await chooseLoanAction('set_rate');
+        expect(label.textContent).toBe('Repayment Rate (%):');
+        expect(input.value).toBe('2');
+        expect(input.step).toBe('0.1');
+        input.value = '3';
+        document.getElementById('company-loan-apply-btn').click();
+        await flush();
+
+        expect(mockApi.invoke).toHaveBeenCalledWith('set-company-loan-repayment-rate', {
+          companyName: 'Trade Guild',
+          loanId: '1',
+          repaymentRate: '3'
+        });
+      });
+
+      test('switching back to paying an amount empties and re-enables the field', async () => {
+        const { input, label } = await chooseLoanAction('pay_off');
+        const actionSelect = document.getElementById('company-loan-action-select');
+        actionSelect.value = 'pay_amount';
+        actionSelect.dispatchEvent(new Event('change'));
+        await flush();
+
+        expect(input.value).toBe('');
+        expect(input.disabled).toBe(false);
+        expect(label.textContent).toBe('Payment:');
+      });
     });
   });
 
@@ -407,13 +591,23 @@ describe('companyModal', () => {
       expect(text).toBe('500 cr, 5 Refined Metal, 5 Lumber (about 1,650 cr here)');
     });
 
-    test('says when the market cannot supply the goods', async () => {
+    test('says how much of the goods cost is imported from the galaxy', async () => {
+      const text = await companyModal.formatBuildingCost({
+        buildCost: { credits: 500 },
+        goodsCost: [{ goodName: 'lumber', label: 'Lumber', quantity: 5 }],
+        goodsTotal: 1250,
+        goodsImportTotal: 225
+      }, messages.resolve);
+      expect(text).toBe('500 cr, 5 Lumber (about 1,250 cr, 225 cr of it imported)');
+    });
+
+    test('says when the goods cannot be priced', async () => {
       const text = await companyModal.formatBuildingCost({
         buildCost: { credits: 500 },
         goodsCost: [{ goodName: 'lumber', label: 'Lumber', quantity: 5 }],
         goodsTotal: null
       }, messages.resolve);
-      expect(text).toBe('500 cr, 5 Lumber (not enough here)');
+      expect(text).toBe('500 cr, 5 Lumber (price unknown)');
     });
 
     test('treats a missing cost as zero credits', async () => {

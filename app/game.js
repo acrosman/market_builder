@@ -146,6 +146,7 @@ document.addEventListener(
         propertiesElement.querySelector('.obj-class').textContent = obj.className;
         propertiesElement.querySelector('.obj-owner').textContent = obj.owner;
         propertiesElement.querySelector('.obj-value').textContent = obj.value.toLocaleString();
+        propertiesElement.querySelector('.obj-wallet').textContent = Number(obj.wallet || 0).toLocaleString();
 
         if (obj.population) {
           const popPercent = ((obj.population.current / obj.population.limit) * 100).toFixed(1);
@@ -159,7 +160,6 @@ document.addEventListener(
 
         if (obj.capabilities.buildings) {
           propertiesElement.querySelector('.obj-building-limit').textContent = obj.buildingLimit;
-          propertiesElement.querySelector('.obj-building-credits').textContent = obj.buildingCredits.toLocaleString();
 
           const buildingCount = Object.keys(obj.buildings).length;
           propertiesElement.querySelector('.obj-buildings').textContent = buildingCount > 0
@@ -208,6 +208,7 @@ document.addEventListener(
           propertiesElement.querySelector('.market-section').style.display = 'none';
         }
 
+        await window.gameHelpers.applyMessageLabels(propertiesElement, resolveMessageText);
         consoleDiv.appendChild(propertiesElement);
         consoleDiv.scrollTop = consoleDiv.scrollHeight;
       } catch (error) {

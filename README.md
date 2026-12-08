@@ -172,7 +172,7 @@ The game uses a configurable data directory system to support multiple languages
 
 ### Configuration Files
 
-- **data/game_internals.json** - Simulation tuning shared by every language pack: pricing, the new game galaxy, and the starting package. Each block documents its own keys in a `comment` object. For what each value does and how to experiment safely, see [Tuning the Game](docs/TUNING.md).
+- **data/game_internals.json** - Simulation tuning shared by every language pack: pricing, money, the new game galaxy, and the starting package. Each block documents its own keys in a `comment` object. For what each value does and how to experiment safely, see [Tuning the Game](docs/TUNING.md).
 - **game_settings.json** - Core game configuration including:
   - `data_directory` - Path to the active data directory (default: `data/default/en-us`)
   - `initial_ship` - Starting ship type for new players
@@ -392,3 +392,5 @@ These numbers live in `data/game_internals.json`; see [Tuning the Game](docs/TUN
 ## Trading and Pricing
 
 The game features a dynamic pricing system that adjusts buy and sell prices based on supply and demand factors. Each trade happens at the current price, and the price moves afterwards, so splitting a big order into several trades costs more. A market trades at most 10% of its ideal stock per transaction. You can trade while landed on or docked at any world with a market. For detailed information about how market prices are calculated, see [Dynamic Pricing System](docs/DYNAMIC_PRICING.md).
+
+Money is closed: every credit comes from somewhere and goes somewhere. You trade with each world's own wallet, so a world that has spent its money pays less for goods and eventually stops buying. Construction pays the world it's built on, and goods its market can't supply are imported from the wider galaxy at a premium. Loans come out of the bank's reserves. You can move your own credits into your company from its Finance tab.

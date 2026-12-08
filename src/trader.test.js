@@ -1,3 +1,5 @@
+const { Money, REASONS } = require('./economy/money');
+const { isMoneyHolder } = require('./economy/balance');
 const { Trader } = require('./trader');
 
 describe('Trader', () => {
@@ -44,36 +46,27 @@ describe('Trader', () => {
       });
     });
 
-    describe('addCredits', () => {
-      it('should increase credits', () => {
-        trader.addCredits(500);
-        expect(trader.credits).toBe(1500);
+    describe('balance protocol', () => {
+      it('reads its credits as its balance', () => {
+        expect(trader.getBalance()).toBe(1000);
       });
 
-      it('should handle multiple additions', () => {
-        trader.addCredits(100);
-        trader.addCredits(200);
-        expect(trader.credits).toBe(1300);
-      });
-    });
-
-    describe('removeCredits', () => {
-      it('should decrease credits when affordable', () => {
-        const result = trader.removeCredits(500);
-        expect(result).toBe(true);
-        expect(trader.credits).toBe(500);
+      it('has no public way to change its credits; money moves through Money', () => {
+        expect(trader.addCredits).toBeUndefined();
+        expect(trader.removeCredits).toBeUndefined();
+        expect(isMoneyHolder(trader)).toBe(true);
       });
 
-      it('should not decrease credits when unaffordable', () => {
-        const result = trader.removeCredits(1500);
-        expect(result).toBe(false);
-        expect(trader.credits).toBe(1000);
-      });
+      it('receives and pays credits through money transfers', () => {
+        const other = new Trader('test-2', 1, 'Shuttle', 0);
+        const money = new Money();
+        money.recordOpeningBalance(trader);
 
-      it('should allow removing exact credit amount', () => {
-        const result = trader.removeCredits(1000);
-        expect(result).toBe(true);
-        expect(trader.credits).toBe(0);
+        expect(money.transfer(trader, other, 400, REASONS.TRADE_PURCHASE).success).toBe(true);
+        expect(trader.getBalance()).toBe(600);
+        expect(other.getBalance()).toBe(400);
+        expect(money.transfer(trader, other, 601, REASONS.TRADE_PURCHASE).success).toBe(false);
+        expect(money.audit({ traders: [trader, other] }).balanced).toBe(true);
       });
     });
   });

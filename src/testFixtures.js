@@ -9,6 +9,7 @@
 const { Universe, System } = require('./universe');
 const { StellarObject } = require('./stellarObject');
 const { loadContent } = require('./contentCache');
+const { Money, REASONS } = require('./economy/money');
 
 const TEST_DATA_DIRECTORY = 'data/default/en-us';
 
@@ -81,8 +82,24 @@ function createTestUniverse() {
   return universe;
 }
 
+/**
+ * Give a money holder credits the way the game does: by endowing them through `Money`. Pass a game's money
+ * to keep that game's audit balanced; with none, a fresh `Money` is used and returned.
+ * @param {Object} holder - Player, NPC, company, world or reserve.
+ * @param {number} amount - Positive whole credits.
+ * @param {Money} [money=new Money()] - Money to endow through, e.g. `game.getMoney()`.
+ * @returns {Money} The money used, for chaining transfers in the test.
+ * @example
+ * giveCredits(company, 5000, game.getMoney());
+ */
+function giveCredits(holder, amount, money = new Money()) {
+  money.endow(holder, amount, REASONS.OPENING_BALANCE);
+  return money;
+}
+
 module.exports = {
   TEST_DATA_DIRECTORY,
+  giveCredits,
   createTestPlayerData,
   createTestSettings,
   createTestUniverse

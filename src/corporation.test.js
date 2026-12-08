@@ -1,4 +1,8 @@
 const { Corporation, INDEPENDENT_OWNER } = require('./corporation');
+const { REASONS } = require('./economy/money');
+const { Reserve } = require('./economy/reserve');
+const { isMoneyHolder } = require('./economy/balance');
+const { giveCredits } = require('./testFixtures');
 const { Universe } = require('./universe');
 
 describe('Corporation', () => {
@@ -169,12 +173,28 @@ describe('Corporation', () => {
   });
 
   describe('cash reserve management', () => {
-    test('should add and spend fungible cash reserves', () => {
-      expect(corporation.addCashReserve(1000)).toBe(true);
-      expect(corporation.cashReserves).toBe(1000);
+    test('is a money holder whose cash only Money changes', () => {
+      expect(isMoneyHolder(corporation)).toBe(true);
+      expect(corporation.addCashReserve).toBeUndefined();
+      expect(corporation.spendCashReserve).toBeUndefined();
+      giveCredits(corporation, 1000);
+      expect(corporation.getBalance()).toBe(1000);
+      expect(corporation.getTotalCashReserves()).toBe(1000);
+    });
 
-      expect(corporation.spendCashReserve(250)).toBe(true);
-      expect(corporation.cashReserves).toBe(750);
+    test('can be overdrawn, but only by transfers that allow it', () => {
+      const bank = new Reserve('bank');
+      const money = giveCredits(corporation, 100);
+      expect(corporation.canOverdraw()).toBe(true);
+      expect(money.transfer(corporation, bank, 300, REASONS.LOAN_REPAYMENT).success).toBe(false);
+      expect(money.transfer(corporation, bank, 300, REASONS.LOAN_REPAYMENT, { allowOverdraft: true }).success).toBe(true);
+      expect(corporation.getBalance()).toBe(-200);
+    });
+
+    test('keeps a negative balance through toJSON and fromJSON (signed cash)', () => {
+      const overdrawn = new Corporation('Overdrawn Co', '', true, -250);
+      expect(overdrawn.cashReserves).toBe(-250);
+      expect(Corporation.fromJSON(JSON.parse(JSON.stringify(overdrawn))).getBalance()).toBe(-250);
     });
 
     describe('company management operations', () => {
@@ -192,37 +212,31 @@ describe('Corporation', () => {
         expect(corporation.issueShares(1.5)).toBe(false);
       });
 
-      test('supports taking loans, payment, and repayment rate', () => {
-        corporation.addCashReserve(1000);
-        const loan = corporation.takeLoan(5000);
+      test('records loans and payments without moving cash (Money does that)', () => {
+        const loan = corporation.recordLoan(5000);
 
         expect(loan).toBeTruthy();
+        expect(corporation.getBalance()).toBe(0);
         expect(corporation.loans).toHaveLength(1);
+        expect(corporation.findLoan(loan.id)).toBe(loan);
         expect(corporation.getOutstandingDebt()).toBe(5000);
         expect(corporation.setLoanRepaymentRate(loan.id, 1.25)).toBe(true);
         expect(corporation.loans[0].repaymentRate).toBe(1.25);
-        expect(corporation.makeLoanPayment(loan.id, 750)).toBe(true);
+        expect(corporation.applyLoanPayment(loan.id, 750)).toBe(true);
         expect(corporation.loans[0].remainingBalance).toBe(4250);
+        expect(corporation.getBalance()).toBe(0);
       });
-    });
 
-    test('should fail to spend more than available cash reserves', () => {
-      corporation.addCashReserve(100);
-      expect(corporation.spendCashReserve(200)).toBe(false);
-      expect(corporation.cashReserves).toBe(100);
-    });
-
-    test('should reject zero-value add and spend operations', () => {
-      expect(corporation.addCashReserve(0)).toBe(false);
-      expect(corporation.spendCashReserve(0)).toBe(false);
-      expect(corporation.cashReserves).toBe(0);
-    });
-
-    test('should calculate total fungible cash reserves', () => {
-      corporation.addCashReserve(400);
-      corporation.addCashReserve(600);
-      corporation.addCashReserve(250);
-      expect(corporation.getTotalCashReserves()).toBe(1250);
+      test('refuses loans and payments that are not positive whole credits, or for unknown loans', () => {
+        expect(corporation.recordLoan(0)).toBeNull();
+        expect(corporation.recordLoan(12.5)).toBeNull();
+        const loan = corporation.recordLoan(100);
+        expect(corporation.applyLoanPayment(loan.id, -5)).toBe(false);
+        expect(corporation.applyLoanPayment(99, 5)).toBe(false);
+        expect(corporation.findLoan(99)).toBeNull();
+        expect(corporation.applyLoanPayment(loan.id, 100)).toBe(true);
+        expect(corporation.loans).toEqual([]);
+      });
     });
 
     test('should normalize legacy object-based reserves to a numeric total', () => {
@@ -274,7 +288,7 @@ describe('Corporation', () => {
       corporation.addStellarObject(1);
       corporation.addShip(10);
       corporation.addGoods('Food', 100);
-      corporation.addCashReserve(500);
+      giveCredits(corporation, 500);
 
       const shipValues = { 10: 5000 };
       const goodPrices = { Food: 10 };
@@ -333,10 +347,11 @@ describe('Corporation', () => {
 
       corporation.addStellarObject(1);
       corporation.addShip('Freighter');
-      corporation.addCashReserve(5000);
+      giveCredits(corporation, 5000);
       corporation.setDividendRate(4.5);
       corporation.issueShares(100);
-      corporation.takeLoan(1000);
+      giveCredits(corporation, 1000); // the loan's principal, as the bank would pay it
+      corporation.recordLoan(1000);
 
       const state = corporation.getCompanyManagementState(universe);
       expect(state.name).toBe('Test Corp');

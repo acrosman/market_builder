@@ -4,10 +4,12 @@
     "comment": {
       "_block": "Market pricing (src/pricing.js). A market quotes one flat unit price per transaction, from its stock before the trade; the price moves after the trade. See docs/TUNING.md and docs/DYNAMIC_PRICING.md.",
       "idealStockFloor": "Units, above 0. The lowest stock level any market aims for, whatever its productivity. Price depends on stock against this level, so raising the floor makes goods a world cannot produce dearer and steadier. It also sets their trade limit (tradeLimitShare x this, at least 1): at 5 that is 1 unit per transaction. Range 5-50. Values of 0 or below are ignored and the default (5) is used.",
-      "tradeLimitShare": "Fraction of ideal stock (0-1). The most one transaction may trade, as a share of the market's ideal stock, at least 1 unit. Larger orders take several transactions, each at the price the last one left. Range 0.05-0.15. Above about 0.2, buying a good and selling it straight back stops losing money and can pay, because one trade moves the price too far. Values outside (0, 1] are ignored and the default (0.1) is used."
+      "tradeLimitShare": "Fraction of ideal stock (0-1). The most one transaction may trade, as a share of the market's ideal stock, at least 1 unit. Larger orders take several transactions, each at the price the last one left. Range 0.05-0.15. Above about 0.2, buying a good and selling it straight back stops losing money and can pay, because one trade moves the price too far. Values outside (0, 1] are ignored and the default (0.1) is used.",
+      "importPremium": "Multiple of a good's base value (1 or more). What one unit costs when construction imports it from the wider galaxy because the local market can't supply it, rounded up to whole credits. Range 1.25-2. At 1 importing would cost no more than buying locally, so building far from supply would carry no penalty; much above 2 makes building away from supply worlds hard. Values below 1 are ignored and the default (1.5) is used."
     },
     "idealStockFloor": 5,
-    "tradeLimitShare": 0.1
+    "tradeLimitShare": 0.1,
+    "importPremium": 1.5
   },
   "galaxy": {
     "comment": {
@@ -36,5 +38,18 @@
     "homeWorldBuildings": [
       "Farm"
     ]
+  },
+  "money": {
+    "comment": {
+      "_block": "Money (src/economy/money.js, src/economy/wallets.js). What the bank, the galaxy and each world's population hold when a game starts. Every credit is endowed, so money.audit() can check that none appear or vanish. The money supply may grow later in a game (decision D-38). See docs/TUNING.md.",
+      "bankReserves": "Whole credits, 0 or more. The bank's reserves at the start, which cap all lending: a loan can't be larger than what the bank holds. Range 250000-1000000. Too low and companies can't borrow to grow; too high and credit never becomes a constraint.",
+      "galaxyReserves": "Whole credits, 0 or more. The wider galaxy's reservoir at the start, paid for construction imports now and for market drift later. Range 2000000-10000000. It must not run dry: if it did, imports would still be paid into it, but drift (M1.4) would stall.",
+      "walletPerDemandScale": "Credits per point of demand scale, 0 or more. A world's healthy wallet is this x max(0, log10(population) - 4), so a Farm World of 4x10^10 people holds about 52,000 and a Trading Post about 1,500. Each world starts with its healthy wallet. Range 4000-16000. Lower makes worlds run out of money to buy goods quickly; higher lets the player sell far more before prices fall.",
+      "walletFullPriceShare": "Fraction of the healthy wallet (above 0, up to 1). While a world's wallet holds at least this share of its healthy size its market pays full price for goods; below it, what it pays falls linearly to nothing at empty, and a sale it can't afford is refused. Range 0.25-1. At 1 any drop below healthy lowers prices; low values let worlds be drained almost dry before prices react."
+    },
+    "bankReserves": 500000,
+    "galaxyReserves": 5000000,
+    "walletPerDemandScale": 8000,
+    "walletFullPriceShare": 0.5
   }
 }

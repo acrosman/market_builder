@@ -10,6 +10,7 @@ const {
   tradeLimit,
   toWholeCredits,
   quote,
+  importUnitPrice,
   quotePurchase
 } = require('./pricing');
 
@@ -47,10 +48,14 @@ describe('pricing', () => {
     });
 
     test('uses valid values and ignores invalid ones key by key', () => {
-      expect(getPricingTuning({ pricing: { idealStockFloor: 12, tradeLimitShare: 0 } }))
-        .toEqual({ idealStockFloor: 12, tradeLimitShare: DEFAULT_PRICING_TUNING.tradeLimitShare });
-      expect(getPricingTuning({ pricing: { idealStockFloor: 'x', tradeLimitShare: 0.05 } }))
-        .toEqual({ idealStockFloor: DEFAULT_PRICING_TUNING.idealStockFloor, tradeLimitShare: 0.05 });
+      expect(getPricingTuning({ pricing: { idealStockFloor: 12, tradeLimitShare: 0, importPremium: 2 } }))
+        .toEqual({ idealStockFloor: 12, tradeLimitShare: DEFAULT_PRICING_TUNING.tradeLimitShare, importPremium: 2 });
+      expect(getPricingTuning({ pricing: { idealStockFloor: 'x', tradeLimitShare: 0.05, importPremium: 0.9 } }))
+        .toEqual({
+          idealStockFloor: DEFAULT_PRICING_TUNING.idealStockFloor,
+          tradeLimitShare: 0.05,
+          importPremium: DEFAULT_PRICING_TUNING.importPremium
+        });
       expect(getPricingTuning({ pricing: { tradeLimitShare: 1.5 } }).tradeLimitShare)
         .toBe(DEFAULT_PRICING_TUNING.tradeLimitShare);
       expect(getPricingTuning({ pricing: { idealStockFloor: 0 } }).idealStockFloor)
@@ -62,7 +67,8 @@ describe('pricing', () => {
       expect(getPricingTuning(internals)).toEqual(DEFAULT_PRICING_TUNING);
       expect(internals.pricing.comment).toEqual(expect.objectContaining({
         idealStockFloor: expect.any(String),
-        tradeLimitShare: expect.any(String)
+        tradeLimitShare: expect.any(String),
+        importPremium: expect.any(String)
       }));
     });
   });
@@ -317,9 +323,11 @@ describe('pricing', () => {
       expect(plan).toEqual({
         success: true,
         total: metalTotal + lumberTotal,
+        localTotal: metalTotal + lumberTotal,
+        importTotal: 0,
         purchases: [
-          { goodName: 'refinedMetal', quantity: 10, total: metalTotal },
-          { goodName: 'lumber', quantity: 5, total: lumberTotal }
+          { goodName: 'refinedMetal', quantity: 10, localQuantity: 10, localTotal: metalTotal, importedQuantity: 0, importTotal: 0, total: metalTotal },
+          { goodName: 'lumber', quantity: 5, localQuantity: 5, localTotal: lumberTotal, importedQuantity: 0, importTotal: 0, total: lumberTotal }
         ]
       });
       expect(metalTotal).toBeGreaterThan(10 * quote(w, 'refinedMetal', 1, 'buy', goodsData).unitPrice);
@@ -332,13 +340,40 @@ describe('pricing', () => {
     });
 
     test('an empty list costs nothing and needs no market', () => {
-      expect(quotePurchase({ marketState: null }, {}, goodsData)).toEqual({ success: true, total: 0, purchases: [] });
+      expect(quotePurchase({ marketState: null }, {}, goodsData))
+        .toEqual({ success: true, total: 0, localTotal: 0, importTotal: 0, purchases: [] });
       expect(quotePurchase({ marketState: null }, undefined, goodsData).total).toBe(0);
     });
 
+    test('imports the shortfall from the galaxy at 1.5x base value, rounded up (D-42)', () => {
+      const w = createWorld({ productivity: { food: 8 }, inventory: { wheat: 3 } });
+      const local = quote(createWorld({ productivity: { food: 8 }, inventory: { wheat: 3 } }), 'wheat', 3, 'buy', goodsData).total;
+      const plan = quotePurchase(w, { wheat: 5 }, goodsData);
+
+      expect(importUnitPrice(goodsData.wheat)).toBe(Math.ceil(goodsData.wheat.value * 1.5));
+      expect(plan.purchases).toEqual([{
+        goodName: 'wheat',
+        quantity: 5,
+        localQuantity: 3,
+        localTotal: local,
+        importedQuantity: 2,
+        importTotal: 2 * importUnitPrice(goodsData.wheat),
+        total: local + 2 * importUnitPrice(goodsData.wheat)
+      }]);
+      expect(plan.importTotal).toBe(2 * importUnitPrice(goodsData.wheat));
+    });
+
+    test('a world without a market imports everything', () => {
+      const plan = quotePurchase({ marketState: null }, { refinedMetal: 4 }, goodsData);
+      expect(plan).toEqual(expect.objectContaining({
+        success: true,
+        localTotal: 0,
+        importTotal: 4 * importUnitPrice(goodsData.refinedMetal)
+      }));
+      expect(importUnitPrice(goodsData.refinedMetal, { pricing: { importPremium: 2 } })).toBe(180);
+    });
+
     test.each([
-      [{ marketState: null }, { wheat: 1 }, { success: false, reason: 'no_market', vars: {} }],
-      [createWorld({ inventory: { wheat: 3 } }), { wheat: 5 }, { success: false, reason: 'insufficient_stock', vars: { goodName: 'wheat', available: 3, required: 5 } }],
       [createWorld(), { metal: 1 }, { success: false, reason: 'unknown_good', vars: { goodName: 'metal' } }],
       [createWorld({ inventory: { wheat: 3 } }), { wheat: 1.5 }, { success: false, reason: 'invalid_quantity', vars: { goodName: 'wheat' } }]
     ])('refuses what it cannot price (%#)', (w, goods, expected) => {

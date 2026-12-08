@@ -49,11 +49,25 @@ How prices work is explained in [DYNAMIC_PRICING.md](DYNAMIC_PRICING.md). These 
 |---|---|---|---|---|
 | `idealStockFloor` | 5 | units | 5-50 | The lowest stock any market aims for. Raising it makes goods a world can't produce dearer and steadier, and raises their per-trade limit (`tradeLimitShare` × floor, at least 1): 1 unit at 5, 2 at 20, 5 at 50. 0 or below is ignored. |
 | `tradeLimitShare` | 0.1 | fraction of ideal stock | 0.05-0.15 | The most one transaction may trade, as a share of the market's ideal stock (at least 1 unit). Larger orders take several trades, each at the price the last one left. Raise it for fewer clicks per big order; lower it to make prices react more often. Outside (0, 1] it's ignored. |
+| `importPremium` | 1.5 | × the good's base value | 1.25-2 | What one unit costs when construction imports it from the wider galaxy because the local market is short, rounded up. At 1 there's no penalty for building far from supply; much above 2, building away from supply worlds gets hard. Below 1 it's ignored. |
 
 **Watch `tradeLimitShare`.** One trade happens at a single price, so the limit is what stops round trips
 paying. At 0.1, buying a good and selling it straight back never makes money, and loses at least 11%
 wherever ideal stock is 10 or more. At about 0.2 a round trip can break even, and above that it can pay.
 The round-trip tests in `src/pricing.test.js` check the shipped value; run `npm test` after changing it.
+
+## Money (`money`)
+
+Every credit in a game is created on purpose, so the game can check that none appear or vanish. These are
+the amounts a new game starts with, besides the player's `starting_credits` and the company's
+`start.companyCash`. The money supply may grow later in a game; these only set the start.
+
+| Key | Default | Units | Range | What changing it does |
+|---|---|---|---|---|
+| `bankReserves` | 500000 | credits | 250000-1000000 | What the bank holds, which caps all lending: no loan can be bigger than the reserves. Too low and companies can't borrow to grow; too high and credit never runs short. |
+| `galaxyReserves` | 5000000 | credits | 2000000-10000000 | The wider galaxy's money. Construction imports are paid into it now; later it pays for market drift, so it must not run dry. |
+| `walletPerDemandScale` | 8000 | credits per point of demand scale | 4000-16000 | A world's healthy wallet is this × max(0, log10(population) − 4): about 52,000 on a Farm World, 1,500 on a Trading Post. Each world starts there. Lower means worlds run out of money to buy goods sooner. |
+| `walletFullPriceShare` | 0.5 | fraction of the healthy wallet | 0.25-1 | While a world's wallet holds at least this share of its healthy size, its market pays full price for goods. Below it, what it pays falls to nothing at empty, and it refuses sales it can't afford. At 1 any drop lowers prices. |
 
 ## New game galaxy (`galaxy`)
 

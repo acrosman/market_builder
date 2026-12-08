@@ -2,6 +2,9 @@ const fs = require('fs');
 const path = require('path');
 const { Market } = require('./market');
 const { Player } = require('./player');
+const { Money, REASONS } = require('./economy/money');
+const { healthyWallet } = require('./economy/wallets');
+const { giveCredits } = require('./testFixtures');
 
 describe('Market Class', () => {
   /**
@@ -39,10 +42,14 @@ describe('Market Class', () => {
       data_directory: dataDir
     };
 
-    const market = new Market(universe, settings);
+    // Money as a game sets it up: the player's credits counted, the world's wallet at its healthy size.
+    const money = new Money();
+    const market = new Market(universe, settings, undefined, () => money);
     const player = new Player('Test Captain', settings);
     player.location = 1;
     player.landedOn = 1;
+    money.recordOpeningBalance(player);
+    giveCredits(stellarObject, healthyWallet(stellarObject), money);
 
     // Initialize markets
     market.initializeMarkets();
@@ -59,7 +66,7 @@ describe('Market Class', () => {
       bread: 40
     };
 
-    return { market, player, stellarObject, universe, settings };
+    return { market, player, stellarObject, universe, settings, money };
   }
 
   describe('initializeMarkets', () => {
@@ -417,6 +424,46 @@ player.landedOn = 2;
 
       expect(player.credits).toBe(before + total);
       expect(result.message).toBe(`Sold 10 units of Wheat at ${unitPrice} cr/unit for ${total} credits`);
+    });
+
+    test("trades pay the world's own wallet, and every credit stays accounted for (M1.2)", () => {
+      const { market, player, stellarObject, money } = createTestMarketSetup();
+      const wallet = stellarObject.getBalance();
+
+      const bought = market.buyGood(player, 1, 'wheat', 5);
+      expect(stellarObject.getBalance()).toBe(wallet + bought.total);
+      const sold = market.sellGood(player, 1, 'wheat', 5);
+      expect(stellarObject.getBalance()).toBe(wallet + bought.total - sold.total);
+
+      expect(money.transferredByReason).toEqual({ trade_purchase: bought.total, trade_sale: sold.total });
+      expect(money.audit({ all: [player, stellarObject] }).balanced).toBe(true);
+    });
+
+    test('a world that cannot afford the goods refuses to buy them, and nothing changes (D-40)', () => {
+      const { market, player, stellarObject, money } = createTestMarketSetup();
+      player.cargo.wheat = 10;
+      // Leave the world 3 credits.
+      money.transfer(stellarObject, player, stellarObject.getBalance() - 3, REASONS.TRADE_SALE);
+
+      const result = market.sellGood(player, 1, 'wheat', 10);
+
+      expect(result.success).toBe(false);
+      expect(result.reason).toBe('market_cannot_afford');
+      expect(result.message).toMatch(/^Test Planet's traders can't pay \d+ cr for that\. They have 3 cr\.$/);
+      expect(player.cargo.wheat).toBe(10);
+      expect(stellarObject.getBalance()).toBe(3);
+      expect(stellarObject.marketState.inventory.wheat).toBe(100);
+    });
+
+    test('a thin wallet lowers what the market pays, but never what it charges (D-40)', () => {
+      const { market, stellarObject, money, player } = createTestMarketSetup();
+      const fullSell = market.quoteTrade(1, 'wheat', 1, 'sell').unitPrice;
+      const fullBuy = market.quoteTrade(1, 'wheat', 1, 'buy').unitPrice;
+      // Leave a tenth of the healthy wallet: a fifth of the full-price level, so about a fifth of the price.
+      money.transfer(stellarObject, player, stellarObject.getBalance() - Math.round(healthyWallet(stellarObject) / 10), REASONS.TRADE_SALE);
+
+      expect(market.quoteTrade(1, 'wheat', 1, 'sell').unitPrice).toBeLessThan(fullSell);
+      expect(market.quoteTrade(1, 'wheat', 1, 'buy').unitPrice).toBe(fullBuy);
     });
 
     test('buying the whole stock removes the good from the market', () => {

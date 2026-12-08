@@ -23,9 +23,12 @@
 const MAX_SELL_RATIO = 0.8;
 
 /** Used when `game_internals.json` has no `pricing` block. Keep in step with that file. */
+const { walletFactor } = require('./economy/wallets');
+
 const DEFAULT_PRICING_TUNING = Object.freeze({
   idealStockFloor: 5,
-  tradeLimitShare: 0.1
+  tradeLimitShare: 0.1,
+  importPremium: 1.5
 });
 
 /** Absorbs floating-point noise before rounding (e.g. 3.9999999 credits is 4). */
@@ -34,7 +37,7 @@ const ROUNDING_EPSILON = 1e-9;
 /**
  * Read the pricing tuning block, falling back to the defaults key by key.
  * @param {Object} [internals={}] - Parsed `game_internals.json`.
- * @returns {{idealStockFloor: number, tradeLimitShare: number}} Pricing tuning.
+ * @returns {{idealStockFloor: number, tradeLimitShare: number, importPremium: number}} Pricing tuning.
  * @example
  * const { idealStockFloor } = getPricingTuning(game.getInternals());
  */
@@ -48,7 +51,11 @@ function getPricingTuning(internals = {}) {
     // Above 0.2 a round trip can break even or pay; the round-trip tests fail if the default allows it.
     tradeLimitShare: Number.isFinite(block.tradeLimitShare) && block.tradeLimitShare > 0 && block.tradeLimitShare <= 1
       ? block.tradeLimitShare
-      : DEFAULT_PRICING_TUNING.tradeLimitShare
+      : DEFAULT_PRICING_TUNING.tradeLimitShare,
+    // Imports must cost at least the good's value, or importing would undercut every local market.
+    importPremium: Number.isFinite(block.importPremium) && block.importPremium >= 1
+      ? block.importPremium
+      : DEFAULT_PRICING_TUNING.importPremium
   };
 }
 
@@ -113,8 +120,8 @@ function pricingContext(stellarObject, goodName, goodsData, internals = {}) {
     base: good.value,
     idealStock: Math.max(productivityIdealStock(good, productivityModifier), idealStockFloor),
     productionFactor: productionFactorFor(good, productivityModifier),
-    // TODO(M1.2): scale sell prices by the world's wallet health once worlds hold money. Must stay <= 1.
-    walletFactor: 1
+    // A thin wallet lowers what the market pays sellers (D-40). Always <= 1, which round trips rely on.
+    walletFactor: walletFactor(stellarObject, internals)
   };
 }
 
@@ -260,34 +267,44 @@ function quote(stellarObject, goodName, quantity, side, goodsData, internals = {
 }
 
 /**
- * Price buying several goods from one market, each in as many transactions as the per-trade limit needs.
- * Each transaction is priced at the stock the last one left, exactly as a trader buying them one trade
- * after another would pay. Construction uses this for its build-cost goods.
+ * Price of one unit imported from the wider galaxy: `importPremium` × the good's base value, rounded up to
+ * whole credits (D-42). Construction imports what the local market can't supply.
+ * @param {Object} good - Good definition.
+ * @param {Object} [internals={}] - Parsed game_internals.json.
+ * @returns {number} Whole credits per unit.
+ * @example
+ * importUnitPrice(goodsData.refinedMetal, internals); // 135
+ */
+function importUnitPrice(good, internals = {}) {
+  const { importPremium } = getPricingTuning(internals);
+  return Math.ceil(good.value * importPremium - ROUNDING_EPSILON);
+}
+
+/**
+ * Price buying several goods for a world: as much as its own market holds, in as many transactions as the
+ * per-trade limit needs (each priced at the stock the last one left, exactly as a trader buying them one
+ * trade after another would pay), and the shortfall imported from the galaxy at `importUnitPrice()`. A world
+ * without a market imports everything. Construction uses this for its build-cost goods.
  * @param {Object} stellarObject - World with `marketState.inventory` and `productivityModifiers`.
  * @param {Object<string, number>} goods - Units wanted, by good id. Each a positive integer.
  * @param {Object} goodsData - Parsed goods.json.
  * @param {Object} [internals={}] - Parsed game_internals.json.
- * @returns {Object} `{ success: true, total, purchases: [{ goodName, quantity, total }] }`, or
- *   `{ success: false, reason, vars }` where reason is `no_market`, `invalid_quantity` (vars: `{ goodName }`),
- *   `unknown_good` (vars: `{ goodName }`) or `insufficient_stock` (vars: `{ goodName, available, required }`).
- *   Never changes the world.
+ * @returns {Object} `{ success: true, total, localTotal, importTotal, purchases }`, where each purchase is
+ *   `{ goodName, quantity, localQuantity, localTotal, importedQuantity, importTotal, total }`; or
+ *   `{ success: false, reason, vars }` where reason is `invalid_quantity` or `unknown_good` (vars:
+ *   `{ goodName }`). Never changes the world.
  * @example
  * const plan = quotePurchase(world, { refinedMetal: 10 }, goodsData, internals);
- * if (plan.success) console.log(plan.total);
+ * if (plan.success) console.log(plan.localTotal, plan.importTotal);
  */
 function quotePurchase(stellarObject, goods, goodsData, internals = {}) {
-  if (Object.keys(goods || {}).length === 0) {
-    return { success: true, total: 0, purchases: [] };
-  }
-  if (!stellarObject?.marketState) {
-    return { success: false, reason: 'no_market', vars: {} };
-  }
-
   // Price against a copy of the stock, so each transaction sees what the last one left.
-  const inventory = { ...(stellarObject.marketState.inventory || {}) };
-  const scratchWorld = { productivityModifiers: stellarObject.productivityModifiers, marketState: { inventory } };
+  const inventory = { ...(stellarObject?.marketState?.inventory || {}) };
+  const hasMarket = Boolean(stellarObject?.marketState);
+  const scratchWorld = { productivityModifiers: stellarObject?.productivityModifiers, marketState: { inventory } };
   const purchases = [];
-  let total = 0;
+  let localTotal = 0;
+  let importTotal = 0;
 
   for (const [goodName, quantity] of Object.entries(goods || {})) {
     if (!Number.isInteger(quantity) || quantity <= 0) {
@@ -297,25 +314,34 @@ function quotePurchase(stellarObject, goods, goodsData, internals = {}) {
     if (!ctx) {
       return { success: false, reason: 'unknown_good', vars: { goodName } };
     }
-    const available = inventory[goodName] || 0;
-    if (available < quantity) {
-      return { success: false, reason: 'insufficient_stock', vars: { goodName, available, required: quantity } };
-    }
 
+    const localQuantity = hasMarket ? Math.min(quantity, Math.max(0, inventory[goodName] || 0)) : 0;
     const limit = tradeLimit(ctx, internals);
-    let goodTotal = 0;
-    for (let remaining = quantity; remaining > 0;) {
+    let goodLocalTotal = 0;
+    for (let remaining = localQuantity; remaining > 0;) {
       const size = Math.min(limit, remaining);
       const transaction = quote(scratchWorld, goodName, size, 'buy', goodsData, internals);
-      goodTotal += transaction.total;
+      goodLocalTotal += transaction.total;
       inventory[goodName] = transaction.stockAfter;
       remaining -= size;
     }
-    purchases.push({ goodName, quantity, total: goodTotal });
-    total += goodTotal;
+
+    const importedQuantity = quantity - localQuantity;
+    const goodImportTotal = importedQuantity * importUnitPrice(goodsData[goodName], internals);
+    purchases.push({
+      goodName,
+      quantity,
+      localQuantity,
+      localTotal: goodLocalTotal,
+      importedQuantity,
+      importTotal: goodImportTotal,
+      total: goodLocalTotal + goodImportTotal
+    });
+    localTotal += goodLocalTotal;
+    importTotal += goodImportTotal;
   }
 
-  return { success: true, total, purchases };
+  return { success: true, total: localTotal + importTotal, localTotal, importTotal, purchases };
 }
 
 module.exports = {
@@ -329,5 +355,6 @@ module.exports = {
   tradeLimit,
   toWholeCredits,
   quote,
+  importUnitPrice,
   quotePurchase
 };

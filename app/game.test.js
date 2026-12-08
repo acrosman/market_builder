@@ -64,6 +64,7 @@ const STELLAR_PROPS_HTML = `
     <span class="obj-class"></span>
     <span class="obj-owner"></span>
     <span class="obj-value"></span>
+    <span class="obj-wallet"></span>
     <div class="population-section">
       <span class="obj-population"></span>
       <span class="obj-population-limit"></span>
@@ -72,7 +73,6 @@ const STELLAR_PROPS_HTML = `
     </div>
     <div class="buildings-section">
       <span class="obj-building-limit"></span>
-      <span class="obj-building-credits"></span>
       <span class="obj-buildings"></span>
       <div class="construction-list"><span class="obj-construction"></span></div>
     </div>
@@ -137,6 +137,7 @@ async function loadGameJs() {
     calculateCargoMass: jest.fn().mockReturnValue(0),
     loadTemplate: gameHelpers.loadTemplate,
     resolveMessageText: gameHelpers.resolveMessageText,
+    applyMessageLabels: gameHelpers.applyMessageLabels,
     replaceMessageVariables: jest.fn((msg, vars) => {
       return msg.replace(/\{(\w+)\}/g, (match, key) =>
         vars[key] !== undefined ? String(vars[key]) : match
@@ -651,6 +652,18 @@ describe('game.js coordinator', () => {
 
       const nameEl = document.getElementById('game-console').querySelector('.obj-name');
       expect(nameEl.textContent).toBe('Test Planet');
+    });
+
+    test("shows the world's wallet, and 0 for a world without one (M1.2)", async () => {
+      await loadGameJs();
+      const ctx = window.navigationHandlers.init.mock.calls[0][0];
+      const consoleDiv = document.getElementById('game-console');
+
+      await ctx.displayStellarObjectProperties(createMockStellarObject({ wallet: 52816 }));
+      expect(consoleDiv.querySelectorAll('.obj-wallet')[0].textContent).toBe((52816).toLocaleString());
+
+      await ctx.displayStellarObjectProperties(createMockStellarObject());
+      expect(consoleDiv.querySelectorAll('.obj-wallet')[1].textContent).toBe('0');
     });
 
     test('hides population section when no population', async () => {

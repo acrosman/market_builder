@@ -52,6 +52,7 @@
 
     await _ctx.loadModal(companyManagementTitle, './modals/company-management.html', async () => {
       let selectedCompanyName = companyName;
+      let currentLoans = [];
 
       /**
        * Switch the active company tab.
@@ -203,6 +204,76 @@
       }
 
       /**
+       * Fit the loan value field to the chosen action: an amount to pay, the remaining balance (read-only)
+       * for paying off in full, or the loan's repayment rate.
+       * @param {Object} [options={}] - Options.
+       * @param {boolean} [options.clearAmount=false] - Empty the field when switching back to paying an amount.
+       * @returns {Promise<void>}
+       * @example
+       * await syncLoanValueField({ clearAmount: true });
+       */
+      async function syncLoanValueField({ clearAmount = false } = {}) {
+        const action = document.getElementById('company-loan-action-select')?.value || 'pay_amount';
+        const label = document.getElementById('company-loan-value-label');
+        const input = document.getElementById('company-loan-value-input');
+        if (!label || !input) {
+          return;
+        }
+        const loanId = document.getElementById('company-loan-select')?.value;
+        const loan = currentLoans.find(entry => String(entry.id) === loanId);
+
+        const labelKey = action === 'set_rate'
+          ? 'company_management.loans.repayment_rate'
+          : 'company_management.loans.payment_amount';
+        label.dataset.message = labelKey;
+        label.textContent = await _ctx.resolveMessageText(labelKey);
+
+        input.disabled = action === 'pay_off';
+        input.step = action === 'set_rate' ? '0.1' : '1';
+        input.min = action === 'set_rate' ? '0' : '1';
+        if (action === 'pay_off') {
+          input.value = loan ? String(loan.remainingBalance) : '';
+        } else if (action === 'set_rate') {
+          input.value = loan ? String(loan.repaymentRate) : '';
+        } else if (clearAmount) {
+          input.value = '';
+        }
+      }
+
+      /**
+       * Show the result of an action in the company window's status line and in the game console, so it
+       * is seen whichever the player is looking at. Refusals and failures use the error style.
+       * @param {string} text - Localized message.
+       * @param {boolean} [isError=false] - Whether the action was refused or failed.
+       * @returns {void}
+       * @example
+       * showActionResult('You put 500 cr into Acme.', false);
+       */
+      function showActionResult(text, isError = false) {
+        const status = document.getElementById('company-action-message');
+        if (status) {
+          status.textContent = text;
+          status.classList.toggle('is-error', isError);
+          status.classList.remove('hidden');
+        }
+        _ctx.addMessage(text);
+      }
+
+      /**
+       * Hide the status line after an action that has nothing to report.
+       * @returns {void}
+       * @example
+       * clearActionResult();
+       */
+      function clearActionResult() {
+        const status = document.getElementById('company-action-message');
+        if (status) {
+          status.textContent = '';
+          status.classList.add('hidden');
+        }
+      }
+
+      /**
        * Populate modal fields from company management state.
        * @returns {Promise<void>}
        */
@@ -276,8 +347,15 @@
         await renderOwnedStellarObjects(companyState.ownedStellarObjects || []);
         await renderFleetList(companyState.ships || []);
         await renderLoanList(companyState.loans || []);
-        await populateLoanSelect(document.getElementById('company-loan-payment-select'), companyState.loans || []);
-        await populateLoanSelect(document.getElementById('company-loan-repayment-select'), companyState.loans || []);
+        currentLoans = companyState.loans || [];
+        const loanSelect = document.getElementById('company-loan-select');
+        const previousLoanId = loanSelect?.value;
+        await populateLoanSelect(loanSelect, currentLoans);
+        if (loanSelect && currentLoans.some(loan => String(loan.id) === previousLoanId)) {
+          loanSelect.value = previousLoanId;
+        }
+        document.getElementById('company-loan-actions')?.classList.toggle('hidden', currentLoans.length === 0);
+        await syncLoanValueField();
 
         if (typeof _ctx.refreshCompanyManagementButtons === 'function') {
           await _ctx.refreshCompanyManagementButtons();
@@ -346,13 +424,14 @@
             if (result?.success && result.company?.name) {
               // The main process looks companies up by name, so follow a rename.
               selectedCompanyName = result.company.name;
+              clearActionResult();
             } else if (result?.success === false && result.message) {
               // The main process already localized why the name was refused.
-              _ctx.addMessage(result.message);
+              showActionResult(result.message, true);
             }
           } catch (error) {
             window.gameHelpers.logClientError('Error saving company profile:', error);
-            _ctx.addMessage('message:company_management.profile.save_failed');
+            showActionResult(await _ctx.resolveMessageText('company_management.profile.save_failed'), true);
           }
 
           await refreshCompanyState();
@@ -383,43 +462,63 @@
         });
       }
 
+      /**
+       * Run a money action (invest, borrow, repay) and show its localized result in the console.
+       * @param {string} channel - IPC channel.
+       * @param {Object} payload - Request fields, besides the company name.
+       * @returns {Promise<void>}
+       * @example
+       * await runMoneyAction('transfer-to-company', { amount: '500' });
+       */
+      async function runMoneyAction(channel, payload) {
+        try {
+          const result = await _ctx.api.invoke(channel, { companyName: selectedCompanyName, ...payload });
+          if (result?.message) {
+            showActionResult(result.message, result.success === false);
+          }
+        } catch (error) {
+          window.gameHelpers.logClientError(`Error running ${channel}:`, error);
+          showActionResult(await _ctx.resolveMessageText('company_management.results.request_failed'), true);
+        }
+        await refreshCompanyState();
+      }
+
+      const investBtn = document.getElementById('invest-in-company-btn');
+      if (investBtn) {
+        investBtn.addEventListener('click', async () => {
+          const investInput = document.getElementById('company-invest-amount-input');
+          await runMoneyAction('transfer-to-company', { amount: investInput ? investInput.value : '' });
+        });
+      }
+
       const takeCompanyLoanBtn = document.getElementById('take-company-loan-btn');
       if (takeCompanyLoanBtn) {
         takeCompanyLoanBtn.addEventListener('click', async () => {
           const companyLoanAmountInput = document.getElementById('company-loan-amount-input');
-          await _ctx.api.invoke('take-company-loan', {
-            companyName: selectedCompanyName,
+          await runMoneyAction('take-company-loan', {
             amount: companyLoanAmountInput ? companyLoanAmountInput.value : ''
           });
-          await refreshCompanyState();
         });
       }
 
-      const makeCompanyLoanPaymentBtn = document.getElementById('make-company-loan-payment-btn');
-      if (makeCompanyLoanPaymentBtn) {
-        makeCompanyLoanPaymentBtn.addEventListener('click', async () => {
-          const loanSelect = document.getElementById('company-loan-payment-select');
-          const paymentInput = document.getElementById('company-loan-payment-amount-input');
-          await _ctx.api.invoke('make-company-loan-payment', {
-            companyName: selectedCompanyName,
-            loanId: loanSelect ? loanSelect.value : '',
-            amount: paymentInput ? paymentInput.value : ''
-          });
-          await refreshCompanyState();
-        });
-      }
+      document.getElementById('company-loan-select')?.addEventListener('change', () => syncLoanValueField());
+      document.getElementById('company-loan-action-select')
+        ?.addEventListener('change', () => syncLoanValueField({ clearAmount: true }));
 
-      const setCompanyLoanRepaymentBtn = document.getElementById('set-company-loan-repayment-btn');
-      if (setCompanyLoanRepaymentBtn) {
-        setCompanyLoanRepaymentBtn.addEventListener('click', async () => {
-          const loanSelect = document.getElementById('company-loan-repayment-select');
-          const repaymentRateInput = document.getElementById('company-loan-repayment-rate-input');
-          await _ctx.api.invoke('set-company-loan-repayment-rate', {
-            companyName: selectedCompanyName,
-            loanId: loanSelect ? loanSelect.value : '',
-            repaymentRate: repaymentRateInput ? repaymentRateInput.value : ''
-          });
-          await refreshCompanyState();
+      const loanApplyBtn = document.getElementById('company-loan-apply-btn');
+      if (loanApplyBtn) {
+        loanApplyBtn.addEventListener('click', async () => {
+          const loanId = document.getElementById('company-loan-select')?.value || '';
+          const action = document.getElementById('company-loan-action-select')?.value;
+          const value = document.getElementById('company-loan-value-input')?.value || '';
+          if (action === 'set_rate') {
+            await runMoneyAction('set-company-loan-repayment-rate', { loanId, repaymentRate: value });
+          } else if (action === 'pay_off') {
+            // The main process pays whatever remains, so a stale amount on screen can't overpay.
+            await runMoneyAction('make-company-loan-payment', { loanId, payOff: true });
+          } else {
+            await runMoneyAction('make-company-loan-payment', { loanId, amount: value });
+          }
         });
       }
 
@@ -430,8 +529,9 @@
 
   /**
    * Format the build cost text shown in the buildings modal: the build credits, then each good with its
-   * label, and what those goods cost at this market now (or that it can't supply them).
-   * @param {Object} building - Build option from the main process ({ buildCost, goodsCost, goodsTotal }).
+   * label, and what those goods cost now, including any imported from the galaxy because this market is short.
+   * @param {Object} building - Build option from the main process ({ buildCost, goodsCost, goodsTotal,
+   *   goodsImportTotal }).
    * @param {Function} resolveMessageText - Async message resolver.
    * @returns {Promise<string>} Localized build cost string.
    * @example
@@ -452,11 +552,16 @@
     if (building.goodsTotal === null || building.goodsTotal === undefined) {
       return resolveMessageText('construction.menu.cost_goods_unavailable', { credits, goods });
     }
-    return resolveMessageText('construction.menu.cost_goods_total', {
-      credits,
-      goods,
-      goodsTotal: Number(building.goodsTotal).toLocaleString()
-    });
+    const goodsTotal = Number(building.goodsTotal).toLocaleString();
+    if (Number(building.goodsImportTotal) > 0) {
+      return resolveMessageText('construction.menu.cost_goods_imported', {
+        credits,
+        goods,
+        goodsTotal,
+        importTotal: Number(building.goodsImportTotal).toLocaleString()
+      });
+    }
+    return resolveMessageText('construction.menu.cost_goods_total', { credits, goods, goodsTotal });
   }
 
   /**

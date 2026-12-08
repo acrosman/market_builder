@@ -1,6 +1,12 @@
 const { StellarObject } = require('./stellarObject');
 const { loadContent } = require('./contentCache');
 const { quotePurchase, pricingContext, unitPrice } = require('./pricing');
+const { Money } = require('./economy/money');
+const { Reserve } = require('./economy/reserve');
+const { Corporation } = require('./corporation');
+const { Trader } = require('./trader');
+const { createConstructionPayment } = require('./economy/companyFinance');
+const { giveCredits } = require('./testFixtures');
 
 const goodsData = loadContent('goods', 'data/default/en-us');
 const pricing = { goodsData, internals: {} };
@@ -463,14 +469,25 @@ describe('StellarObject', () => {
       }));
     });
 
-    test('gives a null goods total when the market cannot supply the goods', () => {
+    test('prices goods the market lacks as galaxy imports', () => {
       const obj = new StellarObject(1, 'Planet', 'Earth-like', 5, mockTypeDetails, 'Test Planet');
       obj.marketState = { inventory: {} };
 
       const options = obj.getBuildableBuildingOptions(mockBuildingsData, goodsData);
+      const mine = options.find(option => option.type === 'Mine');
 
-      expect(options.find(option => option.type === 'Mine').goodsTotal).toBeNull();
+      expect(mine.goodsTotal).toBe(10 * 135);
+      expect(mine.goodsImportTotal).toBe(10 * 135);
       expect(options.find(option => option.type === 'Warehouse').goodsTotal).toBe(0);
+    });
+
+    test('gives null goods totals only when a cost names an unknown good', () => {
+      const obj = new StellarObject(1, 'Planet', 'Earth-like', 5, mockTypeDetails, 'Test Planet');
+      const buildings = { ...mockBuildingsData, Mine: { ...mockBuildingsData.Mine, buildCost: { ticks: 10, credits: 500, goods: { metal: 10 } } } };
+
+      const mine = obj.getBuildableBuildingOptions(buildings, goodsData).find(option => option.type === 'Mine');
+      expect(mine.goodsTotal).toBeNull();
+      expect(mine.goodsImportTotal).toBeNull();
     });
   });
 
@@ -539,20 +556,51 @@ describe('StellarObject', () => {
       return quotePurchase(obj, { refinedMetal: 10 }, goodsData).total;
     }
 
-    test('queues construction, pays the build credits plus the goods at the market price, and takes the goods', () => {
+    /**
+     * A payment from a company with this much cash (and optionally a player to top it up), through one Money.
+     * @param {number} companyCash - Company's cash.
+     * @param {Object} [options={}] - Options.
+     * @param {number} [options.playerCredits=0] - Player's credits.
+     * @param {Function} [options.getMessage] - Message resolver.
+     * @returns {{money: Money, company: Corporation, player: Trader, galaxy: Reserve, payment: Object}} Parts.
+     */
+    function createFundedPayment(companyCash, { playerCredits = 0, getMessage } = {}) {
+      const money = new Money();
+      const company = new Corporation('Builder Co', '', true);
+      const player = new Trader('captain', 5, 'Shuttle', 0);
+      const galaxy = new Reserve('galaxy');
+      if (companyCash > 0) giveCredits(company, companyCash, money);
+      if (playerCredits > 0) giveCredits(player, playerCredits, money);
+      const payment = createConstructionPayment({ money, company, player, galaxy, getMessage });
+      return { money, company, player, galaxy, payment };
+    }
+
+    test('queues construction, pays the build credits plus the goods to the world, and takes the goods', () => {
       const obj = createBuildSite();
       const goodsCost = mineGoodsCost(obj);
       expect(goodsCost).toBe(600); // 10 units at 60 (ideal 160, stock 200, made well)
-      obj.buildingCredits = 500 + goodsCost + 50;
+      const { money, company, player, galaxy, payment } = createFundedPayment(500 + goodsCost + 50);
 
-      const result = obj.constructBuilding('Mine', mockBuildingsData, {}, pricing);
+      const result = obj.constructBuilding('Mine', mockBuildingsData, payment, pricing);
 
       expect(result).toEqual({
-        success: true, buildingType: 'Mine', buildingLabel: 'Mine', ticksRemaining: 10, goodsCost: 600, totalCost: 1100
+        success: true, buildingType: 'Mine', buildingLabel: 'Mine', ticksRemaining: 10, goodsCost: 600, importCost: 0, totalCost: 1100
       });
       expect(obj.buildingsUnderConstruction).toEqual([{ type: 'Mine', ticksRemaining: 10 }]);
-      expect(obj.buildingCredits).toBe(50);
+      expect(company.getBalance()).toBe(50);
+      expect(obj.getBalance()).toBe(1100);
       expect(obj.marketState.inventory.refinedMetal).toBe(190);
+      expect(money.audit({ all: [company, player, galaxy, obj] }).balanced).toBe(true);
+    });
+
+    test('world building credits no longer pay for anything (D-41)', () => {
+      const obj = createBuildSite();
+      obj.buildingCredits = 100000;
+
+      const result = obj.constructBuilding('Mine', mockBuildingsData, createFundedPayment(0).payment, pricing);
+
+      expect(result).toEqual({ success: false, reason: 'Not enough credits to build here. Need 1100 cr, have 0 cr' });
+      expect(obj.buildingCredits).toBe(100000);
     });
 
     test('buys in as many transactions as the per-trade limit needs, each at the price the last left', () => {
@@ -561,88 +609,91 @@ describe('StellarObject', () => {
       const flatPrice = Math.ceil(unitPrice(20, pricingContext(obj, 'refinedMetal', goodsData), 'buy')) * 10;
       const goodsCost = mineGoodsCost(obj);
       expect(goodsCost).toBeGreaterThan(flatPrice);
-      obj.buildingCredits = 500 + goodsCost;
+      const { company, payment } = createFundedPayment(500 + goodsCost);
 
-      expect(obj.constructBuilding('Mine', mockBuildingsData, {}, pricing).success).toBe(true);
-      expect(obj.buildingCredits).toBe(0);
+      expect(obj.constructBuilding('Mine', mockBuildingsData, payment, pricing).success).toBe(true);
+      expect(company.getBalance()).toBe(0);
       expect(obj.marketState.inventory.refinedMetal).toBe(10);
     });
 
-    test('refuses when the market lacks the goods, naming the good by its label (no imports until M1.2)', () => {
+    test('imports what the market lacks from the galaxy at 1.5x base value (D-42)', () => {
       const obj = createBuildSite({ stock: 5 });
-      obj.buildingCredits = 100000;
+      const plan = quotePurchase(obj, { refinedMetal: 10 }, goodsData);
+      expect(plan.importTotal).toBe(5 * 135);
+      const { money, company, player, galaxy, payment } = createFundedPayment(100000);
 
-      const result = obj.constructBuilding('Mine', mockBuildingsData, {}, pricing);
+      const result = obj.constructBuilding('Mine', mockBuildingsData, payment, pricing);
 
-      expect(result.success).toBe(false);
-      expect(result.reason).toBe('Insufficient Refined Metal at this location. Need 10, have 5');
-      expect(obj.buildingsUnderConstruction).toEqual([]);
-      expect(obj.marketState.inventory.refinedMetal).toBe(5);
+      expect(result).toEqual(expect.objectContaining({ success: true, importCost: 675, totalCost: 500 + plan.total }));
+      expect(obj.marketState.inventory.refinedMetal).toBeUndefined(); // sold out, so removed from the market
+      expect(galaxy.getBalance()).toBe(675);
+      expect(obj.getBalance()).toBe(500 + plan.localTotal);
+      expect(money.audit({ all: [company, player, galaxy, obj] }).balanced).toBe(true);
     });
 
-    test('refuses when there is no market to buy the goods from', () => {
+    test('a world without a market imports every good', () => {
       const obj = createBuildSite();
       obj.marketState = null;
-      obj.buildingCredits = 100000;
+      const { galaxy, payment } = createFundedPayment(100000);
 
-      expect(obj.constructBuilding('Mine', mockBuildingsData, {}, pricing).reason)
-        .toBe('This location has no market to buy building materials from');
+      expect(obj.constructBuilding('Mine', mockBuildingsData, payment, pricing).success).toBe(true);
+      expect(galaxy.getBalance()).toBe(10 * 135);
+      expect(obj.getBalance()).toBe(500);
     });
 
-    test('refuses when the credits cover the build cost but not the goods', () => {
+    test('refuses when the credits cover the build cost but not the goods, and changes nothing', () => {
       const obj = createBuildSite();
-      obj.buildingCredits = 500 + mineGoodsCost(obj) - 1;
+      const { company, payment } = createFundedPayment(500 + mineGoodsCost(obj) - 1);
 
-      const result = obj.constructBuilding('Mine', mockBuildingsData, {}, pricing);
+      const result = obj.constructBuilding('Mine', mockBuildingsData, payment, pricing);
 
       expect(result.success).toBe(false);
       expect(result.reason).toBe('Not enough credits to build here. Need 1100 cr, have 1099 cr');
-      expect(obj.buildingCredits).toBe(1099);
+      expect(company.getBalance()).toBe(1099);
+      expect(obj.getBalance()).toBe(0);
       expect(obj.marketState.inventory.refinedMetal).toBe(200);
     });
 
     test('refuses a building whose cost names something that is not a good', () => {
       const obj = createBuildSite();
-      obj.buildingCredits = 100000;
       const buildings = { ...mockBuildingsData, Mine: { ...mockBuildingsData.Mine, buildCost: { ticks: 10, credits: 500, goods: { metal: 10 } } } };
 
-      expect(obj.constructBuilding('Mine', buildings, {}, pricing).reason).toBe('Unknown building material: metal');
+      expect(obj.constructBuilding('Mine', buildings, createFundedPayment(100000).payment, pricing).reason)
+        .toBe('Unknown building material: metal');
     });
 
     test('a building without goods needs no market', () => {
       const obj = createBuildSite();
       obj.marketState = null;
-      obj.buildingCredits = 500;
+      const { company, payment } = createFundedPayment(500);
 
-      expect(obj.constructBuilding('Warehouse', mockBuildingsData, {}, pricing).success).toBe(true);
-      expect(obj.buildingCredits).toBe(0);
+      expect(obj.constructBuilding('Warehouse', mockBuildingsData, payment, pricing).success).toBe(true);
+      expect(company.getBalance()).toBe(0);
     });
 
-    test('allows external credits to fund construction when local credits are low', () => {
+    test("tops up the company from the player's credits with an explicit owner investment", () => {
       const obj = createBuildSite();
-      const spendCredits = jest.fn(() => true);
-      obj.buildingCredits = 0;
+      const { money, company, player, galaxy, payment } = createFundedPayment(600, { playerCredits: 1000 });
 
-      const result = obj.constructBuilding('Mine', mockBuildingsData, { availableCredits: 2000, spendCredits }, pricing);
+      const result = obj.constructBuilding('Mine', mockBuildingsData, payment, pricing);
 
       expect(result.success).toBe(true);
-      expect(obj.buildingsUnderConstruction).toEqual([{ type: 'Mine', ticksRemaining: 10 }]);
-      expect(obj.marketState.inventory.refinedMetal).toBe(190);
-      expect(spendCredits).toHaveBeenCalledWith(1100);
+      expect(company.getBalance()).toBe(0);
+      expect(player.getBalance()).toBe(500);
+      expect(money.transferredByReason).toEqual({ owner_investment: 500, construction: 1100 });
+      expect(money.audit({ all: [company, player, galaxy, obj] }).balanced).toBe(true);
     });
 
-    test('leaves local credits, the queue and the stock unchanged when external funding fails', () => {
+    test('leaves the queue and the stock unchanged when the payment fails', () => {
       const obj = createBuildSite();
-      obj.buildingCredits = 200;
       obj.buildingsUnderConstruction = [{ type: 'Warehouse', ticksRemaining: 3 }];
 
       const result = obj.constructBuilding('Mine', mockBuildingsData, {
         availableCredits: 2000,
-        spendCredits: jest.fn(() => false)
+        pay: jest.fn(() => false)
       }, pricing);
 
       expect(result.success).toBe(false);
-      expect(obj.buildingCredits).toBe(200);
       expect(obj.buildingsUnderConstruction).toEqual([{ type: 'Warehouse', ticksRemaining: 3 }]);
       expect(obj.marketState.inventory.refinedMetal).toBe(200);
     });
@@ -652,41 +703,40 @@ describe('StellarObject', () => {
       ['under construction', (obj) => { obj.buildingsUnderConstruction = [{ type: 'Mine', ticksRemaining: 4 }]; }]
     ])('refuses a second building of a type that is already %s', (_state, setup) => {
       const obj = createBuildSite();
-      obj.buildingCredits = 100000;
+      const { company, payment } = createFundedPayment(100000);
       setup(obj);
 
-      const result = obj.constructBuilding('Mine', mockBuildingsData, {}, pricing);
+      const result = obj.constructBuilding('Mine', mockBuildingsData, payment, pricing);
 
       expect(result).toEqual({ success: false, reason: 'Mine is already built here' });
       expect(obj.marketState.inventory.refinedMetal).toBe(200);
-      expect(obj.buildingCredits).toBe(100000);
+      expect(company.getBalance()).toBe(100000);
     });
 
     test('refuses buildings marked not buildable', () => {
       const obj = createBuildSite();
-      obj.buildingCredits = 100000;
 
-      expect(obj.constructBuilding('Bank', mockBuildingsData, {}, pricing).reason).toBe('Bank is not supported here');
+      expect(obj.constructBuilding('Bank', mockBuildingsData, createFundedPayment(100000).payment, pricing).reason)
+        .toBe('Bank is not supported here');
     });
 
     test('uses the message resolver for every refusal', () => {
-      const obj = createBuildSite({ stock: 0 });
+      const obj = createBuildSite();
       const getMessage = jest.fn((key) => `localized:${key}`);
 
-      expect(obj.constructBuilding('Mine', mockBuildingsData, { getMessage }, pricing).reason)
-        .toBe('localized:construction.reasons.insufficient_good');
+      expect(obj.constructBuilding('Mine', mockBuildingsData, createFundedPayment(0, { getMessage }).payment, pricing).reason)
+        .toBe('localized:construction.reasons.insufficient_building_credits');
       expect(getMessage).toHaveBeenCalledWith(
-        'construction.reasons.insufficient_good',
-        { goodName: 'Refined Metal', requiredQuantity: 10, availableQuantity: 0 },
+        'construction.reasons.insufficient_building_credits',
+        { requiredCredits: 1100, availableCredits: 0 },
         expect.any(String)
       );
     });
 
     test('building completion should occur only after required ticks elapse', () => {
       const obj = createBuildSite();
-      obj.buildingCredits = 2000;
 
-      const result = obj.constructBuilding('Mine', mockBuildingsData, {}, pricing);
+      const result = obj.constructBuilding('Mine', mockBuildingsData, createFundedPayment(2000).payment, pricing);
       expect(result.success).toBe(true);
       expect(obj.buildingsUnderConstruction[0].ticksRemaining).toBe(10);
 

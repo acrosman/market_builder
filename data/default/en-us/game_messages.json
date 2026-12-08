@@ -144,6 +144,7 @@
     "insufficient_credits": "Insufficient credits. Need {total} credits",
     "insufficient_cargo_space": "Insufficient cargo space. Need {cargoNeeded} tons, only {availableSpace} available",
     "insufficient_cargo": "You only have {available} units",
+    "market_cannot_afford": "{objectName}'s traders can't pay {total} cr for that. They have {available} cr.",
     "buy_success": "Bought {quantity} units of {goodName} at {unitPrice} cr/unit for {total} credits",
     "sell_success": "Sold {quantity} units of {goodName} at {unitPrice} cr/unit for {total} credits",
     "exceeds_trade_limit": "This market trades at most {limit} units per transaction"
@@ -186,10 +187,8 @@
     "reasons": {
       "unknown_building_type": "Unknown building type",
       "unsupported_building": "{buildingType} is not supported here",
-      "insufficient_good": "Insufficient {goodName} at this location. Need {requiredQuantity}, have {availableQuantity}",
       "insufficient_building_credits": "Not enough credits to build here. Need {requiredCredits} cr, have {availableCredits} cr",
       "already_built": "{buildingType} is already built here",
-      "no_market": "This location has no market to buy building materials from",
       "unknown_good": "Unknown building material: {goodName}",
       "building_limit_reached": "Building limit reached or cannot construct building",
       "not_docked_or_landed": "You must be docked or landed to build",
@@ -208,7 +207,8 @@
       "cost_with_goods": "{credits} cr, {goods}",
       "cost_good": "{quantity} {goodName}",
       "cost_goods_total": "{credits} cr, {goods} (about {goodsTotal} cr here)",
-      "cost_goods_unavailable": "{credits} cr, {goods} (not enough here)",
+      "cost_goods_imported": "{credits} cr, {goods} (about {goodsTotal} cr, {importTotal} cr of it imported)",
+      "cost_goods_unavailable": "{credits} cr, {goods} (price unknown)",
       "no_benefits": "No direct production bonuses",
       "benefits": {
         "storage": "Storage +{amount}",
@@ -259,7 +259,22 @@
       "dividend_rate": "Dividend Rate (%):",
       "set_dividend": "Set Dividend Rate",
       "issue_shares": "Issue Shares:",
-      "issue_shares_action": "Issue Shares"
+      "issue_shares_action": "Issue Shares",
+      "invest": "Invest Your Credits:",
+      "invest_action": "Invest"
+    },
+    "results": {
+      "invalid_amount": "Enter a whole number of credits greater than 0.",
+      "insufficient_credits": "You only have {available} cr.",
+      "insufficient_cash": "{companyName} only has {available} cr.",
+      "bank_reserves_short": "The bank can lend at most {available} cr right now.",
+      "unknown_loan": "That loan was not found.",
+      "invested": "You put {amount} cr into {companyName}.",
+      "loan_taken": "{companyName} borrowed {amount} cr from the bank.",
+      "loan_repaid": "{companyName} repaid {amount} cr to the bank.",
+      "request_failed": "The request could not be completed.",
+      "invalid_rate": "Enter a repayment rate of 0% or more.",
+      "rate_set": "Loan #{loanId} will repay {rate}% at a time."
     },
     "loans": {
       "heading": "Loan Management",
@@ -271,9 +286,14 @@
       "outstanding_loans": "Outstanding Loans",
       "loan_label": "Loan:",
       "payment_amount": "Payment:",
-      "make_payment": "Make Payment",
       "repayment_rate": "Repayment Rate (%):",
-      "set_repayment_rate": "Set Repayment Rate",
+      "action_label": "Action:",
+      "actions": {
+        "pay_amount": "Pay an amount",
+        "pay_off": "Pay off in full",
+        "set_rate": "Set repayment rate"
+      },
+      "apply": "Apply",
       "none_outstanding": "No outstanding loans.",
       "loan_option": "Loan #{loanId} ({balance})",
       "loan_line": "Loan #{loanId} | Principal: {principal} | Remaining: {remaining} | Interest: {interestRate}% | Repayment: {repaymentRate}%"
@@ -285,6 +305,28 @@
   },
   "settings": {
     "not_implemented": "Game Settings feature is not yet implemented."
+  },
+  "properties": {
+    "heading": "Properties",
+    "type": "Type:",
+    "class": "Class:",
+    "owner": "Owner:",
+    "value": "Value:",
+    "wallet": "Wallet:",
+    "credits_unit": "credits",
+    "population": "Population:",
+    "growth_rate": "Growth Rate:",
+    "building_limit": "Building Limit:",
+    "buildings": "Buildings:",
+    "under_construction": "Under Construction:",
+    "capabilities": "Capabilities:",
+    "fighters": "Fighters:",
+    "productivity": "Productivity -",
+    "metal": "Metal:",
+    "food": "Food:",
+    "chemicals": "Chemicals:",
+    "energy": "Energy:",
+    "market_inventory": "Market Inventory:"
   },
   "new_game": {
     "window_title": "New Universe - Universe Market Builder",

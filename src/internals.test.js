@@ -9,6 +9,8 @@ describe('internals', () => {
     jest.restoreAllMocks();
   });
 
+  afterEach(() => jest.restoreAllMocks());
+
   afterAll(() => clearContentCache());
 
   test('loads the shipped file from outside the language pack', () => {
@@ -38,8 +40,14 @@ describe('internals', () => {
   });
 
   test('returns an empty object when the file cannot be read', () => {
-    jest.spyOn(fs, 'readFileSync').mockImplementation(() => {
-      throw new Error('ENOENT');
+    // Fail only the internals file. Logging the error formats its stack trace, which reads source maps
+    // through readFileSync; failing every read made the suite flaky.
+    const realReadFileSync = fs.readFileSync;
+    jest.spyOn(fs, 'readFileSync').mockImplementation((file, ...args) => {
+      if (String(file).includes(INTERNALS_FILE)) {
+        throw new Error('ENOENT');
+      }
+      return realReadFileSync(file, ...args);
     });
     expect(loadInternals()).toEqual({});
   });

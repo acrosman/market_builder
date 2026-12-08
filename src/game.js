@@ -5,12 +5,14 @@ const { NPC } = require('./npc');
 const { Market } = require('./market');
 const { getLocalizedGameMessage } = require('./gameMessages');
 const { createLogger } = require('./logger');
-const { createConstructionCreditSupport } = require('./stellarObject');
 const { loadContent } = require('./contentCache');
 const { loadInternals } = require('./internals');
 const { loadPassengers, unloadPassengers } = require('./passengers');
 const navigation = require('./navigation');
 const { applyStartingPackage } = require('./startingPackage');
+const { createGameMoney, assertGameMoney, getMoneyHolders, auditMoney } = require('./economy/gameMoney');
+const { openBooks } = require('./economy/openBooks');
+const { createConstructionPayment } = require('./economy/companyFinance');
 
 const logger = createLogger('Game');
 
@@ -98,7 +100,70 @@ class Game {
     this.ticks = 0; // Track game time in ticks
     this.exploredSystems = []; // List of system ids the player has explored
     this.eventBus = new EventBus(); // Event system for tick events
-    this.market = new Market(universe, settings, internals); // Market management
+    this.market = new Market(universe, settings, internals, () => this.getMoney()); // Market management
+    this.economy = createGameMoney(); // Money totals, bank and galaxy (src/economy/gameMoney.js)
+  }
+
+  /**
+   * The game's money: the only way balances change. See `src/economy/money.js`.
+   * @returns {Money} Money for this game.
+   * @example
+   * game.getMoney().transfer(player, company, 500, REASONS.OWNER_INVESTMENT);
+   */
+  getMoney() {
+    return this.economy.money;
+  }
+
+  /**
+   * The bank's reserve: the source of all lending.
+   * @returns {Reserve} Bank reserve.
+   * @example
+   * const reserves = game.getBank().getBalance();
+   */
+  getBank() {
+    return this.economy.bank;
+  }
+
+  /**
+   * The wider galaxy's reserve: paid for construction imports.
+   * @returns {Reserve} Galaxy reserve.
+   * @example
+   * const galaxy = game.getGalaxy();
+   */
+  getGalaxy() {
+    return this.economy.galaxy;
+  }
+
+  /**
+   * Adopt a saved money state. Only `loadGame()` calls this. See `src/economy/gameMoney.js`.
+   * @param {{money: Money, bank: Reserve, galaxy: Reserve}} state - From `restoreGameMoney()`.
+   * @returns {void}
+   * @throws {TypeError} When any part is the wrong type.
+   * @example
+   * game.restoreMoney(restoreGameMoney(saveData));
+   */
+  restoreMoney(state) {
+    this.economy = assertGameMoney(state);
+  }
+
+  /**
+   * Every money holder, grouped by kind. See `src/economy/gameMoney.js`.
+   * @returns {Object<string, Object[]>} Holders by kind.
+   * @example
+   * const holders = game.getMoneyHolders();
+   */
+  getMoneyHolders() {
+    return getMoneyHolders(this);
+  }
+
+  /**
+   * Check money conservation for this game. See `src/economy/gameMoney.js`.
+   * @returns {Object} Audit result.
+   * @example
+   * expect(game.auditMoney().balanced).toBe(true);
+   */
+  auditMoney() {
+    return auditMoney(this);
   }
 
   /**
@@ -422,6 +487,9 @@ class Game {
       this.addNPC(new NPC(system.id, 'trader', system.id));
     });
 
+    // Endow every opening balance: traders, world wallets, bank and galaxy (company cash came above)
+    openBooks(this);
+
     // Initialize market prices and quantities
     this.getMarket().initializeMarkets();
 
@@ -621,13 +689,14 @@ class Game {
       };
     }
 
-    const creditSupport = createConstructionCreditSupport(
-      stellarObject,
-      this.getPlayer(),
-      this.getCorporations(),
-      (messageKey, vars = {}, fallback = '') => this.getMessage(messageKey, vars, fallback)
-    );
-    const buildResult = stellarObject.constructBuilding(buildingType, this.getBuildingsData(), creditSupport, {
+    const payment = createConstructionPayment({
+      money: this.getMoney(),
+      company: stellarObject.findControllingCorporation(this.getPlayer(), this.getCorporations()),
+      player: this.getPlayer(),
+      galaxy: this.getGalaxy(),
+      getMessage: (messageKey, vars = {}, fallback = '') => this.getMessage(messageKey, vars, fallback)
+    });
+    const buildResult = stellarObject.constructBuilding(buildingType, this.getBuildingsData(), payment, {
       goodsData: this.getMarket().getGoodsData(),
       internals: this.getInternals()
     });
