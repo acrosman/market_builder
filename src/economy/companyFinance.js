@@ -116,17 +116,17 @@ function takeCompanyLoan(money, bank, company, amount) {
  * @param {Object} company - The paying company.
  * @param {number} loanId - Loan identifier.
  * @param {*} amount - Credits, a positive whole number.
- * @returns {{success: boolean, reason?: string, vars?: Object}} `invalid_amount`, `unknown_loan` or
- *   `insufficient_cash` (vars: `{ available }`) when refused.
+ * @returns {{success: boolean, reason?: string, vars?: Object}} `unknown_loan`, `invalid_amount` or
+ *   `insufficient_cash` (vars: `{ available }`) when refused, checked in that order.
  * @example
  * repayCompanyLoan(money, bank, company, 1, 500);
  */
 function repayCompanyLoan(money, bank, company, loanId, amount) {
-  if (!isWholeCredits(amount)) {
-    return { success: false, reason: 'invalid_amount', vars: {} };
-  }
   if (!company.findLoan(loanId)) {
     return { success: false, reason: 'unknown_loan', vars: {} };
+  }
+  if (!isWholeCredits(amount)) {
+    return { success: false, reason: 'invalid_amount', vars: {} };
   }
   const result = money.transfer(company, bank, amount, REASONS.LOAN_REPAYMENT);
   if (!result.success) {

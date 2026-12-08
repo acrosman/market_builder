@@ -151,7 +151,8 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - Tuning is the `money` block of `data/game_internals.json`
 
 - **src/ipc/companyHandlers.js** - `registerCompanyHandlers(deps)`: `transfer-to-company`, `take-company-loan`,
-  `make-company-loan-payment`, with localized `company_management.results.*` messages. The other company
+  `make-company-loan-payment` (`payOff: true` pays what remains, read in the main process),
+  `set-company-loan-repayment-rate`, with localized `company_management.results.*` messages. The other company
   handlers move here in M1.8 (#50)
 
 - **src/persistence.js** - Save and load

@@ -272,7 +272,9 @@
       "invested": "You put {amount} cr into {companyName}.",
       "loan_taken": "{companyName} borrowed {amount} cr from the bank.",
       "loan_repaid": "{companyName} repaid {amount} cr to the bank.",
-      "request_failed": "The request could not be completed."
+      "request_failed": "The request could not be completed.",
+      "invalid_rate": "Enter a repayment rate of 0% or more.",
+      "rate_set": "Loan #{loanId} will repay {rate}% at a time."
     },
     "loans": {
       "heading": "Loan Management",
@@ -284,9 +286,14 @@
       "outstanding_loans": "Outstanding Loans",
       "loan_label": "Loan:",
       "payment_amount": "Payment:",
-      "make_payment": "Make Payment",
       "repayment_rate": "Repayment Rate (%):",
-      "set_repayment_rate": "Set Repayment Rate",
+      "action_label": "Action:",
+      "actions": {
+        "pay_amount": "Pay an amount",
+        "pay_off": "Pay off in full",
+        "set_rate": "Set repayment rate"
+      },
+      "apply": "Apply",
       "none_outstanding": "No outstanding loans.",
       "loan_option": "Loan #{loanId} ({balance})",
       "loan_line": "Loan #{loanId} | Principal: {principal} | Remaining: {remaining} | Interest: {interestRate}% | Repayment: {repaymentRate}%"

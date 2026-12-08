@@ -91,11 +91,63 @@ describe('company money handlers', () => {
     expect(game.auditMoney().balanced).toBe(true);
   });
 
+  test('make-company-loan-payment with payOff pays exactly what remains and closes the loan', () => {
+    const { game, company, handlers } = setup();
+    const { loan } = handlers['take-company-loan']({}, { companyName: company.name, amount: '5000' });
+    handlers['make-company-loan-payment']({}, { companyName: company.name, loanId: String(loan.id), amount: '1200' });
+    const cash = company.getBalance();
+
+    const result = handlers['make-company-loan-payment']({}, { companyName: company.name, loanId: String(loan.id), payOff: true, amount: '999999' });
+
+    expect(result).toEqual(expect.objectContaining({ success: true, message: `${company.name} repaid 3800 cr to the bank.` }));
+    expect(company.getBalance()).toBe(cash - 3800);
+    expect(company.loans).toEqual([]);
+    expect(game.auditMoney().balanced).toBe(true);
+  });
+
+  test('paying off an unknown loan is refused', () => {
+    const { company, handlers } = setup();
+    expect(handlers['make-company-loan-payment']({}, { companyName: company.name, loanId: '9', payOff: true }))
+      .toEqual(expect.objectContaining({ success: false, reason: 'unknown_loan' }));
+  });
+
+  test('set-company-loan-repayment-rate stores the rate, moves no money, and says so', () => {
+    const { game, company, handlers } = setup();
+    const { loan } = handlers['take-company-loan']({}, { companyName: company.name, amount: '5000' });
+    const cash = company.getBalance();
+
+    const result = handlers['set-company-loan-repayment-rate']({}, { companyName: company.name, loanId: String(loan.id), repaymentRate: '2.5' });
+
+    expect(result).toEqual(expect.objectContaining({ success: true, message: `Loan #${loan.id} will repay 2.5% at a time.` }));
+    expect(company.findLoan(loan.id).repaymentRate).toBe(2.5);
+    expect(company.getBalance()).toBe(cash);
+    expect(game.auditMoney().balanced).toBe(true);
+  });
+
+  test.each([
+    ['-1', 'invalid_rate', 'Enter a repayment rate of 0% or more.'],
+    ['', 'invalid_rate', 'Enter a repayment rate of 0% or more.'],
+    ['abc', 'invalid_rate', 'Enter a repayment rate of 0% or more.']
+  ])('set-company-loan-repayment-rate refuses %p', (repaymentRate, reason, message) => {
+    const { company, handlers } = setup();
+    const { loan } = handlers['take-company-loan']({}, { companyName: company.name, amount: '5000' });
+    expect(handlers['set-company-loan-repayment-rate']({}, { companyName: company.name, loanId: String(loan.id), repaymentRate }))
+      .toEqual(expect.objectContaining({ success: false, reason, message }));
+    expect(company.findLoan(loan.id).repaymentRate).toBe(0);
+  });
+
+  test('set-company-loan-repayment-rate refuses an unknown loan', () => {
+    const { company, handlers } = setup();
+    expect(handlers['set-company-loan-repayment-rate']({}, { companyName: company.name, loanId: '9', repaymentRate: '1' }))
+      .toEqual(expect.objectContaining({ success: false, reason: 'unknown_loan', message: 'That loan was not found.' }));
+  });
+
   test('every handler refuses an unknown company or no game', () => {
     const { handlers } = setup();
     expect(handlers['transfer-to-company']({}, { companyName: 'Nobody', amount: '1' })).toEqual({ success: false });
     expect(handlers['take-company-loan']({}, { companyName: 'Nobody', amount: '1' })).toEqual({ success: false });
     expect(handlers['make-company-loan-payment']({}, { companyName: 'Nobody', loanId: '1', amount: '1' })).toEqual({ success: false });
+    expect(handlers['set-company-loan-repayment-rate']({}, { companyName: 'Nobody', loanId: '1', repaymentRate: '1' })).toEqual({ success: false });
 
     const noGame = {};
     registerCompanyHandlers({

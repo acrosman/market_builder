@@ -411,12 +411,7 @@ describe('windowManager IPC registration', () => {
     expect(context.handleHandlers['take-company-loan']).toEqual(expect.any(Function));
     expect(context.handleHandlers['make-company-loan-payment']).toEqual(expect.any(Function));
     expect(context.handleHandlers['transfer-to-company']).toEqual(expect.any(Function));
-
-    expect(context.handleHandlers['set-company-loan-repayment-rate']({}, {
-      companyName: 'Renamed Corp',
-      loanId: '7',
-      repaymentRate: '0.04'
-    }).success).toBe(true);
+    expect(context.handleHandlers['set-company-loan-repayment-rate']).toEqual(expect.any(Function));
 
     expect(context.handleHandlers['update-company-profile']({}, { currentName: 'Missing' }))
       .toEqual({ success: false });

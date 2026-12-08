@@ -52,6 +52,7 @@
 
     await _ctx.loadModal(companyManagementTitle, './modals/company-management.html', async () => {
       let selectedCompanyName = companyName;
+      let currentLoans = [];
 
       /**
        * Switch the active company tab.
@@ -203,6 +204,43 @@
       }
 
       /**
+       * Fit the loan value field to the chosen action: an amount to pay, the remaining balance (read-only)
+       * for paying off in full, or the loan's repayment rate.
+       * @param {Object} [options={}] - Options.
+       * @param {boolean} [options.clearAmount=false] - Empty the field when switching back to paying an amount.
+       * @returns {Promise<void>}
+       * @example
+       * await syncLoanValueField({ clearAmount: true });
+       */
+      async function syncLoanValueField({ clearAmount = false } = {}) {
+        const action = document.getElementById('company-loan-action-select')?.value || 'pay_amount';
+        const label = document.getElementById('company-loan-value-label');
+        const input = document.getElementById('company-loan-value-input');
+        if (!label || !input) {
+          return;
+        }
+        const loanId = document.getElementById('company-loan-select')?.value;
+        const loan = currentLoans.find(entry => String(entry.id) === loanId);
+
+        const labelKey = action === 'set_rate'
+          ? 'company_management.loans.repayment_rate'
+          : 'company_management.loans.payment_amount';
+        label.dataset.message = labelKey;
+        label.textContent = await _ctx.resolveMessageText(labelKey);
+
+        input.disabled = action === 'pay_off';
+        input.step = action === 'set_rate' ? '0.1' : '1';
+        input.min = action === 'set_rate' ? '0' : '1';
+        if (action === 'pay_off') {
+          input.value = loan ? String(loan.remainingBalance) : '';
+        } else if (action === 'set_rate') {
+          input.value = loan ? String(loan.repaymentRate) : '';
+        } else if (clearAmount) {
+          input.value = '';
+        }
+      }
+
+      /**
        * Show the result of an action in the company window's status line and in the game console, so it
        * is seen whichever the player is looking at. Refusals and failures use the error style.
        * @param {string} text - Localized message.
@@ -309,8 +347,15 @@
         await renderOwnedStellarObjects(companyState.ownedStellarObjects || []);
         await renderFleetList(companyState.ships || []);
         await renderLoanList(companyState.loans || []);
-        await populateLoanSelect(document.getElementById('company-loan-payment-select'), companyState.loans || []);
-        await populateLoanSelect(document.getElementById('company-loan-repayment-select'), companyState.loans || []);
+        currentLoans = companyState.loans || [];
+        const loanSelect = document.getElementById('company-loan-select');
+        const previousLoanId = loanSelect?.value;
+        await populateLoanSelect(loanSelect, currentLoans);
+        if (loanSelect && currentLoans.some(loan => String(loan.id) === previousLoanId)) {
+          loanSelect.value = previousLoanId;
+        }
+        document.getElementById('company-loan-actions')?.classList.toggle('hidden', currentLoans.length === 0);
+        await syncLoanValueField();
 
         if (typeof _ctx.refreshCompanyManagementButtons === 'function') {
           await _ctx.refreshCompanyManagementButtons();
@@ -456,29 +501,24 @@
         });
       }
 
-      const makeCompanyLoanPaymentBtn = document.getElementById('make-company-loan-payment-btn');
-      if (makeCompanyLoanPaymentBtn) {
-        makeCompanyLoanPaymentBtn.addEventListener('click', async () => {
-          const loanSelect = document.getElementById('company-loan-payment-select');
-          const paymentInput = document.getElementById('company-loan-payment-amount-input');
-          await runMoneyAction('make-company-loan-payment', {
-            loanId: loanSelect ? loanSelect.value : '',
-            amount: paymentInput ? paymentInput.value : ''
-          });
-        });
-      }
+      document.getElementById('company-loan-select')?.addEventListener('change', () => syncLoanValueField());
+      document.getElementById('company-loan-action-select')
+        ?.addEventListener('change', () => syncLoanValueField({ clearAmount: true }));
 
-      const setCompanyLoanRepaymentBtn = document.getElementById('set-company-loan-repayment-btn');
-      if (setCompanyLoanRepaymentBtn) {
-        setCompanyLoanRepaymentBtn.addEventListener('click', async () => {
-          const loanSelect = document.getElementById('company-loan-repayment-select');
-          const repaymentRateInput = document.getElementById('company-loan-repayment-rate-input');
-          await _ctx.api.invoke('set-company-loan-repayment-rate', {
-            companyName: selectedCompanyName,
-            loanId: loanSelect ? loanSelect.value : '',
-            repaymentRate: repaymentRateInput ? repaymentRateInput.value : ''
-          });
-          await refreshCompanyState();
+      const loanApplyBtn = document.getElementById('company-loan-apply-btn');
+      if (loanApplyBtn) {
+        loanApplyBtn.addEventListener('click', async () => {
+          const loanId = document.getElementById('company-loan-select')?.value || '';
+          const action = document.getElementById('company-loan-action-select')?.value;
+          const value = document.getElementById('company-loan-value-input')?.value || '';
+          if (action === 'set_rate') {
+            await runMoneyAction('set-company-loan-repayment-rate', { loanId, repaymentRate: value });
+          } else if (action === 'pay_off') {
+            // The main process pays whatever remains, so a stale amount on screen can't overpay.
+            await runMoneyAction('make-company-loan-payment', { loanId, payOff: true });
+          } else {
+            await runMoneyAction('make-company-loan-payment', { loanId, amount: value });
+          }
         });
       }
 

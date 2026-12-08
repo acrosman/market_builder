@@ -390,26 +390,13 @@ function registerIpcHandlers(dependencies) {
     return { success, company: getCompanyManagementState(corporation) };
   });
 
-  // Company money handlers (transfer to company, loans) live in src/ipc/companyHandlers.js.
+  // Company money handlers (transfer to company, loans, repayment rates) live in src/ipc/companyHandlers.js.
   registerCompanyHandlers({
     ipcMain,
     getCurrentGame,
     findPlayerControlledCorporation,
     getCompanyManagementState,
     getMessageText
-  });
-
-  // IPC: Set a recurring repayment rate for a company loan.
-  ipcMain.handle('set-company-loan-repayment-rate', (event, payload = {}) => {
-    const corporation = findPlayerControlledCorporation(payload.companyName);
-    if (!corporation) {
-      return { success: false };
-    }
-
-    const loanId = Number(payload.loanId);
-    const repaymentRate = Number(payload.repaymentRate);
-    const success = corporation.setLoanRepaymentRate(loanId, repaymentRate);
-    return { success, company: getCompanyManagementState(corporation) };
   });
 
   // IPC: Return map data, including explored systems, for map rendering.
