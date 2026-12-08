@@ -53,6 +53,19 @@ describe('companyModal', () => {
   }
 
   /**
+   * Check the company window's status line shows a message, in the error style or not.
+   * @param {string} text - Expected message.
+   * @param {boolean} isError - Whether it should use the error style.
+   * @returns {void}
+   */
+  function expectStatus(text, isError) {
+    const status = document.getElementById('company-action-message');
+    expect(status.textContent).toBe(text);
+    expect(status.classList.contains('hidden')).toBe(false);
+    expect(status.classList.contains('is-error')).toBe(isError);
+  }
+
+  /**
    * Let click handlers' awaited IPC calls settle.
    * @returns {Promise<void>}
    */
@@ -254,7 +267,32 @@ describe('companyModal', () => {
 
       expect(mockApi.invoke).toHaveBeenCalledWith('transfer-to-company', { companyName: 'Trade Guild', amount: '500' });
       expect(mockContext.addMessage).toHaveBeenCalledWith('You put 500 cr into Trade Guild.');
+      expectStatus('You put 500 cr into Trade Guild.', false);
       expect(mockApi.invoke).toHaveBeenCalledWith('get-company-management-state', { companyName: 'Trade Guild' });
+    });
+
+    test('the status line starts hidden, and an invest refused then accepted switches its style', async () => {
+      mockCompanyApi(createCompanyState());
+      await companyModal.openCompanyManagementModal('Trade Guild');
+      expect(document.getElementById('company-action-message').classList.contains('hidden')).toBe(true);
+
+      const replies = [
+        { success: false, reason: 'insufficient_credits', message: 'You only have 1000 cr.' },
+        { success: true, message: 'You put 500 cr into Trade Guild.' }
+      ];
+      mockApi.invoke.mockImplementation(async (channel) => {
+        if (channel === 'transfer-to-company') return replies.shift();
+        if (channel === 'get-company-management-state') return createCompanyState();
+        return { success: true };
+      });
+
+      document.getElementById('invest-in-company-btn').click();
+      await flush();
+      expectStatus('You only have 1000 cr.', true);
+
+      document.getElementById('invest-in-company-btn').click();
+      await flush();
+      expectStatus('You put 500 cr into Trade Guild.', false);
     });
 
     test('a refused loan shows why (M1.2)', async () => {
@@ -272,6 +310,7 @@ describe('companyModal', () => {
       await flush();
 
       expect(mockContext.addMessage).toHaveBeenCalledWith('The bank can lend at most 10 cr right now.');
+      expectStatus('The bank can lend at most 10 cr right now.', true);
     });
 
     test('a failed money request is reported, not swallowed (M1.2)', async () => {
@@ -287,7 +326,8 @@ describe('companyModal', () => {
       document.getElementById('invest-in-company-btn').click();
       await flush();
 
-      expect(mockContext.addMessage).toHaveBeenCalledWith('message:company_management.results.request_failed');
+      expect(mockContext.addMessage).toHaveBeenCalledWith('The request could not be completed.');
+      expectStatus('The request could not be completed.', true);
       expect(window.logger.error).toHaveBeenCalledWith('Error running transfer-to-company:', expect.any(Error));
       delete window.logger;
     });
@@ -308,7 +348,30 @@ describe('companyModal', () => {
       await flush();
 
       expect(mockContext.addMessage).toHaveBeenCalledWith("A company can't be called Independent.");
+      expectStatus("A company can't be called Independent.", true);
       expect(document.getElementById('company-name-input').value).toBe('Trade Guild');
+    });
+
+    test('a successful save clears an earlier refusal from the status line', async () => {
+      mockCompanyApi(createCompanyState());
+      await companyModal.openCompanyManagementModal('Trade Guild');
+      const replies = [
+        { success: false, reason: 'reserved', message: "A company can't be called Independent." },
+        { success: true, company: createCompanyState() }
+      ];
+      mockApi.invoke.mockImplementation(async (channel) => {
+        if (channel === 'update-company-profile') return replies.shift();
+        if (channel === 'get-company-management-state') return createCompanyState();
+        return { success: true };
+      });
+
+      document.getElementById('save-company-profile-btn').click();
+      await flush();
+      expectStatus("A company can't be called Independent.", true);
+
+      document.getElementById('save-company-profile-btn').click();
+      await flush();
+      expect(document.getElementById('company-action-message').classList.contains('hidden')).toBe(true);
     });
 
     test('a failed save call is reported, not swallowed', async () => {
@@ -324,7 +387,8 @@ describe('companyModal', () => {
       document.getElementById('save-company-profile-btn').click();
       await flush();
 
-      expect(mockContext.addMessage).toHaveBeenCalledWith('message:company_management.profile.save_failed');
+      expect(mockContext.addMessage).toHaveBeenCalledWith('The company profile could not be saved.');
+      expectStatus('The company profile could not be saved.', true);
       expect(window.logger.error).toHaveBeenCalledWith('Error saving company profile:', expect.any(Error));
       delete window.logger;
     });

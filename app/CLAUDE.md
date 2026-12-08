@@ -29,6 +29,9 @@ Every modal is its own module. `modalManager.js` holds only the shared machinery
 - A new modal goes in its own file, `app/<name>Modal.js`, with its markup in `app/modals/`. Follow `companyModal.js` / `tradeModal.js`: an IIFE exporting `init(context)` plus its `open…` functions on `window.<name>Modal` and `module.exports`.
 - `modalManager.init()` passes each module the game context plus `loadModal` and `closeModal`. Register the new module there, add a delegating entry to the manager's API, and add its `<script>` to `game.html` **before** `modalManager.js`.
 - Callers always go through `window.modalManager.*`, never a modal module directly.
+- A modal that runs actions shows each result where the player is looking **and** in the console: the company
+  window uses its `#company-action-message` status line (`.is-error` for refusals) plus `addMessage()`;
+  the trade window uses `#trade-error`.
 - Player status, corporation status, universe map and jump planner still live in `modalManager.js`. They move out in a PR of their own with no other changes.
 
 ### Localized labels in markup

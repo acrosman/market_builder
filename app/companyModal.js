@@ -203,6 +203,39 @@
       }
 
       /**
+       * Show the result of an action in the company window's status line and in the game console, so it
+       * is seen whichever the player is looking at. Refusals and failures use the error style.
+       * @param {string} text - Localized message.
+       * @param {boolean} [isError=false] - Whether the action was refused or failed.
+       * @returns {void}
+       * @example
+       * showActionResult('You put 500 cr into Acme.', false);
+       */
+      function showActionResult(text, isError = false) {
+        const status = document.getElementById('company-action-message');
+        if (status) {
+          status.textContent = text;
+          status.classList.toggle('is-error', isError);
+          status.classList.remove('hidden');
+        }
+        _ctx.addMessage(text);
+      }
+
+      /**
+       * Hide the status line after an action that has nothing to report.
+       * @returns {void}
+       * @example
+       * clearActionResult();
+       */
+      function clearActionResult() {
+        const status = document.getElementById('company-action-message');
+        if (status) {
+          status.textContent = '';
+          status.classList.add('hidden');
+        }
+      }
+
+      /**
        * Populate modal fields from company management state.
        * @returns {Promise<void>}
        */
@@ -346,13 +379,14 @@
             if (result?.success && result.company?.name) {
               // The main process looks companies up by name, so follow a rename.
               selectedCompanyName = result.company.name;
+              clearActionResult();
             } else if (result?.success === false && result.message) {
               // The main process already localized why the name was refused.
-              _ctx.addMessage(result.message);
+              showActionResult(result.message, true);
             }
           } catch (error) {
             window.gameHelpers.logClientError('Error saving company profile:', error);
-            _ctx.addMessage('message:company_management.profile.save_failed');
+            showActionResult(await _ctx.resolveMessageText('company_management.profile.save_failed'), true);
           }
 
           await refreshCompanyState();
@@ -395,11 +429,11 @@
         try {
           const result = await _ctx.api.invoke(channel, { companyName: selectedCompanyName, ...payload });
           if (result?.message) {
-            _ctx.addMessage(result.message);
+            showActionResult(result.message, result.success === false);
           }
         } catch (error) {
           window.gameHelpers.logClientError(`Error running ${channel}:`, error);
-          _ctx.addMessage('message:company_management.results.request_failed');
+          showActionResult(await _ctx.resolveMessageText('company_management.results.request_failed'), true);
         }
         await refreshCompanyState();
       }
