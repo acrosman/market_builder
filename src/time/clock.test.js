@@ -62,7 +62,7 @@ describe('clock', () => {
       const game = createTestGame({ calendar: { ticksPerDay: 4, advanceCapDays: 28 } });
       const result = game.advanceTicks(9, 'test');
       expect(result.days.map((report) => report.day)).toEqual([1, 2]);
-      expect(game.getClock()).toEqual({ ticks: 9, day: 3, week: 1, tickOfDay: 1, ticksPerDay: 4 });
+      expect(game.getClock()).toEqual({ ticks: 9, day: 3, dayOfWeek: 3, week: 1, tickOfDay: 2, ticksPerDay: 4 });
     });
 
     test('returns construction finishing as a notice', () => {
@@ -198,7 +198,7 @@ describe('clock', () => {
         mode: 'days',
         stopReason: 'days_elapsed',
         daysAdvanced: 1,
-        clock: { ticks: 10, day: 2, week: 1, tickOfDay: 0, ticksPerDay: 10 }
+        clock: { ticks: 10, day: 2, dayOfWeek: 2, week: 1, tickOfDay: 1, ticksPerDay: 10 }
       }));
       expect(result.days.map((report) => report.day)).toEqual([1]);
     });
@@ -238,7 +238,7 @@ describe('clock', () => {
 
       expect(result.stopReason).toBe('week_end');
       expect(result.days.map((report) => report.day)).toEqual([3, 4, 5, 6, 7]);
-      expect(result.clock).toEqual(expect.objectContaining({ day: 8, week: 2, tickOfDay: 0 }));
+      expect(result.clock).toEqual(expect.objectContaining({ day: 8, dayOfWeek: 1, week: 2, tickOfDay: 1 }));
     });
 
     test('until something happens stops at the cap when nothing happens', () => {
@@ -285,13 +285,13 @@ describe('clock', () => {
 
       const loaded = loadGame(JSON.parse(JSON.stringify(getSaveData(game))));
 
-      expect(loaded.getClock()).toEqual({ ticks: 74, day: 8, week: 2, tickOfDay: 4, ticksPerDay: 10 });
+      expect(loaded.getClock()).toEqual({ ticks: 74, day: 8, dayOfWeek: 1, week: 2, tickOfDay: 5, ticksPerDay: 10 });
     });
 
     test('the player state carries the clock', () => {
       const game = createTestGame();
       game.advanceTicks(12, 'test');
-      expect(game.getPlayerState().clock).toEqual({ ticks: 12, day: 2, week: 1, tickOfDay: 2, ticksPerDay: 10 });
+      expect(game.getPlayerState().clock).toEqual({ ticks: 12, day: 2, dayOfWeek: 2, week: 1, tickOfDay: 3, ticksPerDay: 10 });
     });
   });
 });

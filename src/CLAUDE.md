@@ -196,10 +196,11 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   advances time through `game.advanceTicks()` and returns its `notices` and `days` with `timeReport()`.
   A docked or landed ship can't jump (#71)
 
-- **src/time/** - Time, decisions D-04 and D-43 to D-46
+- **src/time/** - Time, decisions D-04, D-43 to D-46 and D-49
   - `calendar.js`: pure day and week math on the tick clock (`getCalendarTuning`, `dayOfTick`, `weekOfDay`,
-    `isDayBoundary`, `ticksUntilNextDay`, `describeClock`). Days are 1-based; a day ends at each multiple of
-    `ticksPerDay`. Tuning is the `calendar` block of `data/game_internals.json`
+    `isDayBoundary`, `ticksUntilNextDay`, `dayOfWeek`, `describeClock`). Days are 1-based; a day ends at each
+    multiple of `ticksPerDay`. The tick clock starts at 0, but players see the day of the week (1-7) and the
+    tick of the day (1 to `ticksPerDay`) from `describeClock`; `day` is the running count, for logic (D-49). Tuning is the `calendar` block of `data/game_internals.json`
   - `clock.js`: `advanceTicks(game, n, action)`, the only code that moves the clock. Per tick: (M1.6 orders),
     `'tick'` `{ ticks, delta, action, notify }`, then on a day boundary `runDailyCycle()` and `'day'`. A
     re-entrant call (from a tick listener or a daily step) throws. Returns the last tick's data plus every

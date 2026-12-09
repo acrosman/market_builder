@@ -136,7 +136,8 @@ function timeReport(tickResult) {
 /**
  * The game's clock reading for the interface.
  * @param {Game} game - Active game.
- * @returns {{ticks: number, day: number, week: number, tickOfDay: number, ticksPerDay: number}} Clock reading.
+ * @returns {{ticks: number, day: number, dayOfWeek: number, week: number, tickOfDay: number,
+ *   ticksPerDay: number}} Clock reading.
  * @example
  * const { day, week } = getClock(game);
  */

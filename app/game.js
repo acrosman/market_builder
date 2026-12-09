@@ -106,8 +106,9 @@ document.addEventListener(
     }
 
     /**
-     * Format the clock reading from the player state as "Day N · Week W (tick t/10)" (D-46).
-     * @param {Object} [clock] - `{ day, week, tickOfDay, ticksPerDay }` from the main process.
+     * Format the clock reading from the player state as "Day N · Week W (tick t/10)", with the day of the
+     * week and the tick of the day both counted from 1 (D-46, D-49).
+     * @param {Object} [clock] - `{ dayOfWeek, week, tickOfDay, ticksPerDay }` from the main process.
      * @returns {Promise<string>} The localized clock text, or an empty string with no reading.
      * @example
      * shipClock.textContent = await formatClock(playerState.clock);
@@ -117,7 +118,7 @@ document.addEventListener(
         return '';
       }
       return resolveMessageText('ui.ship_status.clock', {
-        day: clock.day,
+        dayOfWeek: clock.dayOfWeek,
         week: clock.week,
         tickOfDay: clock.tickOfDay,
         ticksPerDay: clock.ticksPerDay

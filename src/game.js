@@ -582,7 +582,8 @@ class Game {
 
   /**
    * The clock reading: day, week and tick of day.
-   * @returns {{ticks: number, day: number, week: number, tickOfDay: number, ticksPerDay: number}} Clock.
+   * @returns {{ticks: number, day: number, dayOfWeek: number, week: number, tickOfDay: number,
+   *   ticksPerDay: number}} Clock.
    * @example
    * const { day, week } = game.getClock();
    */

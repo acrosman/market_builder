@@ -3,6 +3,7 @@ const {
   getCalendarTuning,
   dayOfTick,
   weekOfDay,
+  dayOfWeek,
   isLastDayOfWeek,
   isDayBoundary,
   ticksUntilNextDay,
@@ -42,6 +43,12 @@ describe('calendar', () => {
       expect(weekOfDay(day)).toBe(week);
     });
 
+    test.each([
+      [1, 1], [7, 7], [8, 1], [11, 4], [14, 7], [15, 1]
+    ])('day %i is day %i of its week (D-49)', (day, expected) => {
+      expect(dayOfWeek(day)).toBe(expected);
+    });
+
     test('a week ends on every seventh day', () => {
       expect([6, 7, 8, 13, 14, 21].map(isLastDayOfWeek)).toEqual([false, true, false, false, true, true]);
     });
@@ -68,8 +75,17 @@ describe('calendar', () => {
 
   describe('describeClock', () => {
     test('reports day, week and tick of day', () => {
-      expect(describeClock(0, 10)).toEqual({ ticks: 0, day: 1, week: 1, tickOfDay: 0, ticksPerDay: 10 });
-      expect(describeClock(74, 10)).toEqual({ ticks: 74, day: 8, week: 2, tickOfDay: 4, ticksPerDay: 10 });
+      expect(describeClock(74, 10)).toEqual({ ticks: 74, day: 8, dayOfWeek: 1, week: 2, tickOfDay: 5, ticksPerDay: 10 });
+    });
+
+    test('counts the tick of day from 1, so a day runs tick 1 to tick ticksPerDay (D-49)', () => {
+      expect(describeClock(0, 10)).toEqual(expect.objectContaining({ day: 1, tickOfDay: 1 }));
+      expect(describeClock(9, 10)).toEqual(expect.objectContaining({ day: 1, tickOfDay: 10 }));
+      expect(describeClock(10, 10)).toEqual(expect.objectContaining({ day: 2, tickOfDay: 1 }));
+    });
+
+    test('gives the day within the week beside the total day count (D-49)', () => {
+      expect(describeClock(101, 10)).toEqual(expect.objectContaining({ day: 11, dayOfWeek: 4, week: 2 }));
     });
   });
 });

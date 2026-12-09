@@ -540,9 +540,9 @@ describe('game.js coordinator', () => {
   });
 
   describe('updateShipStatus function', () => {
-    test('shows the clock as day, week and tick of day (D-46)', async () => {
+    test('shows the clock as day of the week, week and tick of day (D-46, D-49)', async () => {
       const locationState = createMockLocationState();
-      locationState.playerState.clock = { ticks: 42, day: 5, week: 1, tickOfDay: 2, ticksPerDay: 10 };
+      locationState.playerState.clock = { ticks: 101, day: 11, dayOfWeek: 4, week: 2, tickOfDay: 2, ticksPerDay: 10 };
       window.api = createMockApi();
       window.api.getLocationState.mockResolvedValue(locationState);
 
@@ -550,7 +550,7 @@ describe('game.js coordinator', () => {
       const ctx = window.navigationHandlers.init.mock.calls[0][0];
       await ctx.updateShipStatus();
 
-      expect(document.getElementById('ship-clock').textContent).toBe('Day 5 · Week 1 (tick 2/10)');
+      expect(document.getElementById('ship-clock').textContent).toBe('Day 4 · Week 2 (tick 2/10)');
     });
 
     test('displays ship type and status', async () => {

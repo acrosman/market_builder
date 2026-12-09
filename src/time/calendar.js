@@ -75,6 +75,18 @@ function weekOfDay(day) {
 }
 
 /**
+ * Day within its week, 1 to DAYS_PER_WEEK. The clock shows this beside the week (D-49).
+ * @param {number} day - 1-based day.
+ * @returns {number} 1-based day of the week.
+ * @example
+ * dayOfWeek(7); // 7
+ * dayOfWeek(8); // 1
+ */
+function dayOfWeek(day) {
+  return ((day - 1) % DAYS_PER_WEEK) + 1;
+}
+
+/**
  * True when a day is the last of its week.
  * @param {number} day - 1-based day.
  * @returns {boolean} Whether the week ends with this day.
@@ -110,20 +122,24 @@ function ticksUntilNextDay(ticks, ticksPerDay) {
 }
 
 /**
- * Everything the interface needs to show the clock.
+ * Everything the interface needs to show the clock. `day` is the day count since the game began, for game
+ * logic; players see `dayOfWeek` and `tickOfDay`, both counted from 1 (D-49). The tick clock itself still
+ * starts at 0.
  * @param {number} ticks - Cumulative game clock.
  * @param {number} ticksPerDay - Ticks in a day.
- * @returns {{ticks: number, day: number, week: number, tickOfDay: number, ticksPerDay: number}} Clock reading.
+ * @returns {{ticks: number, day: number, dayOfWeek: number, week: number, tickOfDay: number,
+ *   ticksPerDay: number}} Clock reading.
  * @example
- * describeClock(74, 10); // { ticks: 74, day: 8, week: 2, tickOfDay: 4, ticksPerDay: 10 }
+ * describeClock(74, 10); // { ticks: 74, day: 8, dayOfWeek: 1, week: 2, tickOfDay: 5, ticksPerDay: 10 }
  */
 function describeClock(ticks, ticksPerDay) {
   const day = dayOfTick(ticks, ticksPerDay);
   return {
     ticks,
     day,
+    dayOfWeek: dayOfWeek(day),
     week: weekOfDay(day),
-    tickOfDay: ticks % ticksPerDay,
+    tickOfDay: (ticks % ticksPerDay) + 1,
     ticksPerDay
   };
 }
@@ -134,6 +150,7 @@ module.exports = {
   getCalendarTuning,
   dayOfTick,
   weekOfDay,
+  dayOfWeek,
   isLastDayOfWeek,
   isDayBoundary,
   ticksUntilNextDay,

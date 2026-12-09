@@ -332,7 +332,7 @@
         _showTimeReport(result);
         _addMessage('message:time.advanced', {
           days: result.daysAdvanced,
-          day: result.clock.day,
+          dayOfWeek: result.clock.dayOfWeek,
           week: result.clock.week
         });
         if (result.mode === 'until') {

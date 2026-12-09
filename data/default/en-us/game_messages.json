@@ -45,7 +45,7 @@
       "unknown_planet": "Planet",
       "ship_label": "Ship:",
       "clock_label": "Ship's Clock:",
-      "clock": "Day {day} · Week {week} (tick {tickOfDay}/{ticksPerDay})",
+      "clock": "Day {dayOfWeek} · Week {week} (tick {tickOfDay}/{ticksPerDay})",
       "hp_label": "HP:",
       "cargo_label": "Cargo:",
       "shields_label": "Shields:",
@@ -119,7 +119,7 @@
       "advance_until": "Wait Until Something Happens"
     },
     "waiting": "Waiting...",
-    "advanced": "{days} day(s) passed. It is now Day {day}, Week {week}.",
+    "advanced": "{days} day(s) passed. It is now Day {dayOfWeek}, Week {week}.",
     "advance_failed": "Unable to pass time: {reason}",
     "advance_error": "Unable to pass time right now.",
     "reasons": {

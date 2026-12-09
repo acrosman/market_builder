@@ -887,7 +887,7 @@ describe('navigationHandlers', () => {
       daysAdvanced: 5,
       notices: [{ type: 'construction_complete', buildingLabel: 'Farm', objectName: 'Harvest' }],
       days: [],
-      clock: { day: 8, week: 2, tickOfDay: 0, ticksPerDay: 10 }
+      clock: { day: 8, dayOfWeek: 1, week: 2, tickOfDay: 1, ticksPerDay: 10 }
     };
 
     test.each([
@@ -913,7 +913,7 @@ describe('navigationHandlers', () => {
       expect(disabledDuringCall).toBe(true);
       expect(document.getElementById('advance-day-btn').disabled).toBe(false);
       expect(mockContext.addMessage).toHaveBeenCalledWith('message:time.notices.construction_complete', success.notices[0]);
-      expect(mockContext.addMessage).toHaveBeenCalledWith('message:time.advanced', { days: 5, day: 8, week: 2 });
+      expect(mockContext.addMessage).toHaveBeenCalledWith('message:time.advanced', { days: 5, dayOfWeek: 1, week: 2 });
       expect(mockContext.addMessage).toHaveBeenCalledWith('message:time.stop_reasons.week_end');
       expect(mockContext.updateShipStatus).toHaveBeenCalled();
     });

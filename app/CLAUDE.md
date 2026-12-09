@@ -8,8 +8,8 @@ All interface code lives in this directory tree.
   - Ship status panel
   - Action buttons (context-sensitive: jump/dock/land/takeoff), and the Time controls (wait a day, a week, or
     until something happens) sending `advance-time`
-  - Static labels in `game.html` use `data-message`, filled at startup; the clock shows day, week and tick of
-    day
+  - Static labels in `game.html` use `data-message`, filled at startup; the clock shows the day of the
+    week, the week and the tick of the day, counted from 1
   - Console for messages (uses template system)
   - Modals: player status, corporation status, jump planner, universe map (in `modalManager.js`); company management and build menu (`companyModal.js`); trade (`tradeModal.js`)
 - **images** - This is for universal game images, like the logo. These images cannot be overridden by the data directory content.
