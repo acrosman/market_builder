@@ -106,6 +106,41 @@ describe('EventBus', () => {
       expect(listener1).not.toHaveBeenCalled();
       expect(listener2).toHaveBeenCalledWith('data');
     });
+
+    test('a listener that unsubscribes itself during emit does not skip the next listener', () => {
+      const listener2 = jest.fn();
+      const unsubscribe1 = eventBus.on('test-event', () => unsubscribe1());
+      eventBus.on('test-event', listener2);
+
+      eventBus.emit('test-event', 'data');
+
+      expect(listener2).toHaveBeenCalledWith('data');
+      expect(eventBus.listenerCount('test-event')).toBe(1);
+    });
+
+    test('a subscriber that unsubscribes itself during emit does not skip the next subscriber', () => {
+      const first = { onTick: jest.fn(() => eventBus.unsubscribe('tick', first)) };
+      const second = { onTick: jest.fn() };
+      eventBus.subscribe('tick', first);
+      eventBus.subscribe('tick', second);
+
+      eventBus.emit('tick', 1);
+      eventBus.emit('tick', 2);
+
+      expect(first.onTick).toHaveBeenCalledTimes(1);
+      expect(second.onTick).toHaveBeenCalledTimes(2);
+    });
+
+    test('a listener added during emit runs from the next emit', () => {
+      const late = jest.fn();
+      eventBus.on('test-event', () => eventBus.on('test-event', late));
+
+      eventBus.emit('test-event', 'first');
+      expect(late).not.toHaveBeenCalled();
+
+      eventBus.emit('test-event', 'second');
+      expect(late).toHaveBeenCalledWith('second');
+    });
   });
 
   describe('clear()', () => {

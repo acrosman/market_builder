@@ -101,15 +101,19 @@ class EventBus {
   }
 
   /**
-   * Emit an event to all subscribers
+   * Emit an event to all subscribers.
+   * Listeners and subscribers are snapshotted first, so one that unsubscribes (itself or another) during
+   * the emit doesn't make the next one be skipped; changes take effect from the next emit.
    * @param {string} eventName - Name of the event to emit
    * @param {*} data - Data to pass to event listeners
+   * @example
+   * eventBus.emit('day', { day: 3 });
    */
   emit(eventName, data) {
     // Call function-based listeners
     const callbacks = this.listeners.get(eventName);
     if (callbacks) {
-      callbacks.forEach(callback => {
+      [...callbacks].forEach(callback => {
         try {
           callback(data);
         } catch (error) {
@@ -122,7 +126,7 @@ class EventBus {
     const subs = this.subscribers.get(eventName);
     if (subs) {
       const methodName = 'on' + eventName.charAt(0).toUpperCase() + eventName.slice(1);
-      subs.forEach(subscriber => {
+      [...subs].forEach(subscriber => {
         try {
           subscriber[methodName](data);
         } catch (error) {
