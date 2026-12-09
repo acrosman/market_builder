@@ -24,6 +24,7 @@
     "default_player_name": "Captain",
     "default_corporation_name": "Your Corporation",
     "none": "None",
+    "independent_owner": "Independent",
     "market_empty": "Empty",
     "docked_at": "Docked at",
     "landed_on": "Landed on",
@@ -41,7 +42,34 @@
       "docked": "Status: Docked at {objectName}",
       "landed": "Status: Landed on {objectName}",
       "unknown_station": "Station",
-      "unknown_planet": "Planet"
+      "unknown_planet": "Planet",
+      "ship_label": "Ship:",
+      "clock_label": "Ship's Clock:",
+      "clock": "Day {day} · Week {week} (tick {tickOfDay}/{ticksPerDay})",
+      "hp_label": "HP:",
+      "cargo_label": "Cargo:",
+      "shields_label": "Shields:",
+      "energy_label": "Energy:"
+    },
+    "layout": {
+      "available_actions": "Available Actions",
+      "local_actions": "Local Actions",
+      "navigation": "Navigation",
+      "time": "Time",
+      "corporations": "Corporations",
+      "game_actions": "Game Actions",
+      "jump_planner": "Jump to...",
+      "universe_map": "Universe Map",
+      "save_game": "Save Game",
+      "load_game": "Load Game",
+      "player_status": "Player Status",
+      "game_settings": "Game Settings",
+      "location_status": "Location Status",
+      "no_system_image": "No System Image Available",
+      "system_view": "System View",
+      "ship_status": "Ship Status",
+      "game_console": "Game Console",
+      "command_placeholder": "Type your command here..."
     },
     "no_corporation": "None"
   },
@@ -72,7 +100,8 @@
       "planet_missing": "Planet does not exist",
       "planet_not_in_system": "Planet is not in your current system",
       "cannot_land": "Can only land on planets or asteroids",
-      "no_route": "No route found between systems"
+      "no_route": "No route found between systems",
+      "takeoff_required": "Take off before jumping"
     },
     "actions": {
       "jump": "Jump to System {systemId}",
@@ -81,6 +110,30 @@
       "take_off": "Take Off",
       "dock": "Dock at {objectName}",
       "land": "Land on {objectName}"
+    }
+  },
+  "time": {
+    "actions": {
+      "advance_day": "Wait a Day",
+      "advance_week": "Wait a Week",
+      "advance_until": "Wait Until Something Happens"
+    },
+    "waiting": "Waiting...",
+    "advanced": "{days} day(s) passed. It is now Day {day}, Week {week}.",
+    "advance_failed": "Unable to pass time: {reason}",
+    "advance_error": "Unable to pass time right now.",
+    "reasons": {
+      "invalid_days": "Choose between 1 and {cap} days.",
+      "invalid_mode": "That is not a way to pass time."
+    },
+    "stop_reasons": {
+      "days_elapsed": "Done waiting.",
+      "cap": "Nothing happened before the waiting limit.",
+      "construction_complete": "Stopped: construction finished.",
+      "week_end": "Stopped: the week is over."
+    },
+    "notices": {
+      "construction_complete": "Construction of {buildingLabel} finished at {objectName}."
     }
   },
   "passengers": {

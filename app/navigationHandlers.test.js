@@ -1,5 +1,5 @@
 const navigationHandlers = require('./navigationHandlers');
-const { createMessageResolver } = require('./testFixtures');
+const { createMessageResolver, createIpcMock } = require('./testFixtures');
 
 describe('navigationHandlers', () => {
   let mockApi;
@@ -689,59 +689,260 @@ describe('navigationHandlers', () => {
   });
 
   describe('executeJumpSequence', () => {
+    /**
+     * Init with an IPC mock that answers each jump the way the main process does, through the one
+     * jump-result listener, and records whether the save button was disabled at each hop.
+     * @param {Function} resultFor - `(systemId) => jump result`.
+     * @returns {{ipc: Object, disabledAtHop: boolean[]}} The mock and the per-hop button states.
+     */
+    function initWithIpc(resultFor) {
+      const ipc = createIpcMock();
+      const disabledAtHop = [];
+      // In game.html the save button is an action button; the shared test DOM leaves the class off.
+      document.getElementById('save-game-btn').classList.add('action-btn');
+      ipc.api.send.mockImplementation((channel, systemId) => {
+        if (channel === 'jump-to-system') {
+          disabledAtHop.push(document.getElementById('save-game-btn').disabled);
+          Promise.resolve().then(() => ipc.emit('jump-result', resultFor(systemId)));
+        }
+      });
+      navigationHandlers.init({ ...mockContext, api: ipc.api });
+      return { ipc, disabledAtHop };
+    }
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    /**
+     * Run a sequence to completion, flushing the pause between hops.
+     * @param {number[]} route - Route including the start.
+     * @returns {Promise<void>}
+     */
+    async function runSequence(route) {
+      const done = navigationHandlers.executeJumpSequence(route);
+      await jest.runAllTimersAsync();
+      await done;
+    }
+
     test('completes a multi-hop route successfully', async () => {
-      // Each hop calls _api.receive('jump-result', cb) then _api.send('jump-to-system', id)
-      // Wire mockApi.send to resolve the most recently registered jump-result handler
-      let lastJumpResultHandler = null;
-      mockApi.receive.mockImplementation((channel, handler) => {
-        if (channel === 'jump-result') {
-          lastJumpResultHandler = handler;
-        }
-      });
-      mockApi.send.mockImplementation((channel, _data) => {
-        if (channel === 'jump-to-system' && lastJumpResultHandler) {
-          const h = lastJumpResultHandler;
-          lastJumpResultHandler = null;
-          Promise.resolve().then(() => h({ success: true }));
-        }
-      });
+      initWithIpc(() => ({ success: true, notices: [] }));
 
-      navigationHandlers.init(mockContext);
-
-      const route = [1, 2, 3];
-      await navigationHandlers.executeJumpSequence(route);
+      await runSequence([1, 2, 3]);
 
       expect(mockContext.addMessage).toHaveBeenCalledWith(
         'message:jump_planner.sequence_complete',
         { destinationId: 3 }
       );
-      expect(mockContext.updateLocationDisplay).toHaveBeenCalled();
+      expect(mockContext.updateLocationDisplay).toHaveBeenCalledTimes(2);
+    });
+
+    test('adds no jump-result listener per hop, and the single-jump handler stays out of it', async () => {
+      const { ipc } = initWithIpc(() => ({ success: true }));
+      expect(ipc.listenerCount('jump-result')).toBe(1);
+
+      await runSequence([1, 2, 3, 4]);
+
+      expect(ipc.listenerCount('jump-result')).toBe(1);
+      expect(mockContext.addMessage).not.toHaveBeenCalledWith('message:navigation.jump_success', expect.anything());
+    });
+
+    test('keeps the buttons disabled until the whole route is done', async () => {
+      const { disabledAtHop } = initWithIpc(() => ({ success: true }));
+
+      await runSequence([1, 2, 3]);
+
+      expect(disabledAtHop).toEqual([true, true]);
+      expect(document.getElementById('save-game-btn').disabled).toBe(false);
+    });
+
+    test('buttons rendered mid-sequence start disabled', async () => {
+      const inSpace = {
+        system: { connections: { 4: 5 } },
+        objects: [{ id: 9, type: 'Planet', name: 'Rock' }],
+        playerState: { dockedAt: null, landedOn: null }
+      };
+      const rendered = [];
+      mockContext.updateLocationDisplay.mockImplementation(async () => {
+        await navigationHandlers.updateAvailableActions(inSpace);
+        rendered.push(Array.from(document.querySelectorAll('#jump-buttons .action-btn, #local-buttons .action-btn'))
+          .map((button) => button.disabled));
+      });
+      initWithIpc(() => ({ success: true }));
+
+      await runSequence([1, 2, 3]);
+
+      expect(rendered).toEqual([[true, true], [true, true]]);
+      // _finishAction re-enables them once the route is done.
+      expect(document.querySelector('#jump-buttons .action-btn').disabled).toBe(false);
+    });
+
+    test('shows notices returned by each hop', async () => {
+      const notice = { type: 'construction_complete', buildingLabel: 'Farm', objectName: 'Harvest' };
+      initWithIpc((systemId) => ({ success: true, notices: systemId === 3 ? [notice] : [] }));
+
+      await runSequence([1, 2, 3]);
+
+      expect(mockContext.addMessage).toHaveBeenCalledWith('message:time.notices.construction_complete', notice);
     });
 
     test('stops and shows error when a hop fails', async () => {
-      let lastJumpResultHandler = null;
-      mockApi.receive.mockImplementation((channel, handler) => {
-        if (channel === 'jump-result') {
-          lastJumpResultHandler = handler;
-        }
-      });
-      mockApi.send.mockImplementation((channel, _data) => {
-        if (channel === 'jump-to-system' && lastJumpResultHandler) {
-          const h = lastJumpResultHandler;
-          lastJumpResultHandler = null;
-          Promise.resolve().then(() => h({ success: false, reason: 'Blocked' }));
-        }
-      });
+      const { ipc } = initWithIpc((systemId) => (systemId === 2 ? { success: false, reason: 'Blocked' } : { success: true }));
 
-      navigationHandlers.init(mockContext);
-
-      const route = [1, 2, 3];
-      await navigationHandlers.executeJumpSequence(route);
+      await runSequence([1, 2, 3]);
 
       expect(mockContext.addMessage).toHaveBeenCalledWith(
         'message:jump_planner.sequence_failed',
         { systemId: 2, reason: 'Blocked' }
       );
+      expect(ipc.api.send).toHaveBeenCalledTimes(1);
+      expect(document.getElementById('save-game-btn').disabled).toBe(false);
+    });
+
+    test('a later single jump goes back to the normal handler', async () => {
+      const { ipc } = initWithIpc(() => ({ success: true }));
+      await runSequence([1, 2]);
+
+      await ipc.emit('jump-result', { success: true, locationState: { system: { name: 'Gamma' } } });
+
+      expect(mockContext.addMessage).toHaveBeenCalledWith('message:navigation.jump_success', { systemName: 'Gamma' });
+    });
+  });
+
+  describe('button availability (#71)', () => {
+    const docked = {
+      system: { connections: { 2: 3, 3: 4 } },
+      objects: [{ id: 5, type: 'Space Station', name: 'Trading Post', capabilities: { market: true } }],
+      playerState: { dockedAt: 5, landedOn: null }
+    };
+
+    test('jump buttons stay disabled after a dock finishes', async () => {
+      const ipc = createIpcMock();
+      mockContext.updateLocationDisplay.mockImplementation(() => navigationHandlers.updateAvailableActions(docked));
+      navigationHandlers.init({ ...mockContext, api: ipc.api });
+
+      navigationHandlers.handleDock(5, 'Trading Post');
+      await ipc.emit('dock-result', { success: true, dockedObject: { name: 'Trading Post' }, notices: [] });
+
+      const jumpButtons = Array.from(document.querySelectorAll('#jump-buttons .action-btn'));
+      expect(jumpButtons).toHaveLength(2);
+      jumpButtons.forEach((button) => expect(button.disabled).toBe(true));
+      expect(document.querySelector('#local-buttons .action-btn[data-action="takeoff"]').disabled).toBe(false);
+    });
+
+    test('a button marked unavailable stays disabled when an action finishes', async () => {
+      const settings = document.getElementById('game-settings-btn');
+      settings.classList.add('action-btn');
+      settings.dataset.unavailable = 'true';
+      settings.disabled = true;
+      const ipc = createIpcMock();
+      navigationHandlers.init({ ...mockContext, api: ipc.api });
+
+      navigationHandlers.handleTakeOff();
+      await ipc.emit('takeoff-result', { success: true });
+
+      expect(settings.disabled).toBe(true);
+    });
+
+    test('dock, land and take off show the notices they return', async () => {
+      const ipc = createIpcMock();
+      navigationHandlers.init({ ...mockContext, api: ipc.api });
+      const notice = { type: 'construction_complete', buildingLabel: 'Mine', objectName: 'Rock' };
+
+      await ipc.emit('dock-result', { success: true, dockedObject: { name: 'Port' }, notices: [notice] });
+      await ipc.emit('land-result', { success: true, landedObject: { name: 'Rock' }, notices: [notice] });
+      await ipc.emit('takeoff-result', { success: true, notices: [notice] });
+
+      const noticeCalls = mockContext.addMessage.mock.calls
+        .filter(([key]) => key === 'message:time.notices.construction_complete');
+      expect(noticeCalls).toHaveLength(3);
+    });
+  });
+
+  describe('handleAdvance', () => {
+    beforeEach(() => {
+      document.body.insertAdjacentHTML('beforeend', `
+        <div id="time-buttons">
+          <button id="advance-day-btn" class="action-btn">Wait a Day</button>
+          <button id="advance-week-btn" class="action-btn">Wait a Week</button>
+          <button id="advance-until-btn" class="action-btn">Wait Until Something Happens</button>
+        </div>
+      `);
+      window.gameHelpers = { logClientError: jest.fn() };
+      navigationHandlers.init(mockContext);
+    });
+
+    afterEach(() => {
+      delete window.gameHelpers;
+    });
+
+    const success = {
+      success: true,
+      mode: 'until',
+      stopReason: 'week_end',
+      daysAdvanced: 5,
+      notices: [{ type: 'construction_complete', buildingLabel: 'Farm', objectName: 'Harvest' }],
+      days: [],
+      clock: { day: 8, week: 2, tickOfDay: 0, ticksPerDay: 10 }
+    };
+
+    test.each([
+      ['advance-day-btn', { mode: 'days', days: 1 }],
+      ['advance-week-btn', { mode: 'days', days: 7 }],
+      ['advance-until-btn', { mode: 'until' }]
+    ])('%s asks the main process to pass time', async (buttonId, request) => {
+      mockApi.invoke.mockResolvedValue(success);
+      document.getElementById(buttonId).click();
+      await Promise.resolve();
+      expect(mockApi.invoke).toHaveBeenCalledWith('advance-time', request);
+    });
+
+    test('disables the controls while the call is in flight and reports the result', async () => {
+      let disabledDuringCall;
+      mockApi.invoke.mockImplementation(async () => {
+        disabledDuringCall = document.getElementById('advance-day-btn').disabled;
+        return success;
+      });
+
+      await navigationHandlers.handleAdvance({ mode: 'until' });
+
+      expect(disabledDuringCall).toBe(true);
+      expect(document.getElementById('advance-day-btn').disabled).toBe(false);
+      expect(mockContext.addMessage).toHaveBeenCalledWith('message:time.notices.construction_complete', success.notices[0]);
+      expect(mockContext.addMessage).toHaveBeenCalledWith('message:time.advanced', { days: 5, day: 8, week: 2 });
+      expect(mockContext.addMessage).toHaveBeenCalledWith('message:time.stop_reasons.week_end');
+      expect(mockContext.updateShipStatus).toHaveBeenCalled();
+    });
+
+    test('a fixed number of days says how far it went without a stop reason', async () => {
+      mockApi.invoke.mockResolvedValue({ ...success, mode: 'days', stopReason: 'days_elapsed', daysAdvanced: 1 });
+      await navigationHandlers.handleAdvance({ mode: 'days', days: 1 });
+      expect(mockContext.addMessage).not.toHaveBeenCalledWith('message:time.stop_reasons.days_elapsed');
+    });
+
+    test('shows a refusal from the main process', async () => {
+      mockApi.invoke.mockResolvedValue({ success: false, reason: 'Choose between 1 and 28 days.' });
+      await navigationHandlers.handleAdvance({ mode: 'days', days: 99 });
+      expect(mockContext.addMessage).toHaveBeenCalledWith('message:time.advance_failed', { reason: 'Choose between 1 and 28 days.' });
+      expect(document.getElementById('advance-day-btn').disabled).toBe(false);
+    });
+
+    test('shows an error and re-enables the controls when the call fails', async () => {
+      mockApi.invoke.mockRejectedValue(new Error('ipc down'));
+      await navigationHandlers.handleAdvance({ mode: 'until' });
+      expect(window.gameHelpers.logClientError).toHaveBeenCalled();
+      expect(mockContext.addMessage).toHaveBeenCalledWith('message:time.advance_error');
+      expect(document.getElementById('advance-until-btn').disabled).toBe(false);
+      expect(document.getElementById('game-input').disabled).toBe(false);
+    });
+
+    test('the time buttons are command buttons', () => {
+      const ids = navigationHandlers.getCommandButtons().map((button) => button.id);
+      expect(ids).toEqual(expect.arrayContaining(['advance-day-btn', 'advance-week-btn', 'advance-until-btn']));
     });
   });
 });

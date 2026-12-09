@@ -6,12 +6,25 @@ All interface code lives in this directory tree.
 - **game.html/js** - Main gameplay interface
   - Location display with dynamic images
   - Ship status panel
-  - Action buttons (context-sensitive: jump/dock/land/takeoff)
+  - Action buttons (context-sensitive: jump/dock/land/takeoff), and the Time controls (wait a day, a week, or
+    until something happens) sending `advance-time`
+  - Static labels in `game.html` use `data-message`, filled at startup; the clock shows day, week and tick of
+    day
   - Console for messages (uses template system)
   - Modals: player status, corporation status, jump planner, universe map (in `modalManager.js`); company management and build menu (`companyModal.js`); trade (`tradeModal.js`)
 - **images** - This is for universal game images, like the logo. These images cannot be overridden by the data directory content.
 
 ## Shared patterns
+
+- **Action buttons** (`.action-btn`): `navigationHandlers` disables them all while an action is in flight
+  (jump, jump sequence, dock, land, take off, build, wait) and re-enables them after. A button that must
+  stay disabled whatever happens (a jump while docked or landed, a feature not built yet) carries
+  `data-unavailable="true"`. Buttons rendered mid-action start disabled
+- **One listener per result channel**: `window.api.receive()` adds a listener on every call and there is no
+  way to remove one, so register each channel once in `init()`. A flow that needs a result (the jump
+  sequence) waits through state the single listener checks, never a new `receive()`
+- **Time reports**: an action result's `notices` are shown with `message:time.notices.<type>`; see
+  `_showTimeReport()` in `navigationHandlers.js`
 
 - Load HTML templates from `app/templates/` or `app/modals/` via shared helpers (`window.gameHelpers.loadTemplate()` in renderer modules)
 - Use available shared helpers in `app/gameHelpers.js`: `resolveMessageText(messageKey, vars, fallback)`, `loadTemplate(templatePath)`, `calculateCargoMass(cargo, goodsData)`, `replaceMessageVariables(message, vars)`, `applyMessageLabels(root, resolveMessageText)`, `logClientError(message, error)`. A page outside the game window loads `../shared/messageUtils.js` and `gameHelpers.js` before its own script (see `new_game.html`)
@@ -20,7 +33,7 @@ All interface code lives in this directory tree.
 - CSS files in `app/css/` (one per page + shared)
 - `.hidden` (base.css) is `display: none !important`, so it beats any component's `display` rule. Don't add per-component `.x.hidden` overrides
 - **Modal pattern**: Fetch from `app/modals/`, create overlay div, append modal content, add close handlers
-- **Renderer tests**: shared jsdom fixtures live in `app/testFixtures.js` (modal shell, mocked context, a message resolver backed by the real `game_messages.json`, and a fetch mock that serves the real files under `app/`)
+- **Renderer tests**: shared jsdom fixtures live in `app/testFixtures.js` (modal shell, mocked context, a message resolver backed by the real `game_messages.json`, a fetch mock that serves the real files under `app/`, and `createIpcMock()`, a `window.api` whose `receive()` piles up listeners like the real one)
 
 ### Modal modules
 

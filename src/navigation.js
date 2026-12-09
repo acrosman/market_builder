@@ -3,7 +3,12 @@
  * Each action advances game time through `game.advanceTicks()`. Moved out of
  * `game.js` to keep it under the project's 1000-line threshold; the `Game`
  * methods of the same names delegate here.
+ *
+ * Every successful action returns the notices and day reports from the time it
+ * spent (`timeReport()` in `src/time/clock.js`), so the renderer can show what
+ * happened while the ship was busy.
  */
+const { timeReport } = require('./time/clock');
 
 /**
  * Take off from a planet or station (clear docked/landed state).
@@ -24,11 +29,12 @@ function takeOff(game) {
   player.landedOn = null;
 
   // Advance game time by 1 tick
-  game.advanceTicks(1, 'takeoff');
+  const time = game.advanceTicks(1, 'takeoff');
 
   return {
     success: true,
-    locationState: game.getCurrentLocationState()
+    locationState: game.getCurrentLocationState(),
+    ...timeReport(time)
   };
 }
 
@@ -43,6 +49,14 @@ function takeOff(game) {
 function validateJump(game, targetSystemId) {
   const universe = game.getUniverse();
   const player = game.getPlayer();
+
+  // A docked or landed ship must take off before it can jump (#71)
+  if (player.dockedAt !== null || player.landedOn !== null) {
+    return {
+      valid: false,
+      reason: game.getMessage('navigation.reasons.takeoff_required', {}, 'Take off before jumping')
+    };
+  }
 
   // Check if the target system exists
   const targetSystem = universe.systems.find(s => s.id === targetSystemId);
@@ -107,12 +121,13 @@ function jumpToSystem(game, targetSystemId) {
   game.addExploredSystem(player.location);
 
   // Advance game time by the connection's tick cost
-  game.advanceTicks(tickCost, 'jump');
+  const time = game.advanceTicks(tickCost, 'jump');
 
   // Return the new location state
   return {
     success: true,
-    locationState: game.getCurrentLocationState()
+    locationState: game.getCurrentLocationState(),
+    ...timeReport(time)
   };
 }
 
@@ -160,12 +175,13 @@ function dockAtStation(game, objectId) {
   player.shipEnergy = player.shipMaxEnergy;
 
   // Advance game time by 1 tick
-  game.advanceTicks(1, 'dock');
+  const time = game.advanceTicks(1, 'dock');
 
   return {
     success: true,
     locationState: game.getCurrentLocationState(),
-    dockedObject: object
+    dockedObject: object,
+    ...timeReport(time)
   };
 }
 
@@ -211,12 +227,13 @@ function landOnPlanet(game, objectId) {
   player.shipEnergy = player.shipMaxEnergy;
 
   // Advance game time by 1 tick
-  game.advanceTicks(1, 'land');
+  const time = game.advanceTicks(1, 'land');
 
   return {
     success: true,
     locationState: game.getCurrentLocationState(),
-    landedObject: object
+    landedObject: object,
+    ...timeReport(time)
   };
 }
 

@@ -97,9 +97,28 @@ function giveCredits(holder, amount, money = new Money()) {
   return money;
 }
 
+/**
+ * Build a started game on `createTestUniverse()`: the test player in System 1, their company owning the
+ * Farm World (object 3) in System 3.
+ * @param {Object} [internalsOverrides={}] - Blocks of game_internals.json to replace, over the shipped file.
+ * @returns {Game} The initialized game.
+ * @example
+ * const game = createTestGame({ calendar: { ticksPerDay: 4, advanceCapDays: 3 } });
+ */
+function createTestGame(internalsOverrides = {}) {
+  // Required here, not at the top: game.js loads stellarObject.js, which this module also loads.
+  const { Game } = require('./game');
+  const { loadInternals } = require('./internals');
+  const internals = { ...loadInternals(), ...internalsOverrides };
+  const game = new Game(createTestUniverse(), createTestSettings(), internals);
+  game.initializeGame(createTestPlayerData());
+  return game;
+}
+
 module.exports = {
   TEST_DATA_DIRECTORY,
   giveCredits,
+  createTestGame,
   createTestPlayerData,
   createTestSettings,
   createTestUniverse

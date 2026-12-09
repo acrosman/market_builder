@@ -586,7 +586,7 @@ describe('StellarObject', () => {
       expect(result).toEqual({
         success: true, buildingType: 'Mine', buildingLabel: 'Mine', ticksRemaining: 10, goodsCost: 600, importCost: 0, totalCost: 1100
       });
-      expect(obj.buildingsUnderConstruction).toEqual([{ type: 'Mine', ticksRemaining: 10 }]);
+      expect(obj.buildingsUnderConstruction).toEqual([{ type: 'Mine', label: 'Mine', ticksRemaining: 10 }]);
       expect(company.getBalance()).toBe(50);
       expect(obj.getBalance()).toBe(1100);
       expect(obj.marketState.inventory.refinedMetal).toBe(190);

@@ -2,6 +2,7 @@ const { loadContent } = require('./contentCache');
 const { toPlainData, restoreFields } = require('./serialization');
 const { quotePurchase } = require('./pricing');
 const { SET_BALANCE } = require('./economy/balance');
+const { NOTICE_TYPES } = require('./time/clock');
 
 /**
  * Represents a stellar object (planet, station, asteroid) in the universe.
@@ -178,6 +179,7 @@ class StellarObject {
     // Queue the building for construction
     this.buildingsUnderConstruction.push({
       type: buildingType,
+      label: buildingInfo.label || buildingType,
       ticksRemaining: buildingInfo.buildCost.ticks
     });
 
@@ -666,8 +668,10 @@ class StellarObject {
    *
    * Uses `data.delta` (ticks elapsed in this event), never `data.ticks`
    * (the cumulative game clock). See Game.advanceTicks for the contract.
-   * @param {Object} data - Event data as `{ ticks, delta, action }`
+   * Finished construction is reported through `data.notify` when the clock provides it.
+   * @param {Object} data - Event data as `{ ticks, delta, action, notify }`
    * @param {number} [data.delta=1] - Ticks elapsed since the previous event
+   * @param {Function} [data.notify] - Reports a notice for the player (`src/time/clock.js`)
    * @returns {void}
    * @example
    * stellarObject.onTick({ ticks: 42, delta: 1, action: 'jump' });
@@ -691,6 +695,15 @@ class StellarObject {
 
         // Remove from construction queue
         this.buildingsUnderConstruction.splice(i, 1);
+
+        data?.notify?.({
+          type: NOTICE_TYPES.CONSTRUCTION_COMPLETE,
+          objectId: this.id,
+          objectName: this.name,
+          systemId: this.location,
+          buildingType: construction.type,
+          buildingLabel: construction.label || construction.type
+        });
       }
     }
 

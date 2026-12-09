@@ -69,9 +69,20 @@ This is a **multi-process Electron app** with strict security boundaries:
 
 ### Time System
 
-- **Ticks**: Fundamental time unit (not turns)
-- Actions consume ticks: jumping (1-20 varies), docking (1), landing (1), takeoff (1)
-- `game.advanceTicks(n)` emits `n` separate `eventBus.emit('tick', { ticks, delta, action })` events
+- **Ticks**: Fundamental time unit (not turns). `ticksPerDay` (10, in `data/game_internals.json`) ticks make a
+  day, 7 days a week; days and weeks are worked out from the tick count (`src/time/calendar.js`), so only
+  ticks are saved
+- Actions consume ticks: jumping (1-20 varies), docking (1), landing (1), takeoff (1), waiting (to the next
+  day boundary, through `advance-time`)
+- `game.advanceTicks(n)` (in `src/time/clock.js`) is the only clock. It emits `n` separate
+  `eventBus.emit('tick', { ticks, delta, action, notify })` events, and refuses a call made while it is
+  already advancing
+- **Daily cycle**: at each day boundary the clock calls `runDailyCycle(game, day)` (`src/time/dailyCycle.js`)
+  **explicitly**, then emits `'day'` for observers only. Daily work (production, upkeep, interest, ...)
+  goes in a step of `DAILY_STEPS`, never in a `'day'` or `'tick'` listener: `EventBus` swallows exceptions
+  and doesn't keep registration order
+- Notices (`notify()` from a tick subscriber, such as construction finishing) and day reports are returned
+  with the result of the action that spent the time, and the renderer shows them
 - **`ticks` vs `delta`** — these are different quantities and must not be confused:
   - `ticks` is the **cumulative** game clock after this tick (1, 2, 3, ...)
   - `delta` is the number of ticks **elapsed in this event**, always 1 today
@@ -80,7 +91,7 @@ This is a **multi-process Electron app** with strict security boundaries:
     of the game — this was a real bug, see the regression tests in `src/game.test.js`
     under "real StellarObject subscribed to a real Game"
 - Systems subscribe to tick events for automatic time-based updates:
-  - Stellar objects update population, advance construction, produce goods
+  - Stellar objects update population and advance construction, and do nothing else on `'tick'`
   - Subscribers implement `onTick(data)` method called automatically each tick
   - Subscriptions registered during `initializeGame()` and `loadGame()`
 
@@ -246,6 +257,7 @@ See also Code Style Section above.
 - `src/market.js` - Market initialization, trading, and dynamic pricing
 - `src/stellarObject.js` - Stellar object state and capabilities management
 - `src/eventBus.js` - Event system for game-wide notifications
+- `src/time/` - Calendar, the clock (`advanceTicks`, `advanceTime`) and the daily cycle
 - `src/contentCache.js` - Cached, deep-frozen loader for `data/` content files; use instead of `fs.readFileSync` for game content
 - `src/internals.js` / `data/game_internals.json` - Language-independent tuning; new tuning values go here, not in `game_settings.json`
 - `app/gameHelpers.js` - Canonical shared renderer helper module (`resolveMessageText()`, `loadTemplate()`, `calculateCargoMass()`, `replaceMessageVariables()`, `applyMessageLabels()`) - see `app/CLAUDE.md`

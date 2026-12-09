@@ -412,6 +412,8 @@ describe('windowManager IPC registration', () => {
     expect(context.handleHandlers['make-company-loan-payment']).toEqual(expect.any(Function));
     expect(context.handleHandlers['transfer-to-company']).toEqual(expect.any(Function));
     expect(context.handleHandlers['set-company-loan-repayment-rate']).toEqual(expect.any(Function));
+    // advance-time is registered here and tested in src/ipc/timeHandlers.test.js.
+    expect(context.handleHandlers['advance-time']).toEqual(expect.any(Function));
 
     expect(context.handleHandlers['update-company-profile']({}, { currentName: 'Missing' }))
       .toEqual({ success: false });

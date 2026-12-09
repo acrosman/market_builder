@@ -134,8 +134,39 @@ function listMarkupMessageKeys() {
   return entries;
 }
 
+/**
+ * Build a stand-in for the preload `window.api` that behaves like `ipcRenderer.on`: every `receive()` call
+ * adds another listener, and `emit()` calls them all. Use it to check that code doesn't pile up listeners.
+ * `send` and `invoke` are jest mocks; give them implementations in the test.
+ * @returns {{api: Object, emit: Function, listenerCount: Function}} The api and helpers.
+ * @example
+ * const ipc = createIpcMock();
+ * ipc.api.send.mockImplementation(() => ipc.emit('jump-result', { success: true }));
+ * expect(ipc.listenerCount('jump-result')).toBe(1);
+ */
+function createIpcMock() {
+  const listeners = new Map();
+  const api = {
+    send: jest.fn(),
+    invoke: jest.fn(),
+    getLocationState: jest.fn(),
+    receive: jest.fn((channel, handler) => {
+      if (!listeners.has(channel)) {
+        listeners.set(channel, []);
+      }
+      listeners.get(channel).push(handler);
+    })
+  };
+  return {
+    api,
+    emit: (channel, payload) => Promise.all((listeners.get(channel) || []).map((handler) => handler(payload))),
+    listenerCount: (channel) => (listeners.get(channel) || []).length
+  };
+}
+
 module.exports = {
   DEFAULT_DATA_DIR,
+  createIpcMock,
   setupModalDom,
   createModalTestContext,
   createMessageResolver,
