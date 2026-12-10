@@ -249,6 +249,7 @@ See also Code Style Section above.
 - `app/preload.js` - IPC whitelist and bridge
 - `src/game.js` - Core game logic and player state
 - `src/trader.js` - Shared base class for `Player`/`NPC`; always use its methods (`addCargo()`, `removeCargo()`, etc.) instead of direct property mutation — see `src/CLAUDE.md`
+- `src/economy/worldDay.js` - One world's day (production, upkeep, consumption, drift), run from the daily cycle — see `src/CLAUDE.md`
 - `src/economy/money.js` - The only code that changes a balance (player, NPCs, companies, worlds, bank, galaxy): `transfer()`, `endow()`, `audit()` — see `src/CLAUDE.md`
 - `src/player.js` - Player character (extends `Trader`)
 - `src/npc.js` - AI traders (extends `Trader`)

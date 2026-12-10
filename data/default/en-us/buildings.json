@@ -85,6 +85,7 @@
    "Mine": {
       "label": "Mine",
       "buildable": true,
+      "products": ["metalOre"],
       "value": 8000,
       "image": "images/buildings/mine.jpg",
       "storage": 0,
@@ -211,6 +212,7 @@
    "Farm": {
       "label": "Farm",
       "buildable": true,
+      "products": ["wheat", "water", "yeast", "cotton", "wood"],
       "value": 6000,
       "image": "images/buildings/farm.jpg",
       "storage": 0,

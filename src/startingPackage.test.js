@@ -111,7 +111,7 @@ describe('applyStartingPackage', () => {
     const company = game.getPlayer().corporation;
     const homeWorld = game.findStellarObject(company.getHomeWorldId());
 
-    expect(homeWorld.buildings).toEqual({ Farm: { count: 1 } });
+    expect(homeWorld.buildings).toEqual({ Farm: { count: 1, product: 'wheat' } });
     expect(company.getTotalCashReserves()).toBe(500);
   });
 

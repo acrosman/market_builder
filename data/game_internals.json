@@ -60,5 +60,44 @@
     },
     "ticksPerDay": 10,
     "advanceCapDays": 28
+  },
+  "production": {
+    "comment": {
+      "_block": "Production buildings (src/economy/production.js, src/economy/worldDay.js). Each day a Farm or Mine makes its product, sells it into its world's market, and its company pays upkeep to that world. See docs/TUNING.md.",
+      "unitsPerRatePoint": "Units per day, more than 0. A building makes its rate (buildings.json `farming` or `mining`) × the world's 0-10 productivity rating in the product's category ÷ 10 × this. At 6 a Farm (rate 10) on a Farm World (food 10) makes 60 wheat a day, close to that world's 66 a day of wheat demand. Range 3-10. Higher floods local markets and pushes prices down; lower makes buildings take longer to pay back. Interacts with demand.basket: output well above demand only lowers prices.",
+      "wagePerStaff": "Credits per staff member per day, 0 or more. A building's daily wage bill is its buildings.json `operationCosts.staff` × this, paid by the company to the world. At 0.05 a Farm (500 staff) pays 25 a day. Range 0.02-0.2. Higher squeezes thin margins into losses; 0 makes staff free.",
+      "energyUnitCost": "Credits per energy unit per day, 0 or more. A building's daily energy bill is its `operationCosts.energy` × this, paid to the world. At 1 a Farm (10 energy) pays 10 a day and a Mine (50) pays 50. Range 0.5-3. Mines and Factories are far more energy-hungry than Farms, so this weighs most on them."
+    },
+    "unitsPerRatePoint": 6,
+    "wagePerStaff": 0.05,
+    "energyUnitCost": 1
+  },
+  "demand": {
+    "comment": {
+      "_block": "What populations eat each day (src/economy/demand.js). Each world's daily demand for a good is its basket amount × the world's demand scale, max(0, log10(population) − 4): about 6.5 on a Farm World, 5.5 on an Earth-like world, 0 to 0.25 on a Trading Post. See docs/TUNING.md.",
+      "basket": "Units per demand-scale point per day, by good id (goods.json ids, never categories). The goods each world consumes from its market every day; consumption moves no money, since the population buys from its own market. At wheat 10 a Farm World eats about 66 wheat a day. Wheat and water only until factories arrive in M2 (D-51). Raising an amount raises that good's price everywhere and lets more production sell; adding a good gives it demand on every world.",
+      "idealStockDays": "Days of demand, more than 0. A market's ideal stock of a basket good is at least this many days of its demand (the productivity term and pricing.idealStockFloor still apply). At 10 a Farm World aims to hold about 660 wheat. Range 5-20. Higher makes markets hold more, so prices react more slowly to production and consumption."
+    },
+    "basket": {
+      "wheat": 10,
+      "water": 5
+    },
+    "idealStockDays": 10
+  },
+  "drift": {
+    "comment": {
+      "_block": "Off-map trade (src/economy/worldDay.js), the edge of the simulation (#53). Each day each market trades part of the gap between its stock and its ideal stock with the galaxy, at the good's base value: the world's wallet pays for goods brought in, and the galaxy pays for surplus taken away. Without it, a market that was bought out or flooded never recovers. See docs/TUNING.md.",
+      "rate": "Share of the gap per day, more than 0 and at most 1. At 0.25 a market 100 units short gets 25 back the next day. Range 0.1-0.5. Lower lets a player's production move prices further and for longer (at 0.05 a second Farm lowered total profit in the planning arithmetic); higher pins every price near its ideal and makes production matter less."
+    },
+    "rate": 0.25
+  },
+  "recirculation": {
+    "comment": {
+      "_block": "Keeps the closed economy from stalling (src/economy/recirculation.js). Each day the galaxy is endowed galaxyGrowthPerDay new credits (D-53), then moves a share of the gap between its reserves and its target (money.galaxyReserves) to or from world wallets, split by each world's healthy wallet. Drift pays the galaxy for the food worlds eat, and this pays it back. See docs/TUNING.md.",
+      "rate": "Share of the gap per day, more than 0 and at most 1. At 0.1 a galaxy 50,000 over its target pays out 5,000 that day. Range 0.02-0.3. Lower lets money pool in the galaxy while world wallets drain and their prices fall; higher passes every swing straight to the worlds.",
+      "galaxyGrowthPerDay": "Credits per day, whole number, 0 or more. New money endowed to the galaxy each day, the only source of new money for now (D-53); recirculation passes it on to worlds. At 2,000 the money supply grows by about 360,000 over a 180-day game, against the 5.5 million the bank and galaxy alone start with. Range 0-10,000. 0 fixes the money supply, so money company profits pull out of wallets never comes back; much higher inflates wallets and prices."
+    },
+    "rate": 0.1,
+    "galaxyGrowthPerDay": 2000
   }
 }

@@ -10,7 +10,8 @@
  * Steps receive a context `{ game, day, report }` and may add entries to `report.events`. Steps that move
  * money do it through `src/economy/money.js`, so `game.auditMoney()` stays balanced.
  */
-const { getCalendarTuning, weekOfDay, isLastDayOfWeek } = require('./calendar');
+const { getCalendarTuning, weekOfDay, dayOfWeek, isLastDayOfWeek } = require('./calendar');
+const { runWorldsStep, runRecirculationStep } = require('../economy/dailyEconomy');
 
 /**
  * The daily steps, in the order they run. Empty steps are placeholders for the milestones named in the
@@ -18,8 +19,10 @@ const { getCalendarTuning, weekOfDay, isLastDayOfWeek } = require('./calendar');
  * @type {ReadonlyArray<{name: string, run: Function}>}
  */
 const DAILY_STEPS = Object.freeze([
-  // M1.4: each world's runDay(ctx): production, sale of output, upkeep, consumption, drift.
-  { name: 'worlds', run: () => {} },
+  // Each world's runDay(ctx): production, sale of output, upkeep, consumption, drift (M1.4).
+  { name: 'worlds', run: runWorldsStep },
+  // The galaxy's growth, and recirculation to or from world wallets (M1.4, D-53).
+  { name: 'recirculation', run: runRecirculationStep },
   // M1.7: weekly interest on bank loans.
   { name: 'interest', run: () => {} },
   // M2: solvency checks and seizure.
@@ -37,14 +40,16 @@ const DAILY_STEPS = Object.freeze([
  * @param {Game} game - Active game.
  * @param {number} day - 1-based day that just ended.
  * @param {ReadonlyArray<{name: string, run: Function}>} [steps=DAILY_STEPS] - Steps to run, in order.
- * @returns {{day: number, week: number, weekEnded: boolean, events: Object[]}} The day's report.
+ * @returns {{day: number, dayOfWeek: number, week: number, weekEnded: boolean, events: Object[]}} The day's
+ *   report, plus whatever the steps add (`worlds`, `player`, `recirculation`; see `src/economy/dailyEconomy.js`).
  * @example
  * const report = runDailyCycle(game, 3);
- * // { day: 3, week: 1, weekEnded: false, events: [] }
+ * // { day: 3, dayOfWeek: 3, week: 1, weekEnded: false, events: [], worlds: [...], player: {...}, ... }
  */
 function runDailyCycle(game, day, steps = DAILY_STEPS) {
   const report = {
     day,
+    dayOfWeek: dayOfWeek(day),
     week: weekOfDay(day),
     weekEnded: isLastDayOfWeek(day),
     events: []

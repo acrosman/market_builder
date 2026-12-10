@@ -3,6 +3,8 @@ const { toPlainData, restoreFields } = require('./serialization');
 const { quotePurchase } = require('./pricing');
 const { SET_BALANCE } = require('./economy/balance');
 const { NOTICE_TYPES } = require('./time/clock');
+const { buildingProducts, resolveProduct } = require('./economy/production');
+const { runWorldDay } = require('./economy/worldDay');
 
 /**
  * Represents a stellar object (planet, station, asteroid) in the universe.
@@ -151,9 +153,12 @@ class StellarObject {
    * Add a building to this stellar object (queues construction)
    * @param {string} buildingType - Type of building from buildings.json
    * @param {Object} buildingsData - Building definitions from buildings.json
+   * @param {string|null} [product=null] - What it will make once built, for production buildings (D-50).
    * @returns {boolean} True if building was queued, false if at limit
+   * @example
+   * obj.addBuilding('Farm', buildingsData, 'cotton');
    */
-  addBuilding(buildingType, buildingsData) {
+  addBuilding(buildingType, buildingsData, product = null) {
     if (!this.capabilities.buildings) {
       return false;
     }
@@ -177,11 +182,15 @@ class StellarObject {
     }
 
     // Queue the building for construction
-    this.buildingsUnderConstruction.push({
+    const entry = {
       type: buildingType,
       label: buildingInfo.label || buildingType,
       ticksRemaining: buildingInfo.buildCost.ticks
-    });
+    };
+    if (product) {
+      entry.product = product;
+    }
+    this.buildingsUnderConstruction.push(entry);
 
     return true;
   }
@@ -260,7 +269,13 @@ class StellarObject {
           data: buildingData,
           builtCount: this.buildings?.[buildingType]?.count || 0,
           isBuilt: (this.buildings?.[buildingType]?.count || 0) > 0,
-          isUnderConstruction: this.buildingsUnderConstruction.some(entry => entry.type === buildingType)
+          isUnderConstruction: this.buildingsUnderConstruction.some(entry => entry.type === buildingType),
+          // What it can make, and what the built or queued one is set to (D-50).
+          products: buildingProducts(buildingData).map((goodName) => ({
+            goodName,
+            label: goodsData?.[goodName]?.label || goodName
+          })),
+          product: this.getBuildingProduct(buildingType, buildingsData)
         };
       });
   }
@@ -298,12 +313,16 @@ class StellarObject {
    * @param {Object} [payment={}] - Who pays: `{ availableCredits, pay({ world, toWorld, toGalaxy }), getMessage }`,
    *   from `createConstructionPayment()` in `src/economy/companyFinance.js`.
    * @param {Object} [pricing={}] - `{ goodsData, internals }` for pricing the build-cost goods.
-   * @returns {Object} Construction result: `{ success: true, buildingType, buildingLabel, ticksRemaining,
-   *   goodsCost, importCost, totalCost }` (totalCost is build credits plus goods), or `{ success: false, reason }`.
+   * @param {Object} [options={}] - Options.
+   * @param {string} [options.product] - What a production building will make; one of its buildings.json
+   *   `products`, defaulting to the first (D-50).
+   * @returns {Object} Construction result: `{ success: true, buildingType, buildingLabel, product,
+   *   ticksRemaining, goodsCost, importCost, totalCost }` (totalCost is build credits plus goods; product is
+   *   null for a building that makes nothing), or `{ success: false, reason }`.
    * @example
-   * const result = obj.constructBuilding('Mine', buildingsData, payment, { goodsData, internals });
+   * const result = obj.constructBuilding('Farm', buildingsData, payment, { goodsData, internals }, { product: 'cotton' });
    */
-  constructBuilding(buildingType, buildingsData, payment = {}, pricing = {}) {
+  constructBuilding(buildingType, buildingsData, payment = {}, pricing = {}, options = {}) {
     const buildingData = buildingsData?.[buildingType];
     if (!buildingData) {
       return {
@@ -341,6 +360,20 @@ class StellarObject {
       };
     }
 
+    const products = buildingProducts(buildingData);
+    const product = products.length > 0 ? (options.product ?? products[0]) : null;
+    if (product !== null && !products.includes(product)) {
+      return {
+        success: false,
+        reason: this.resolveConstructionMessage(
+          payment,
+          'construction.reasons.invalid_product',
+          { buildingType: buildingData.label || buildingType },
+          `${buildingType} can't make that`
+        )
+      };
+    }
+
     const buildCost = buildingData.buildCost || {};
     const purchase = quotePurchase(this, buildCost.goods || {}, pricing.goodsData, pricing.internals);
     if (!purchase.success) {
@@ -368,7 +401,7 @@ class StellarObject {
     }
 
     const queuedConstructionIndex = this.buildingsUnderConstruction.length;
-    const queued = this.addBuilding(buildingType, buildingsData);
+    const queued = this.addBuilding(buildingType, buildingsData, product);
     if (!queued) {
       return {
         success: false,
@@ -401,6 +434,7 @@ class StellarObject {
       success: true,
       buildingType,
       buildingLabel: buildingData.label || buildingType,
+      product,
       ticksRemaining: buildingData.buildCost?.ticks || 0,
       goodsCost: purchase.total,
       importCost: purchase.importTotal,
@@ -487,15 +521,139 @@ class StellarObject {
    * Record one finished building of a type. The single place a building is added to `buildings`, used when
    * construction completes and when a building is granted.
    * @param {string} buildingType - Building type from buildings.json.
+   * @param {Object} [options={}] - Options.
+   * @param {string|null} [options.product=null] - What it makes, for production buildings (D-50).
    * @returns {void}
    * @example
-   * obj.completeBuilding('Farm');
+   * obj.completeBuilding('Farm', { product: 'wheat' });
    */
-  completeBuilding(buildingType) {
+  completeBuilding(buildingType, { product = null } = {}) {
     if (!this.buildings[buildingType]) {
       this.buildings[buildingType] = { count: 0 };
     }
     this.buildings[buildingType].count++;
+    if (product) {
+      this.buildings[buildingType].product = product;
+    }
+  }
+
+  /**
+   * What a built or queued building of a type makes: the product it was set to, or its first product when it
+   * carries none (older saves). Null when there is no such building or it makes nothing.
+   * @param {string} buildingType - Building type from buildings.json.
+   * @param {Object} buildingsData - Building definitions from buildings.json.
+   * @returns {string|null} Good id.
+   * @example
+   * homeWorld.getBuildingProduct('Farm', buildingsData); // 'wheat'
+   */
+  getBuildingProduct(buildingType, buildingsData) {
+    const buildingData = buildingsData?.[buildingType];
+    const built = this.buildings?.[buildingType];
+    if (built && built.count > 0) {
+      return resolveProduct(buildingData, built.product);
+    }
+    const queued = this.buildingsUnderConstruction.find(entry => entry.type === buildingType);
+    return queued ? resolveProduct(buildingData, queued.product) : null;
+  }
+
+  /**
+   * Set what a built production building makes, from the next daily cycle (D-50). Switching keeps any
+   * fraction of a unit already made; it is counted toward the new product.
+   * @param {string} buildingType - Building type from buildings.json.
+   * @param {string} product - Good id, one of the building's `products`.
+   * @param {Object} buildingsData - Building definitions from buildings.json.
+   * @returns {{success: true, product: string}|{success: false, reason: string}} Reason `not_built` or
+   *   `invalid_product`.
+   * @example
+   * homeWorld.setBuildingProduct('Farm', 'cotton', buildingsData); // { success: true, product: 'cotton' }
+   */
+  setBuildingProduct(buildingType, product, buildingsData) {
+    const built = this.buildings?.[buildingType];
+    if (!built || built.count <= 0) {
+      return { success: false, reason: 'not_built' };
+    }
+    if (!buildingProducts(buildingsData?.[buildingType]).includes(product)) {
+      return { success: false, reason: 'invalid_product' };
+    }
+    built.product = product;
+    return { success: true, product };
+  }
+
+  /**
+   * A copy of a built building's record: `{ count, product, outputCarry, upkeepCarry }` (the last three may be
+   * missing). The daily cycle reads it; change it only through this class's methods.
+   * @param {string} buildingType - Building type from buildings.json.
+   * @returns {Object|null} Copy of the record, or null when none is built.
+   * @example
+   * const farm = world.getBuildingRecord('Farm'); // { count: 1, product: 'wheat', outputCarry: 0.4 }
+   */
+  getBuildingRecord(buildingType) {
+    const built = this.buildings?.[buildingType];
+    if (!built || built.count <= 0) {
+      return null;
+    }
+    return { ...built, upkeepCarry: { ...(built.upkeepCarry || {}) } };
+  }
+
+  /**
+   * Store the fractions of a unit a building has made or used up but not yet traded, so whole units are
+   * traded each day and nothing is lost to rounding.
+   * @param {string} buildingType - Building type from buildings.json.
+   * @param {Object} carries - Carries to store.
+   * @param {number} [carries.outputCarry] - Fraction of a unit of output made but not sold.
+   * @param {Object<string, number>} [carries.upkeepCarry] - Fractions of upkeep goods used but not bought.
+   * @returns {void}
+   * @example
+   * world.setBuildingCarries('Farm', { outputCarry: 0.4, upkeepCarry: { chemicals: 0.5 } });
+   */
+  setBuildingCarries(buildingType, { outputCarry, upkeepCarry } = {}) {
+    const built = this.buildings?.[buildingType];
+    if (!built) {
+      return;
+    }
+    if (outputCarry !== undefined) {
+      built.outputCarry = outputCarry;
+    }
+    if (upkeepCarry !== undefined) {
+      built.upkeepCarry = { ...upkeepCarry };
+    }
+  }
+
+  /**
+   * The finished buildings here, for display: each with its label, count, and what it makes.
+   * @param {Object} buildingsData - Building definitions from buildings.json.
+   * @param {Object} [goodsData={}] - Goods definitions, for product labels.
+   * @returns {{type: string, label: string, count: number, product: string|null, productLabel: string|null}[]}
+   *   One entry per building type.
+   * @example
+   * homeWorld.describeBuildings(buildingsData, goodsData);
+   * // [{ type: 'Farm', label: 'Farm', count: 1, product: 'wheat', productLabel: 'Wheat' }]
+   */
+  describeBuildings(buildingsData, goodsData = {}) {
+    return Object.entries(this.buildings || {})
+      .filter(([, record]) => record.count > 0)
+      .map(([type, record]) => {
+        const product = resolveProduct(buildingsData?.[type], record.product);
+        return {
+          type,
+          label: buildingsData?.[type]?.label || type,
+          count: record.count,
+          product,
+          productLabel: product ? (goodsData?.[product]?.label || product) : null
+        };
+      });
+  }
+
+  /**
+   * Run this world's day: production and its sale, upkeep, consumption, then drift. Called once a day by the
+   * daily cycle, never from a tick listener (see `src/economy/worldDay.js`).
+   * @param {Object} ctx - Day context from the `worlds` daily step.
+   * @returns {Object} The world's day summary.
+   * @example
+   * const summary = world.runDay(ctx);
+   */
+  runDay(ctx) {
+    return runWorldDay(this, ctx);
   }
 
   /**
@@ -519,7 +677,7 @@ class StellarObject {
     if (this.getBuildingCount() + this.buildingsUnderConstruction.length >= this.buildingLimit) {
       return false;
     }
-    this.completeBuilding(buildingType);
+    this.completeBuilding(buildingType, { product: resolveProduct(buildingData) });
     return true;
   }
 
@@ -691,7 +849,7 @@ class StellarObject {
 
       // If construction is complete, add building to inventory
       if (construction.ticksRemaining <= 0) {
-        this.completeBuilding(construction.type);
+        this.completeBuilding(construction.type, { product: construction.product || null });
 
         // Remove from construction queue
         this.buildingsUnderConstruction.splice(i, 1);
@@ -707,12 +865,7 @@ class StellarObject {
       }
     }
 
-    // TODO: Simple goods production
-    // This is a placeholder for future implementation
-    // Will check resources and produce goods based on:
-    // - Buildings present (mines, farms, factories)
-    // - Productivity modifiers for this location
-    // - Resource availability (check before production)
+    // Production, upkeep and consumption run once a day in runDay(), never per tick.
   }
 
   /**

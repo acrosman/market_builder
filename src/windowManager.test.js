@@ -414,6 +414,7 @@ describe('windowManager IPC registration', () => {
     expect(context.handleHandlers['set-company-loan-repayment-rate']).toEqual(expect.any(Function));
     // advance-time is registered here and tested in src/ipc/timeHandlers.test.js.
     expect(context.handleHandlers['advance-time']).toEqual(expect.any(Function));
+    expect(context.handleHandlers['set-building-product']).toEqual(expect.any(Function));
 
     expect(context.handleHandlers['update-company-profile']({}, { currentName: 'Missing' }))
       .toEqual({ success: false });
@@ -557,6 +558,39 @@ describe('windowManager IPC registration', () => {
     expect(mockGame.landOnPlanet).toHaveBeenCalledWith(9);
     expect(activeEvent.reply).toHaveBeenCalledWith('takeoff-result', { success: true });
     expect(activeEvent.reply).toHaveBeenCalledWith('build-result', { success: true });
+    expect(mockGame.buildBuildingAtCurrentObject).toHaveBeenCalledWith('Factory', undefined);
+
+    context.onHandlers['construct-building'](activeEvent, { buildingType: 'Farm', product: 'cotton' });
+    expect(mockGame.buildBuildingAtCurrentObject).toHaveBeenLastCalledWith('Farm', 'cotton');
+  });
+
+  test('set-building-product checks the request and delegates to the game (D-50)', () => {
+    const context = registerWithMocks();
+    const handler = context.handleHandlers['set-building-product'];
+
+    expect(handler({}, { buildingType: 'Farm', product: 'cotton' }))
+      .toEqual({ success: false, reason: 'No active game' });
+
+    const universe = {
+      systems: [{ id: 1, name: 'Alpha', connections: {} }],
+      stellarObjects: [],
+      getStellarObjectTypeTotals: jest.fn(() => ({})),
+      getStellarObjectTypeCountsBySystem: jest.fn(() => ({}))
+    };
+    const mockGame = createGameMock({
+      setBuildingProductAtCurrentObject: jest.fn(() => ({ success: true, message: 'ok' }))
+    });
+    initializeGame(context, universe, mockGame);
+
+    expect(handler({}, { buildingType: 'Farm' }).success).toBe(false);
+    expect(handler({}, null).success).toBe(false);
+    expect(mockGame.setBuildingProductAtCurrentObject).not.toHaveBeenCalled();
+
+    expect(handler({}, { buildingType: 'Farm', product: 'cotton' })).toEqual({ success: true, message: 'ok' });
+    expect(mockGame.setBuildingProductAtCurrentObject).toHaveBeenCalledWith('Farm', 'cotton');
+
+    mockGame.setBuildingProductAtCurrentObject.mockImplementation(() => { throw new Error('boom'); });
+    expect(handler({}, { buildingType: 'Farm', product: 'cotton' }).success).toBe(false);
   });
 
   test('saves game and returns success, no-game, and error responses', () => {

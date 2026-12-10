@@ -9,11 +9,11 @@ const { loadContent } = require('./contentCache');
 const { loadInternals } = require('./internals');
 const { loadPassengers, unloadPassengers } = require('./passengers');
 const navigation = require('./navigation');
+const construction = require('./construction');
 const clock = require('./time/clock');
 const { applyStartingPackage } = require('./startingPackage');
 const { createGameMoney, assertGameMoney, getMoneyHolders, auditMoney } = require('./economy/gameMoney');
 const { openBooks } = require('./economy/openBooks');
-const { createConstructionPayment } = require('./economy/companyFinance');
 
 const logger = createLogger('Game');
 
@@ -592,7 +592,8 @@ class Game {
   }
 
   /**
-   * Get the current state of the player's location.
+   * Get the current state of the player's location. Each object carries `buildingSummary` (from
+   * `describeBuildings()`), so the interface can name its buildings and what they make.
    * @returns {Object} Location state information.
    * @example
    * const { system, objects } = game.getCurrentLocationState();
@@ -600,7 +601,14 @@ class Game {
   getCurrentLocationState() {
     const universe = this.getUniverse();
     const system = universe.systems.find(s => s.id === this.getPlayer().location);
-    const objects = universe.stellarObjects.filter(obj => obj.location === system.id);
+    const buildingsData = this.getBuildingsData();
+    const goodsData = this.getMarket().getGoodsData();
+    const objects = universe.stellarObjects
+      .filter(obj => obj.location === system.id)
+      .map(obj => ({
+        ...obj,
+        buildingSummary: typeof obj.describeBuildings === 'function' ? obj.describeBuildings(buildingsData, goodsData) : []
+      }));
 
     return {
       system: system,
@@ -653,70 +661,31 @@ class Game {
    * const options = game.getBuildableBuildingsForCurrentObject();
    */
   getBuildableBuildingsForCurrentObject() {
-    const stellarObject = this.getCurrentLocalObject();
-    const isControlledByPlayer = this.getPlayer()?.controlsStellarObject(stellarObject, this.getCorporations());
-    if (!stellarObject || !isControlledByPlayer) {
-      return [];
-    }
-
-    return stellarObject.getBuildableBuildingOptions(
-      this.getBuildingsData(),
-      this.getMarket().getGoodsData(),
-      this.getInternals()
-    );
+    return construction.getBuildableBuildingsForCurrentObject(this);
   }
 
   /**
    * Queue construction of a building at the player's current object.
    * @param {string} buildingType - Building type from buildings.json.
+   * @param {string} [product] - What a production building will make (D-50).
    * @returns {Object} Build result.
    * @example
-   * const result = game.buildBuildingAtCurrentObject('Mine');
+   * const result = game.buildBuildingAtCurrentObject('Farm', 'cotton');
    */
-  buildBuildingAtCurrentObject(buildingType) {
-    const stellarObject = this.getCurrentLocalObject();
-    if (!stellarObject) {
-      return {
-        success: false,
-        reason: this.getMessage(
-          'construction.reasons.not_docked_or_landed',
-          {},
-          'You must be docked or landed to build'
-        )
-      };
-    }
+  buildBuildingAtCurrentObject(buildingType, product) {
+    return construction.buildBuildingAtCurrentObject(this, buildingType, product);
+  }
 
-    const isControlledByPlayer = this.getPlayer()?.controlsStellarObject(stellarObject, this.getCorporations());
-    if (!isControlledByPlayer) {
-      return {
-        success: false,
-        reason: this.getMessage(
-          'construction.reasons.not_controlled',
-          {},
-          'You do not control this stellar object'
-        )
-      };
-    }
-
-    const payment = createConstructionPayment({
-      money: this.getMoney(),
-      company: stellarObject.findControllingCorporation(this.getPlayer(), this.getCorporations()),
-      player: this.getPlayer(),
-      galaxy: this.getGalaxy(),
-      getMessage: (messageKey, vars = {}, fallback = '') => this.getMessage(messageKey, vars, fallback)
-    });
-    const buildResult = stellarObject.constructBuilding(buildingType, this.getBuildingsData(), payment, {
-      goodsData: this.getMarket().getGoodsData(),
-      internals: this.getInternals()
-    });
-    if (!buildResult.success) {
-      return buildResult;
-    }
-
-    return {
-      ...buildResult,
-      objectId: stellarObject.id
-    };
+  /**
+   * Set what a built production building at the player's current object makes, from the next day (D-50).
+   * @param {string} buildingType - Building type from buildings.json.
+   * @param {string} product - Good id, one of the building's `products`.
+   * @returns {Object} `{ success, message }` or `{ success: false, reason }`, localized.
+   * @example
+   * const result = game.setBuildingProductAtCurrentObject('Farm', 'cotton');
+   */
+  setBuildingProductAtCurrentObject(buildingType, product) {
+    return construction.setBuildingProductAtCurrentObject(this, buildingType, product);
   }
 
   /**

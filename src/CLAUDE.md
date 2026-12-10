@@ -94,9 +94,15 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     - Each building type is built at most once per world (`hasBuildingOrConstruction()`), built or queued
     - Buildings with `"buildable": false` in buildings.json are never supported or offered
   - **Wallet**: `wallet` holds the population's money (a money holder: `getBalance()`)
-  - **Finished buildings** are added only through `completeBuilding(type)`: construction completing, and
-    `grantBuilding(type, buildingsData)` for free starting buildings, which follows the construction rules
-    (supported, once per type, under the limit)
+  - **Finished buildings** are added only through `completeBuilding(type, { product })`: construction
+    completing, and `grantBuilding(type, buildingsData)` for free starting buildings, which follows the
+    construction rules (supported, once per type, under the limit)
+  - **Products** (D-50): a production building's record is `{ count, product, outputCarry, upkeepCarry }`, and a
+    queued one carries `product`. Read it with `getBuildingProduct()` (falls back to the first product, for older
+    saves) or `getBuildingRecord()` (a copy); change it with `setBuildingProduct()` and `setBuildingCarries()`.
+    `describeBuildings()` is the display summary `getCurrentLocationState()` attaches as `buildingSummary`
+  - **`runDay(ctx)`** delegates to `src/economy/worldDay.js`; only the daily cycle calls it. `onTick` does
+    population and construction only
   - **EventBus Integration**: Subscribes to tick events during game initialization for automatic updates (population growth, construction advancement). Finished construction is reported through the tick's `notify()`; queue entries carry the building's `label` for it
 
 - **src/corporation.js** - Economic entities
@@ -107,6 +113,10 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - **Ownership is keyed by company name**, so names must be unique and never `INDEPENDENT_OWNER`
     ("Independent", the owner of unowned worlds). `Corporation.checkName(name, otherNames)` is the one rule,
     applied at player creation and on rename (trimmed, compared without case)
+
+- **src/construction.js** - Building at the player's current world: `buildBuildingAtCurrentObject(game, type,
+  product)`, `setBuildingProductAtCurrentObject(game, type, product)`, `getBuildableBuildingsForCurrentObject(game)`.
+  The `Game` methods of the same names delegate here. Requires the player docked or landed at a world they control
 
 - **src/market.js** - Market stocking and trades
   - `Market` class (built by `Game` with its internals): `initializeMarkets()`, `quoteTrade()`,
@@ -149,6 +159,16 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     `giveCredits(holder, amount, game.getMoney())` from `src/testFixtures.js`
   - `companyFinance.js`: construction payment, `transferToCompany`, `takeCompanyLoan` (out of bank
     reserves), `repayCompanyLoan`. `wallets.js`: healthy wallets and the price factor (D-39, D-40)
+  - **The daily economy (M1.4)**, run by `src/time/dailyCycle.js` through `dailyEconomy.js`:
+    - `production.js`: products, daily output (rate × rating ÷ 10 × `unitsPerRatePoint`) and upkeep, pure
+    - `demand.js`: the daily basket (D-51), pure; `pricing.js` uses it for ideal stock's demand term
+    - `worldDay.js`: one world's day, in order: production sold into the local market through `quote()` (the
+      wallet pays the owner, `production_sale`), upkeep (`upkeep`, `upkeep_goods`, `upkeep_import`, allowed to
+      overdraw the company), consumption (no money), drift with the galaxy at base value (`drift`). Whole units
+      only; fractions carry on the building record. Nothing runs on a world no company owns
+    - `recirculation.js`: the galaxy's daily growth (`galaxy_growth`, D-53, the only new money for now) and
+      `rate` × its gap to target moved to or from wallets, split by healthy wallet (`recirculation`)
+    - Tuning: the `production`, `demand`, `drift` and `recirculation` blocks of `data/game_internals.json`
   - Tuning is the `money` block of `data/game_internals.json`
 
 - **src/ipc/companyHandlers.js** - `registerCompanyHandlers(deps)`: `transfer-to-company`, `take-company-loan`,
@@ -209,10 +229,11 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     the next day boundary, capped at `advanceCapDays` (checked here, in the main process). "Until" stops at
     the first `STOP_CONDITIONS` entry that matches a day; add a stop condition there, with a
     `time.stop_reasons.*` message (a test checks every reason has one)
-  - `dailyCycle.js`: `DAILY_STEPS`, the day's work in order (worlds, interest, solvency, rivals,
-    leaderboard, summaries; empty placeholders until their milestone). A step gets `{ game, day, report,
-    tuning }`, may push to `report.events`, and moves money only through `money.js`. A step that throws stops
-    the cycle and reaches the caller
+  - `dailyCycle.js`: `DAILY_STEPS`, the day's work in order (worlds, recirculation, interest, solvency,
+    rivals, leaderboard, summaries; the last five are empty placeholders until their milestone). A step gets
+    `{ game, day, report, tuning }`, may add to the report (`events`, and since M1.4 `worlds`, `player`,
+    `recirculation`), and moves money only through `money.js`. A step that throws stops the cycle and reaches
+    the caller. Reports carry `dayOfWeek` for display
   - Notice types live in `NOTICE_TYPES`, each with a `time.notices.*` message the renderer shows
 
 - **src/ipc/timeHandlers.js** - `registerTimeHandlers(deps)`: `advance-time` (invoke), returning

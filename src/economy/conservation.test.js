@@ -4,7 +4,7 @@
  */
 const { Game } = require('../game');
 const { transferToCompany, takeCompanyLoan, repayCompanyLoan } = require('./companyFinance');
-const { createTestPlayerData, createTestSettings, createTestUniverse } = require('../testFixtures');
+const { createTestPlayerData, createTestSettings, createTestUniverse, createTestGame } = require('../testFixtures');
 
 describe('money is conserved across a session (M1.2)', () => {
   test('trades, investment, a loan, construction with imports, and a repayment all balance', () => {
@@ -47,5 +47,41 @@ describe('money is conserved across a session (M1.2)', () => {
 
     // Nothing was created after the books opened.
     expect(money.getTotalEndowed()).toBe(totalAtStart);
+  });
+
+  test('180 days of production, upkeep, consumption, drift and recirculation balance every day (M1.4)', () => {
+    const game = createTestGame();
+    const money = game.getMoney();
+    const company = game.getPlayer().corporation;
+    const growthPerDay = game.getInternals().recirculation.galaxyGrowthPerDay;
+    const totalAtStart = money.getTotalEndowed();
+    const cashAtStart = company.getBalance();
+    let earned = 0;
+
+    for (let day = 1; day <= 180; day++) {
+      const result = game.advanceTicks(10, 'test');
+      const report = result.days[0];
+      earned += report.player.net;
+      const audit = game.auditMoney();
+      if (!audit.balanced) {
+        throw new Error(`Day ${day}: money out of balance by ${audit.difference} (${JSON.stringify(audit.byGroup)})`);
+      }
+    }
+
+    // The only new money is the galaxy's growth (D-53).
+    expect(money.getTotalEndowed()).toBe(totalAtStart + (180 * growthPerDay));
+    // The company's cash changed by exactly what the daily reports said it earned.
+    expect(company.getBalance()).toBe(cashAtStart + earned);
+    expect(earned).toBeGreaterThan(0);
+    // No market went negative or stopped being a number, and every world kept some money.
+    for (const world of game.getUniverse().stellarObjects) {
+      expect(Number.isSafeInteger(world.getBalance())).toBe(true);
+      for (const stock of Object.values(world.marketState?.inventory || {})) {
+        expect(Number.isFinite(stock)).toBe(true);
+        expect(stock).toBeGreaterThanOrEqual(0);
+      }
+    }
+    const homeWorld = game.findStellarObject(company.getHomeWorldId());
+    expect(homeWorld.getBalance()).toBeGreaterThan(0);
   });
 });

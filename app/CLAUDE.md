@@ -23,8 +23,12 @@ All interface code lives in this directory tree.
 - **One listener per result channel**: `window.api.receive()` adds a listener on every call and there is no
   way to remove one, so register each channel once in `init()`. A flow that needs a result (the jump
   sequence) waits through state the single listener checks, never a new `receive()`
-- **Time reports**: an action result's `notices` are shown with `message:time.notices.<type>`; see
+- **Time reports**: an action result's `notices` are shown with `message:time.notices.<type>`, then one
+  `time.day_summary` line for each day in `days` on which the player has buildings running (D-52); see
   `_showTimeReport()` in `navigationHandlers.js`
+- **Build menu products** (D-50): `companyModal.fillProductPicker()` shows a production building's products;
+  Build sends `construct-building` with `{ buildingType, product }`, and a built Farm's Switch button invokes
+  `set-building-product`. World properties list `buildingSummary` (each building and what it makes)
 
 - Load HTML templates from `app/templates/` or `app/modals/` via shared helpers (`window.gameHelpers.loadTemplate()` in renderer modules)
 - Use available shared helpers in `app/gameHelpers.js`: `resolveMessageText(messageKey, vars, fallback)`, `loadTemplate(templatePath)`, `calculateCargoMass(cargo, goodsData)`, `replaceMessageVariables(message, vars)`, `applyMessageLabels(root, resolveMessageText)`, `logClientError(message, error)`. A page outside the game window loads `../shared/messageUtils.js` and `gameHelpers.js` before its own script (see `new_game.html`)

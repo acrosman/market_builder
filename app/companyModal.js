@@ -606,6 +606,63 @@
   }
 
   /**
+   * Fill a build menu item's product picker (D-50): every product the building can make, set to what the built
+   * or queued one makes. A built building with a choice also gets a Switch button. The picker stays hidden for
+   * buildings that make nothing, and can't be changed when there is only one product or the building is
+   * still under construction.
+   * @param {HTMLElement} item - The building item from `templates/building-item.html`.
+   * @param {Object} building - Build option from the main process (`products`, `product`, `isBuilt`, ...).
+   * @returns {HTMLSelectElement|null} The picker, or null when the building makes nothing.
+   * @example
+   * const productSelect = fillProductPicker(item, building);
+   */
+  function fillProductPicker(item, building) {
+    const products = Array.isArray(building.products) ? building.products : [];
+    const productRow = item.querySelector('.building-product');
+    const productSelect = item.querySelector('.building-product-select');
+    const switchButton = item.querySelector('.building-product-btn');
+    if (products.length === 0 || !productRow || !productSelect) {
+      return null;
+    }
+
+    for (const { goodName, label } of products) {
+      const option = document.createElement('option');
+      option.value = goodName;
+      option.textContent = label || goodName;
+      productSelect.appendChild(option);
+    }
+    productSelect.value = building.product || products[0].goodName;
+    productSelect.disabled = products.length < 2 || (building.isUnderConstruction && !building.isBuilt);
+    productRow.classList.remove('hidden');
+
+    if (building.isBuilt && products.length > 1 && switchButton) {
+      switchButton.classList.remove('hidden');
+      switchButton.addEventListener('click', () => switchBuildingProduct(building.type, productSelect.value));
+    }
+    return productSelect;
+  }
+
+  /**
+   * Ask the main process to switch what a built building makes, close the build menu, and show the result in
+   * the console.
+   * @param {string} buildingType - Building type.
+   * @param {string} product - Good id to make from tomorrow.
+   * @returns {Promise<void>}
+   * @example
+   * await switchBuildingProduct('Farm', 'cotton');
+   */
+  async function switchBuildingProduct(buildingType, product) {
+    _ctx.closeModal();
+    try {
+      const result = await _ctx.api.invoke('set-building-product', { buildingType, product });
+      _ctx.addMessage(result?.success ? result.message : result?.reason);
+    } catch (error) {
+      window.gameHelpers.logClientError('Error switching building product:', error);
+      _ctx.addMessage(await _ctx.resolveMessageText('construction.product_error'));
+    }
+  }
+
+  /**
    * Open the buildings modal for the current local object.
    * @param {Object} stellarObject - Current docked or landed stellar object.
    * @param {Object[]} buildableBuildings - Buildable building metadata.
@@ -669,6 +726,8 @@
           imageEl.classList.add('hidden');
         }
 
+        const productSelect = fillProductPicker(item, building);
+
         const builtMarker = item.querySelector('.building-built-marker');
         const buildButton = item.querySelector('.building-build-btn');
         // Each building type is built once per world, so a built or queued one has no Build button.
@@ -684,10 +743,11 @@
           buildButton.classList.remove('hidden');
           buildButton.addEventListener('click', () => {
             _ctx.closeModal();
+            const product = productSelect?.value || undefined;
             if (window.navigationHandlers?.handleBuild) {
-              window.navigationHandlers.handleBuild(building.type, building.label || building.type);
+              window.navigationHandlers.handleBuild(building.type, building.label || building.type, product);
             } else {
-              _ctx.api.send('construct-building', building.type);
+              _ctx.api.send('construct-building', product ? { buildingType: building.type, product } : building.type);
             }
           });
         }
@@ -703,7 +763,9 @@
     openBuildingsModal,
     formatBuildingCost,
     formatBuildingBenefits,
-    getBuildingImageSrc
+    getBuildingImageSrc,
+    fillProductPicker,
+    switchBuildingProduct
   };
 
   if (typeof window !== 'undefined') {

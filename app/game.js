@@ -199,10 +199,20 @@ document.addEventListener(
         if (obj.capabilities.buildings) {
           propertiesElement.querySelector('.obj-building-limit').textContent = obj.buildingLimit;
 
-          const buildingCount = Object.keys(obj.buildings).length;
-          propertiesElement.querySelector('.obj-buildings').textContent = buildingCount > 0
-            ? JSON.stringify(obj.buildings, null, 2)
-            : await resolveMessageText('ui.none');
+          // One line per building, with what it makes (D-52).
+          const buildingsElement = propertiesElement.querySelector('.obj-buildings');
+          const summary = Array.isArray(obj.buildingSummary) ? obj.buildingSummary : [];
+          if (summary.length === 0) {
+            buildingsElement.textContent = await resolveMessageText('ui.none');
+          }
+          for (const building of summary) {
+            const line = document.createElement('div');
+            line.className = 'obj-building';
+            line.textContent = building.productLabel
+              ? await resolveMessageText('properties.building_making', building)
+              : await resolveMessageText('properties.building_entry', building);
+            buildingsElement.appendChild(line);
+          }
 
           if (obj.buildingsUnderConstruction.length > 0) {
             propertiesElement.querySelector('.obj-construction').textContent = JSON.stringify(obj.buildingsUnderConstruction, null, 2);

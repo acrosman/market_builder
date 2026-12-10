@@ -14,7 +14,7 @@ A unit's price depends on four things about the world and the good, plus the cur
 | Factor | Where it comes from | Effect |
 |---|---|---|
 | **Base value** | `value` in `goods.json` | The starting point |
-| **Ideal stock** | The world's productivity rating for the good's category, never below `pricing.idealStockFloor` (5) | The stock level the market aims for |
+| **Ideal stock** | The world's productivity rating for the good's category, or for goods its population eats, `demand.idealStockDays` (10) days of that demand; never below `pricing.idealStockFloor` (5) | The stock level the market aims for |
 | **Supply factor** | Stock divided by ideal stock | 2.0× when empty, 1.0× at ideal, down to 0.6× when heavily oversupplied |
 | **Production factor** | The world's productivity rating (0-10) | 0.7× where the good is made well, up to 1.5× where it must be imported |
 
@@ -23,7 +23,19 @@ A unit's price depends on four things about the world and the good, plus the cur
   is 80% when the market is empty and falls to 50% when it is oversupplied.
 
 Ideal stock for general and military goods is fixed: 100 for raw goods, 50 intermediate, 25 finished. For
-other goods it is the productivity rating times 50 (raw), 20 (intermediate) or 10 (finished).
+other goods it is the productivity rating times 50 (raw), 20 (intermediate) or 10 (finished). For the goods
+in the daily basket (wheat and water for now), ideal stock is at least 10 days of the population's demand:
+a Farm World of 35 billion eats about 66 wheat a day, so it aims to hold about 660.
+
+## Stock moves every day
+
+Since M1.4 stock changes without any trader:
+- **Production**: a Farm or Mine sells its output into its own world's market each day, at the price a
+  trader selling it would get (in per-trade-limit chunks). The world's wallet pays its owner.
+- **Consumption**: the population eats its basket from stock. No money moves.
+- **Drift**: each market trades a quarter (`drift.rate`) of the gap between its stock and its ideal stock
+  with the wider galaxy, at the good's base value. A bought-out market refills and a flooded one empties,
+  over days rather than at once. See `docs/TUNING.md`.
 
 ## Trading: one price per transaction
 

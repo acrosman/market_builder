@@ -505,14 +505,20 @@ player.landedOn = 2;
     });
 
     test('a trade over the per-transaction limit is refused with the limit', () => {
-      const { market, player } = createTestMarketSetup();
+      const { market, player, stellarObject } = createTestMarketSetup();
+      const { pricingContext, tradeLimit } = require('./pricing');
+      // The population's wheat demand sets ideal stock, and the limit with it (M1.4).
+      const limit = tradeLimit(pricingContext(stellarObject, 'wheat', market.getGoodsData(), market.internals),
+        market.internals);
+      // Keep the stock above the limit so the limit, not the stock, refuses the trade.
+      stellarObject.adjustMarketStock('wheat', limit);
 
-      const result = market.buyGood(player, 1, 'wheat', 36);
+      const result = market.buyGood(player, 1, 'wheat', limit + 1);
 
       expect(result).toEqual({
         success: false,
         reason: 'exceeds_trade_limit',
-        message: 'This market trades at most 35 units per transaction'
+        message: `This market trades at most ${limit} units per transaction`
       });
     });
 

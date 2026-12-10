@@ -93,7 +93,8 @@ contextBridge.exposeInMainWorld('api', {
       'make-company-loan-payment',
       'transfer-to-company',
       'set-company-loan-repayment-rate',
-      'advance-time'
+      'advance-time',
+      'set-building-product'
     ];
     if (validChannels.includes(channel)) {
       return ipcRenderer.invoke(channel, data);

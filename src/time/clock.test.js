@@ -128,7 +128,7 @@ describe('clock', () => {
       const result = game.jumpToSystem(2);
 
       expect(result.success).toBe(true);
-      expect(result.days).toEqual([{ day: 1, week: 1, weekEnded: false, events: [] }]);
+      expect(result.days).toEqual([expect.objectContaining({ day: 1, week: 1, weekEnded: false, events: [] })]);
       expect(result.notices).toEqual([]);
     });
 

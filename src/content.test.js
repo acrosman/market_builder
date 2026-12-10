@@ -59,6 +59,23 @@ describe('shipped content', () => {
       expect(buildable.sort()).toEqual([...VISIBLE_BUILDINGS].sort());
     });
 
+    test.each(Object.entries(buildingsData))('%s lists only real raw goods as products', (_name, building) => {
+      for (const product of building.products || []) {
+        expect(goodsData[product]).toBeDefined();
+        expect(goodsData[product].type).toBe('raw');
+      }
+    });
+
+    test('every buildable building with a farming or mining rate has a product to make (D-50)', () => {
+      const producers = Object.entries(buildingsData).filter(([, building]) =>
+        building.buildable && ((building.farming || 0) + (building.mining || 0)) > 0);
+      expect(producers.map(([name]) => name).sort()).toEqual(['Farm', 'Mine']);
+      for (const [, building] of producers) {
+        expect(Array.isArray(building.products)).toBe(true);
+        expect(building.products.length).toBeGreaterThan(0);
+      }
+    });
+
     test.each(Object.entries(buildingsData))('%s has a label and an image that exists', (_name, building) => {
       expect(typeof building.label).toBe('string');
       expect(building.label.length).toBeGreaterThan(0);

@@ -7,7 +7,7 @@ behind the simulation. You don't need to change any code.
 
 | File | What it holds | Translated? |
 |---|---|---|
-| `data/game_internals.json` | Simulation tuning: pricing, money, the new game galaxy, the starting package and the calendar now, and more as the economy grows | No, one copy for every language |
+| `data/game_internals.json` | Simulation tuning: pricing, money, the new game galaxy, the starting package, the calendar, production, demand, drift and recirculation now, and more as the economy grows | No, one copy for every language |
 | `data/default/en-us/game_settings.json` | Starting setup: ship, credits, the home system, and some older tuning values | Each language pack has its own |
 | `data/default/en-us/goods.json`, `buildings.json`, `ships.json`, `stellarObjects.json` | Game content: what exists and what it is worth | Each language pack has its own |
 
@@ -102,6 +102,52 @@ business (production, upkeep, interest and the rest, as they arrive) runs once a
 |---|---|---|---|---|
 | `ticksPerDay` | 10 | ticks | 8-15 | How many ticks make a day. A jump costs 1-20 ticks (about 10.5 on average) and docking, landing and taking off 1 each, so at 10 a day is about one jump. Lower makes travel cost more days of production and upkeep; higher makes travel nearly free. Only ticks are saved, so changing it moves the day shown for an existing save. |
 | `advanceCapDays` | 28 | days | 7-56 | The most one advance-time click may pass, including "until something happens". Lower means more clicks to skip a quiet stretch; much higher lets one click skip events you should have reacted to. |
+
+## Production (`production`)
+
+Each day every Farm and Mine makes its product, sells it into its own world's market, and its company pays
+the world its upkeep. A building makes its rate (`farming` or `mining` in `buildings.json`) × the world's 0-10
+productivity rating in the product's category ÷ 10 × `unitsPerRatePoint`. Upkeep is wages and energy in
+credits, plus the goods in `operationCosts.goods`, bought from the world's market or imported.
+
+| Key | Default | Units | Range | What changing it does |
+|---|---|---|---|---|
+| `unitsPerRatePoint` | 6 | units per day | 3-10 | How much a building makes. At 6 a Farm on a Farm World (food 10) makes 60 wheat a day, close to that world's 66 a day of demand. Higher floods local markets and lowers prices; lower makes buildings take longer to pay back. |
+| `wagePerStaff` | 0.05 | credits per staff per day | 0.02-0.2 | The wage bill: `operationCosts.staff` × this. A Farm (500 staff) pays 25 a day. Higher turns thin margins into losses; 0 makes staff free. |
+| `energyUnitCost` | 1 | credits per energy unit per day | 0.5-3 | The energy bill: `operationCosts.energy` × this. A Farm (10) pays 10 a day, a Mine (50) pays 50, so it weighs most on Mines and Factories. |
+
+## Demand (`demand`)
+
+Each world's population eats a daily basket from its market. Its demand for a good is the basket amount ×
+the world's demand scale, max(0, log10(population) − 4): about 6.5 on a Farm World, 5.5 on an Earth-like
+world, and 0 to 0.25 on a Trading Post. Eating moves no money; the population buys from its own market.
+
+| Key | Default | Units | Range | What changing it does |
+|---|---|---|---|---|
+| `basket` | wheat 10, water 5 | units per scale point per day, by good id | | What every world eats. Raising an amount raises that good's price everywhere and lets more production sell; adding a good gives it demand on every world. Use real good ids from `goods.json`, never categories. Yeast, cotton and wood have no demand until factories arrive. |
+| `idealStockDays` | 10 | days of demand | 5-20 | A market's ideal stock of a basket good is at least this many days of its demand. Higher makes markets hold more, so prices react more slowly. |
+
+## Drift (`drift`)
+
+The edge of the simulation: each day each market trades part of the gap between its stock and its ideal
+stock with the wider galaxy, at the good's base value. The world's wallet pays for goods brought in, and the
+galaxy pays for surplus taken away. Without it a bought-out or flooded market never recovers.
+
+| Key | Default | Units | Range | What changing it does |
+|---|---|---|---|---|
+| `rate` | 0.25 | share of the gap per day | 0.1-0.5 | How fast markets return to ideal. Lower lets your production move prices further and for longer; higher pins every price near ideal, so production matters less. |
+
+## Recirculation (`recirculation`)
+
+Keeps the closed economy from stalling. Drift pays the galaxy for the food worlds bring in; recirculation
+pays it back. Each day the galaxy gets `galaxyGrowthPerDay` new credits, the only new money in the game for
+now, then moves `rate` × the gap between its reserves and its target (`money.galaxyReserves`) to or from
+world wallets, split by each world's healthy wallet.
+
+| Key | Default | Units | Range | What changing it does |
+|---|---|---|---|---|
+| `rate` | 0.1 | share of the gap per day | 0.02-0.3 | Lower lets money pool in the galaxy while world wallets drain and their prices fall; higher passes every swing straight to the worlds. |
+| `galaxyGrowthPerDay` | 2000 | credits per day | 0-10,000 | New money each day. At 0 the money supply is fixed, so money company profits pull out of wallets never comes back; much higher inflates wallets and prices. |
 
 ## Adding a new tuning value
 
