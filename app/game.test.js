@@ -12,8 +12,9 @@ function buildFullDom() {
     <div id="game-console"></div>
     <div id="location-status"></div>
     <div id="ship-status"></div>
-    <img id="location-image" src="" alt="System View" />
-    <div id="no-image-placeholder">No System Image Available</div>
+    <h3 id="time-heading" data-message="ui.layout.time"></h3>
+    <img id="location-image" src="" alt="" />
+    <div id="no-image-placeholder" data-message="ui.layout.no_system_image"></div>
     <input id="game-input" type="text" />
     <div id="jump-buttons"></div>
     <div id="local-buttons"></div>
@@ -195,6 +196,15 @@ describe('game.js coordinator', () => {
   });
 
   describe('DOMContentLoaded initialization', () => {
+    test('fills the page labels, the command placeholder and the image alt text from messages', async () => {
+      await loadGameJs();
+
+      expect(document.getElementById('time-heading').textContent).toBe('Time');
+      expect(document.getElementById('no-image-placeholder').textContent).toBe('No System Image Available');
+      expect(document.getElementById('game-input').placeholder).toBe('Type your command here...');
+      expect(document.getElementById('location-image').alt).toBe('System View');
+    });
+
     test('calls navigationHandlers.init with context', async () => {
       await loadGameJs();
       expect(window.navigationHandlers.init).toHaveBeenCalledTimes(1);
@@ -530,6 +540,19 @@ describe('game.js coordinator', () => {
   });
 
   describe('updateShipStatus function', () => {
+    test('shows the clock as day of the week, week and tick of day (D-46, D-49)', async () => {
+      const locationState = createMockLocationState();
+      locationState.playerState.clock = { ticks: 101, day: 11, dayOfWeek: 4, week: 2, tickOfDay: 2, ticksPerDay: 10 };
+      window.api = createMockApi();
+      window.api.getLocationState.mockResolvedValue(locationState);
+
+      await loadGameJs();
+      const ctx = window.navigationHandlers.init.mock.calls[0][0];
+      await ctx.updateShipStatus();
+
+      expect(document.getElementById('ship-clock').textContent).toBe('Day 4 · Week 2 (tick 2/10)');
+    });
+
     test('displays ship type and status', async () => {
       const locationState = createMockLocationState();
       window.api = createMockApi();

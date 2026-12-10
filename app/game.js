@@ -106,6 +106,44 @@ document.addEventListener(
     }
 
     /**
+     * Format the clock reading from the player state as "Day N · Week W (tick t/10)", with the day of the
+     * week and the tick of the day both counted from 1 (D-46, D-49).
+     * @param {Object} [clock] - `{ dayOfWeek, week, tickOfDay, ticksPerDay }` from the main process.
+     * @returns {Promise<string>} The localized clock text, or an empty string with no reading.
+     * @example
+     * shipClock.textContent = await formatClock(playerState.clock);
+     */
+    async function formatClock(clock) {
+      if (!clock) {
+        return '';
+      }
+      return resolveMessageText('ui.ship_status.clock', {
+        dayOfWeek: clock.dayOfWeek,
+        week: clock.week,
+        tickOfDay: clock.tickOfDay,
+        ticksPerDay: clock.ticksPerDay
+      });
+    }
+
+    /**
+     * Fill the game page's static labels, the command input's placeholder and the location image's alt text
+     * from game_messages.json. Typed commands match button labels, so this runs before input is accepted.
+     * @returns {Promise<void>}
+     * @example
+     * await applyPageLabels();
+     */
+    async function applyPageLabels() {
+      await window.gameHelpers.applyMessageLabels(document, resolveMessageText);
+      const input = document.getElementById('game-input');
+      if (input) {
+        input.placeholder = await resolveMessageText('ui.layout.command_placeholder');
+      }
+      if (locationImage) {
+        locationImage.alt = await resolveMessageText('ui.layout.system_view');
+      }
+    }
+
+    /**
      * Tell the player where their company's home world is. The player starts in System 1 and travels
      * there (D-32), so the opening console says which world and system to look for.
      * @returns {Promise<void>}
@@ -243,7 +281,7 @@ document.addEventListener(
         locationStatus.innerHTML = template;
 
         document.getElementById('system-name').textContent = system.name;
-        document.getElementById('objects-list').textContent = objectsList || 'None';
+        document.getElementById('objects-list').textContent = objectsList || await resolveMessageText('ui.none');
         document.getElementById('total-population').textContent = totalPopulation.toLocaleString();
 
         const statusEl = document.getElementById('current-location-status');
@@ -256,7 +294,8 @@ document.addEventListener(
             statusEl.classList.remove('hidden');
             document.getElementById('location-type').textContent = status;
             document.getElementById('location-name').textContent = object.name;
-            document.getElementById('location-owner').textContent = object.owner || 'Independent';
+            document.getElementById('location-owner').textContent = object.owner ||
+              await resolveMessageText('ui.independent_owner');
 
             if (object.population) {
               locationPopulationEl.classList.remove('hidden');
@@ -346,7 +385,7 @@ document.addEventListener(
 
         document.getElementById('ship-type').textContent = shipType;
         document.getElementById('ship-status-text').textContent = statusText;
-        document.getElementById('ship-clock').textContent = playerState.ticks || 0;
+        document.getElementById('ship-clock').textContent = await formatClock(playerState.clock);
         document.getElementById('ship-hp').textContent = shipData.hitPoints;
         document.getElementById('ship-max-hp').textContent = shipData.hitPoints;
         document.getElementById('ship-cargo').textContent = cargoUsed.toFixed(2);
@@ -355,6 +394,7 @@ document.addEventListener(
         document.getElementById('ship-max-shields').textContent = shipData.shields;
         document.getElementById('ship-energy').textContent = playerState.shipEnergy;
         document.getElementById('ship-max-energy').textContent = playerState.shipMaxEnergy;
+        await window.gameHelpers.applyMessageLabels(shipStatus, resolveMessageText);
       } catch (error) {
         window.logger.error('Error loading ship status template:', error);
         shipStatus.textContent = await resolveMessageText('ui.ship_status_fallback', { shipType });
@@ -421,6 +461,7 @@ document.addEventListener(
 
     // --- Game startup ---
 
+    await applyPageLabels();
     addMessage('messages:game_start');
     addMessage('message:ui.welcome');
     addMessage('message:ui.help_prompt');

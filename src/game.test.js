@@ -843,7 +843,7 @@ describe('Game Module', () => {
             action: 'jump'
           })
         );
-        expect(result).toEqual({ ticks: 1, delta: 1, action: 'jump' });
+        expect(result).toEqual({ ticks: 1, delta: 1, action: 'jump', notices: [], days: [] });
       });
 
       test('should emit multiple tick events for multiple advances', () => {
@@ -892,9 +892,9 @@ describe('Game Module', () => {
         game.advanceTicks(3, 'test');
 
         // delta is elapsed time per event; ticks is the cumulative clock
-        expect(listener).toHaveBeenNthCalledWith(1, { ticks: 1, delta: 1, action: 'test' });
-        expect(listener).toHaveBeenNthCalledWith(2, { ticks: 2, delta: 1, action: 'test' });
-        expect(listener).toHaveBeenNthCalledWith(3, { ticks: 3, delta: 1, action: 'test' });
+        expect(listener).toHaveBeenNthCalledWith(1, { ticks: 1, delta: 1, action: 'test', notify: expect.any(Function) });
+        expect(listener).toHaveBeenNthCalledWith(2, { ticks: 2, delta: 1, action: 'test', notify: expect.any(Function) });
+        expect(listener).toHaveBeenNthCalledWith(3, { ticks: 3, delta: 1, action: 'test', notify: expect.any(Function) });
       });
     });
 

@@ -9,6 +9,7 @@ const { loadContent } = require('./contentCache');
 const { loadInternals } = require('./internals');
 const { loadPassengers, unloadPassengers } = require('./passengers');
 const navigation = require('./navigation');
+const clock = require('./time/clock');
 const { applyStartingPackage } = require('./startingPackage');
 const { createGameMoney, assertGameMoney, getMoneyHolders, auditMoney } = require('./economy/gameMoney');
 const { openBooks } = require('./economy/openBooks');
@@ -543,13 +544,13 @@ class Game {
   }
 
   /**
-   * Advance game time by the specified number of ticks.
-   * Events are emitted one at a time to allow subscribers to react to each tick.
+   * Advance game time by the specified number of ticks, running the daily cycle at each day boundary.
+   * The clock lives in `src/time/clock.js`; see it for the order of operations and the re-entrancy guard.
    *
-   * The payload distinguishes two different quantities, and subscribers must not
-   * confuse them:
+   * Each `'tick'` event carries `{ ticks, delta, action, notify }`:
    * - `ticks` is the **cumulative** game clock after this tick (1, 2, 3, ...).
    * - `delta` is the number of ticks **elapsed in this event**, always 1 today.
+   * - `notify(notice)` reports something the player should hear about (such as construction finishing).
    *
    * Time-based subscribers (population growth, construction, interest accrual)
    * must use `delta`. Using `ticks` as an elapsed amount compounds every update
@@ -557,29 +558,37 @@ class Game {
    *
    * @param {number} [numTicks=1] - Number of ticks to advance.
    * @param {string} [action='unknown'] - The action that triggered this tick.
-   * @returns {Object} Final tick event data as `{ ticks, delta, action }`.
+   * @returns {Object} Final tick data `{ ticks, delta, action }` plus the `notices` and day reports (`days`)
+   *   produced along the way.
+   * @throws {Error} When called while the clock is already advancing.
    * @example
    * const tickData = game.advanceTicks(3, 'jump');
-   * // emits three events; the last is { ticks: 3, delta: 1, action: 'jump' }
+   * // emits three events; tickData is { ticks: 3, delta: 1, action: 'jump', notices: [], days: [] }
    */
   advanceTicks(numTicks = 1, action = 'unknown') {
-    let lastTickData;
+    return clock.advanceTicks(this, numTicks, action);
+  }
 
-    // Emit events one at a time so subscribers can count/react to each tick
-    for (let i = 0; i < numTicks; i++) {
-      this.setTicks(this.getTicks() + 1);
+  /**
+   * Pass time by days, or until something happens. See `advanceTime` in `src/time/clock.js`.
+   * @param {Object} request - `{ mode: 'days', days }` or `{ mode: 'until' }`.
+   * @returns {Object} `{ success, reason }` or `{ success, stopReason, daysAdvanced, notices, days, clock }`.
+   * @example
+   * const result = game.advanceTime({ mode: 'days', days: 1 });
+   */
+  advanceTime(request) {
+    return clock.advanceTime(this, request);
+  }
 
-      lastTickData = {
-        ticks: this.getTicks(),
-        delta: 1,
-        action
-      };
-
-      // Emit tick event so other systems can react
-      this.getEventBus().emit('tick', lastTickData);
-    }
-
-    return lastTickData;
+  /**
+   * The clock reading: day, week and tick of day.
+   * @returns {{ticks: number, day: number, dayOfWeek: number, week: number, tickOfDay: number,
+   *   ticksPerDay: number}} Clock.
+   * @example
+   * const { day, week } = game.getClock();
+   */
+  getClock() {
+    return clock.getClock(this);
   }
 
   /**
@@ -739,6 +748,7 @@ class Game {
       landedOn: player.landedOn,
       system: player.location,
       ticks: this.getTicks(),
+      clock: this.getClock(),
       corporation: {
         name: player.corporation?.name || this.getMessage('ui.no_corporation', {}, 'None'),
         description: player.corporation?.description || '',

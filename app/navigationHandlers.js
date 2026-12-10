@@ -12,6 +12,20 @@
   let _openTradeModal;
   let _openBuildingsModal;
 
+  // True while an action (jump, jump sequence, dock, land, take off, build, wait) is in flight. Buttons
+  // rendered during it stay disabled, so a re-render mid-sequence can't re-enable them.
+  let _busy = false;
+
+  // Set while a jump sequence waits for its current hop; the one jump-result listener hands the result to it.
+  let _pendingJumpResolve = null;
+
+  // The advance controls in game.html and the request each sends to advance-time (checked again in main).
+  const ADVANCE_BUTTONS = [
+    ['advance-day-btn', { mode: 'days', days: 1 }],
+    ['advance-week-btn', { mode: 'days', days: 7 }],
+    ['advance-until-btn', { mode: 'until' }]
+  ];
+
   /**
    * Initialize the navigation handlers module with shared game context.
    * Registers IPC receive handlers for all navigation results.
@@ -40,10 +54,21 @@
     _closeModal = context.closeModal;
     _openTradeModal = context.openTradeModal;
     _openBuildingsModal = context.openBuildingsModal;
+    _busy = false;
+    _pendingJumpResolve = null;
 
     _api.receive('jump-result', async (result) => {
+      // A jump sequence handles its own hops, and finishes the action only when the whole route is done.
+      if (_pendingJumpResolve) {
+        const resolve = _pendingJumpResolve;
+        _pendingJumpResolve = null;
+        resolve(result);
+        return;
+      }
+
       if (result.success) {
         _addMessage('message:navigation.jump_success', { systemName: result.locationState.system.name });
+        _showTimeReport(result);
         await _updateLocationDisplay();
         await _updateShipStatus();
       } else {
@@ -58,6 +83,7 @@
         if (result.dockedObject.description) {
           _addMessage(result.dockedObject.description);
         }
+        _showTimeReport(result);
         await _updateLocationDisplay();
         await _updateShipStatus();
       } else {
@@ -73,6 +99,7 @@
           _addMessage(result.landedObject.description);
         }
         await _displayStellarObjectProperties(result.landedObject);
+        _showTimeReport(result);
         await _updateLocationDisplay();
         await _updateShipStatus();
       } else {
@@ -84,6 +111,7 @@
     _api.receive('takeoff-result', async (result) => {
       if (result.success) {
         _addMessage('message:navigation.takeoff_success');
+        _showTimeReport(result);
         await _updateLocationDisplay();
         await _updateShipStatus();
       } else {
@@ -107,14 +135,35 @@
       }
       _finishAction();
     });
+
+    ADVANCE_BUTTONS.forEach(([buttonId, request]) => {
+      const button = document.getElementById(buttonId);
+      if (button) {
+        button.addEventListener('click', () => handleAdvance(request));
+      }
+    });
   }
 
   /**
-   * Re-enable all action buttons after an operation completes.
+   * Show what happened while an action spent time: each notice (such as construction finishing) in the
+   * console. Day reports carry no events yet; daily and weekly summaries arrive in M1.8.
+   * @param {{notices?: Object[]}} result - An action result from the main process.
+   * @example
+   * _showTimeReport(jumpResult);
+   */
+  function _showTimeReport(result) {
+    (result?.notices || []).forEach((notice) => {
+      _addMessage(`message:time.notices.${notice.type}`, notice);
+    });
+  }
+
+  /**
+   * Re-enable action buttons after an operation completes. Buttons marked `data-unavailable="true"` (a
+   * jump while docked or landed, a feature not built yet) stay disabled (#71).
    */
   function _enableAllButtons() {
     document.querySelectorAll('.action-btn').forEach(btn => {
-      btn.disabled = false;
+      btn.disabled = btn.dataset.unavailable === 'true';
     });
   }
 
@@ -131,6 +180,7 @@
    * Apply the busy state for command-driven actions.
    */
   function _startAction() {
+    _busy = true;
     _disableAllButtons();
     setCommandInputBusy(true);
   }
@@ -139,6 +189,7 @@
    * Clear busy state after command-driven actions complete.
    */
   function _finishAction() {
+    _busy = false;
     _enableAllButtons();
     setCommandInputBusy(false);
   }
@@ -167,7 +218,8 @@
       '#player-status-btn',
       '#game-settings-btn',
       '#jump-buttons .action-btn',
-      '#local-buttons .action-btn'
+      '#local-buttons .action-btn',
+      '#time-buttons .action-btn'
     ];
     return selectors.flatMap((selector) => Array.from(document.querySelectorAll(selector)));
   }
@@ -264,6 +316,42 @@
   }
 
   /**
+   * Pass time: a number of days, or until something happens. The advance controls (like every action
+   * button) stay disabled until the main process answers.
+   * @param {{mode: string, days?: number}} request - Sent to `advance-time`; the main process validates it.
+   * @returns {Promise<void>}
+   * @example
+   * await handleAdvance({ mode: 'days', days: 1 });
+   */
+  async function handleAdvance(request) {
+    _addMessage('message:time.waiting');
+    _startAction();
+    try {
+      const result = await _api.invoke('advance-time', request);
+      if (result?.success) {
+        _showTimeReport(result);
+        _addMessage('message:time.advanced', {
+          days: result.daysAdvanced,
+          dayOfWeek: result.clock.dayOfWeek,
+          week: result.clock.week
+        });
+        if (result.mode === 'until') {
+          _addMessage(`message:time.stop_reasons.${result.stopReason}`);
+        }
+        await _updateLocationDisplay();
+        await _updateShipStatus();
+      } else {
+        _addMessage('message:time.advance_failed', { reason: result?.reason });
+      }
+    } catch (error) {
+      window.gameHelpers.logClientError('Error advancing time:', error);
+      _addMessage('message:time.advance_error');
+    } finally {
+      _finishAction();
+    }
+  }
+
+  /**
    * Validate a destination, calculate route, prompt for confirmation, then jump.
    * @param {number} destinationId - Destination system ID.
    */
@@ -341,10 +429,9 @@
         total: route.length - 1
       });
 
+      // The jump-result listener registered in init() resolves this; no listener is added per hop.
       const result = await new Promise((resolve) => {
-        _api.receive('jump-result', (jumpResult) => {
-          resolve(jumpResult);
-        });
+        _pendingJumpResolve = resolve;
         _api.send('jump-to-system', targetSystemId);
       });
 
@@ -358,6 +445,7 @@
       }
 
       _addMessage('message:jump_planner.arrived', { systemId: targetSystemId });
+      _showTimeReport(result);
       await _updateLocationDisplay();
       await _updateShipStatus();
 
@@ -422,7 +510,11 @@
       const button = addActionButton(jumpButtons, 'jump', 'navigation.actions.jump', { systemId: numSystemId },
         () => handleJump(numSystemId));
       button.dataset.targetSystem = numSystemId;
-      button.disabled = !!(isDocked || isLanded);
+      // A docked or landed ship must take off first (#71); _finishAction leaves unavailable buttons disabled.
+      if (isDocked || isLanded) {
+        button.dataset.unavailable = 'true';
+      }
+      button.disabled = isDocked || isLanded || _busy;
     });
 
     if (isDocked || isLanded) {
@@ -450,6 +542,13 @@
             () => handleLand(obj.id, obj.name));
           landButton.dataset.objectId = obj.id;
         }
+      });
+    }
+
+    // Buttons rendered while an action is in flight (a hop of a jump sequence) start disabled.
+    if (_busy) {
+      localButtons.querySelectorAll('.action-btn').forEach((button) => {
+        button.disabled = true;
       });
     }
 
@@ -534,6 +633,7 @@
     handleLand,
     handleTakeOff,
     handleBuild,
+    handleAdvance,
     offerRouteAndJump,
     executeJumpSequence,
     updateAvailableActions,

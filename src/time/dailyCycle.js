@@ -1,0 +1,64 @@
+/**
+ * The daily cycle: everything that happens once a day, in a fixed order, kept visible in one place.
+ *
+ * `src/time/clock.js` calls `runDailyCycle(game, day)` **explicitly** when the clock crosses a day boundary,
+ * then emits `'day'` for observers only. The cycle does not run through the EventBus because
+ * `EventBus.emit` catches and logs every exception (a failed interest step would let solvency run on
+ * half-updated state) and runs function listeners before subscriber objects whatever order they registered
+ * in. Here a step that throws stops the cycle and the error reaches the caller.
+ *
+ * Steps receive a context `{ game, day, report }` and may add entries to `report.events`. Steps that move
+ * money do it through `src/economy/money.js`, so `game.auditMoney()` stays balanced.
+ */
+const { getCalendarTuning, weekOfDay, isLastDayOfWeek } = require('./calendar');
+
+/**
+ * The daily steps, in the order they run. Empty steps are placeholders for the milestones named in the
+ * roadmap; they hold the order now so later steps slot in without reordering anything.
+ * @type {ReadonlyArray<{name: string, run: Function}>}
+ */
+const DAILY_STEPS = Object.freeze([
+  // M1.4: each world's runDay(ctx): production, sale of output, upkeep, consumption, drift.
+  { name: 'worlds', run: () => {} },
+  // M1.7: weekly interest on bank loans.
+  { name: 'interest', run: () => {} },
+  // M2: solvency checks and seizure.
+  { name: 'solvency', run: () => {} },
+  // M3: rival companies decide and place orders.
+  { name: 'rivals', run: () => {} },
+  // M3.2: leaderboard of net worth by company.
+  { name: 'leaderboard', run: () => {} },
+  // M1.8: daily and weekly summaries.
+  { name: 'summaries', run: () => {} }
+]);
+
+/**
+ * Run one day's cycle for the day that just ended.
+ * @param {Game} game - Active game.
+ * @param {number} day - 1-based day that just ended.
+ * @param {ReadonlyArray<{name: string, run: Function}>} [steps=DAILY_STEPS] - Steps to run, in order.
+ * @returns {{day: number, week: number, weekEnded: boolean, events: Object[]}} The day's report.
+ * @example
+ * const report = runDailyCycle(game, 3);
+ * // { day: 3, week: 1, weekEnded: false, events: [] }
+ */
+function runDailyCycle(game, day, steps = DAILY_STEPS) {
+  const report = {
+    day,
+    week: weekOfDay(day),
+    weekEnded: isLastDayOfWeek(day),
+    events: []
+  };
+  const context = { game, day, report, tuning: getCalendarTuning(game.getInternals()) };
+
+  for (const step of steps) {
+    step.run(context);
+  }
+
+  return report;
+}
+
+module.exports = {
+  DAILY_STEPS,
+  runDailyCycle
+};

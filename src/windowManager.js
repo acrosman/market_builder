@@ -4,6 +4,7 @@ const { Game } = require('./game');
 const { Corporation } = require('./corporation');
 const { loadInternals } = require('./internals');
 const { registerCompanyHandlers } = require('./ipc/companyHandlers');
+const { registerTimeHandlers } = require('./ipc/timeHandlers');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -398,6 +399,9 @@ function registerIpcHandlers(dependencies) {
     getCompanyManagementState,
     getMessageText
   });
+
+  // Passing time (advance-time) lives in src/ipc/timeHandlers.js.
+  registerTimeHandlers({ ipcMain, getCurrentGame, getMessageText });
 
   // IPC: Return map data, including explored systems, for map rendering.
   ipcMain.handle('get-universe-map-data', () => {

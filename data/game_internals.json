@@ -51,5 +51,14 @@
     "galaxyReserves": 5000000,
     "walletPerDemandScale": 8000,
     "walletFullPriceShare": 0.5
+  },
+  "calendar": {
+    "comment": {
+      "_block": "The calendar (src/time/calendar.js, src/time/clock.js). Time is counted in ticks; days and weeks (7 days) are worked out from the tick clock, and the daily cycle (production, upkeep, interest, ...) runs once at the end of each day. See docs/TUNING.md.",
+      "ticksPerDay": "Ticks, whole number, 1 or more. How many ticks make a day. Jumps cost 1-20 ticks (about 10.5 on average) and docking, landing and taking off 1 each, so at 10 a day is about one jump of travel. Range 8-15. Lower makes every trip cost more days of production and upkeep; higher makes travel nearly free against the daily economy. Changing it moves the day and week shown for an existing save, since only ticks are saved.",
+      "advanceCapDays": "Days, whole number, 1 or more. The most one advance-time request may pass, including \"until something happens\". Range 7-56. Lower means more clicks to skip a quiet stretch; much higher lets one click skip events the player should have reacted to."
+    },
+    "ticksPerDay": 10,
+    "advanceCapDays": 28
   }
 }

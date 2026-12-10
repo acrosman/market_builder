@@ -7,7 +7,7 @@ behind the simulation. You don't need to change any code.
 
 | File | What it holds | Translated? |
 |---|---|---|
-| `data/game_internals.json` | Simulation tuning: pricing, the new game galaxy and the starting package now, and more as the economy grows | No, one copy for every language |
+| `data/game_internals.json` | Simulation tuning: pricing, money, the new game galaxy, the starting package and the calendar now, and more as the economy grows | No, one copy for every language |
 | `data/default/en-us/game_settings.json` | Starting setup: ship, credits, the home system, and some older tuning values | Each language pack has its own |
 | `data/default/en-us/goods.json`, `buildings.json`, `ships.json`, `stellarObjects.json` | Game content: what exists and what it is worth | Each language pack has its own |
 
@@ -92,6 +92,16 @@ System 1 and travels there.
 |---|---|---|---|---|
 | `companyCash` | 10000 | credits | 3000-20000 | The company's cash at the start. A Farm or Mine costs about 1,000-1,500 with its goods, a Factory about 4,500 or more. Much lower and the company can't build until it trades; much higher and the first choices stop mattering. |
 | `homeWorldBuildings` | `["Farm"]` | building type ids | | Buildings already standing on the home world, free. Each must be one a Farm World can have; others are skipped. `[]` starts the home world empty. |
+
+## Calendar (`calendar`)
+
+Time is counted in ticks. Days and weeks (7 days) are worked out from the tick clock, and the day's
+business (production, upkeep, interest and the rest, as they arrive) runs once at the end of each day.
+
+| Key | Default | Units | Range | What changing it does |
+|---|---|---|---|---|
+| `ticksPerDay` | 10 | ticks | 8-15 | How many ticks make a day. A jump costs 1-20 ticks (about 10.5 on average) and docking, landing and taking off 1 each, so at 10 a day is about one jump. Lower makes travel cost more days of production and upkeep; higher makes travel nearly free. Only ticks are saved, so changing it moves the day shown for an existing save. |
+| `advanceCapDays` | 28 | days | 7-56 | The most one advance-time click may pass, including "until something happens". Lower means more clicks to skip a quiet stretch; much higher lets one click skip events you should have reacted to. |
 
 ## Adding a new tuning value
 

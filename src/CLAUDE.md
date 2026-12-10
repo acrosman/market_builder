@@ -6,7 +6,8 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
 
 - **src/game.js** - Central state manager
   - `Game` class: Tracks universe, player, NPCs, corporations, turn/tick counters
-  - Methods: `initializeGame()`, `jumpToSystem()`, `dockAtStation()`, `landOnPlanet()`, `takeOff()`, `advanceTicks()`
+  - Methods: `initializeGame()`, `jumpToSystem()`, `dockAtStation()`, `landOnPlanet()`, `takeOff()`, `advanceTicks()`,
+    `advanceTime()`, `getClock()` (the last three delegate to `src/time/clock.js`)
   - Uses `EventBus` for tick events
   - **Accessors**: All `Game` state is reached through accessor methods. Never read or
     write `game.player`, `game.universe`, `game.turn`, etc. directly from outside the class.
@@ -96,7 +97,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - **Finished buildings** are added only through `completeBuilding(type)`: construction completing, and
     `grantBuilding(type, buildingsData)` for free starting buildings, which follows the construction rules
     (supported, once per type, under the limit)
-  - **EventBus Integration**: Subscribes to tick events during game initialization for automatic updates (population growth, construction advancement)
+  - **EventBus Integration**: Subscribes to tick events during game initialization for automatic updates (population growth, construction advancement). Finished construction is reported through the tick's `notify()`; queue entries carry the building's `label` for it
 
 - **src/corporation.js** - Economic entities
   - Tracks owned assets (stellar objects, ships, goods inventory)
@@ -174,8 +175,9 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - Persisted classes: `Player`, `NPC`, `Corporation`, `System`, `StellarObject`
 
 - **src/testFixtures.js** - Shared test fixtures from real classes: `createTestPlayerData()`,
-  `createTestSettings()`, `createTestUniverse()` (three real systems and stellar objects). Prefer these to
-  plain-object mocks in tests that save, load or tick
+  `createTestSettings()`, `createTestUniverse()` (three real systems and stellar objects),
+  `createTestGame(internalsOverrides)` (a started game on that universe). Prefer these to plain-object mocks
+  in tests that save, load or tick
 
 - **src/contentCache.js** - Cached loader for content files under `data/`
   - `loadContent(fileName, dataDirectory)` returns parsed, deep-frozen JSON, cached by path
@@ -191,7 +193,30 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
 
 - **src/navigation.js** - `takeOff`, `validateJump`, `jumpToSystem`, `dockAtStation`, `landOnPlanet`, each
   taking the game as its first argument. The `Game` methods of the same names delegate here. Each action
-  advances time through `game.advanceTicks()`
+  advances time through `game.advanceTicks()` and returns its `notices` and `days` with `timeReport()`.
+  A docked or landed ship can't jump (#71)
+
+- **src/time/** - Time, decisions D-04, D-43 to D-46 and D-49
+  - `calendar.js`: pure day and week math on the tick clock (`getCalendarTuning`, `dayOfTick`, `weekOfDay`,
+    `isDayBoundary`, `ticksUntilNextDay`, `dayOfWeek`, `describeClock`). Days are 1-based; a day ends at each
+    multiple of `ticksPerDay`. The tick clock starts at 0, but players see the day of the week (1-7) and the
+    tick of the day (1 to `ticksPerDay`) from `describeClock`; `day` is the running count, for logic (D-49). Tuning is the `calendar` block of `data/game_internals.json`
+  - `clock.js`: `advanceTicks(game, n, action)`, the only code that moves the clock. Per tick: (M1.6 orders),
+    `'tick'` `{ ticks, delta, action, notify }`, then on a day boundary `runDailyCycle()` and `'day'`. A
+    re-entrant call (from a tick listener or a daily step) throws. Returns the last tick's data plus every
+    `notices` entry and day report (`days`) produced
+  - `clock.js`: `advanceTime(game, { mode: 'days', days } | { mode: 'until' })` waits a day at a time, each to
+    the next day boundary, capped at `advanceCapDays` (checked here, in the main process). "Until" stops at
+    the first `STOP_CONDITIONS` entry that matches a day; add a stop condition there, with a
+    `time.stop_reasons.*` message (a test checks every reason has one)
+  - `dailyCycle.js`: `DAILY_STEPS`, the day's work in order (worlds, interest, solvency, rivals,
+    leaderboard, summaries; empty placeholders until their milestone). A step gets `{ game, day, report,
+    tuning }`, may push to `report.events`, and moves money only through `money.js`. A step that throws stops
+    the cycle and reaches the caller
+  - Notice types live in `NOTICE_TYPES`, each with a `time.notices.*` message the renderer shows
+
+- **src/ipc/timeHandlers.js** - `registerTimeHandlers(deps)`: `advance-time` (invoke), returning
+  `{ success, stopReason, daysAdvanced, notices, days, clock }` or `{ success: false, reason }`
 
 - **src/passengers.js** - `loadPassengers(game, objectId, count)` and `unloadPassengers(...)`, moving people
   between a world's population and the player's cargo. `Game` delegates here
@@ -211,9 +236,11 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - **Direct listener methods**: `on(eventName, callback)`, `emit(eventName, data)`, `clear(eventName?)`,
     `listenerCount(eventName)`. There is no `once()`
   - **Subscriber interface**: `subscribe(eventName, subscriber)` - object-based subscription where subscriber implements `onEventName()` methods (e.g., `onTick()` for `'tick'`)
-  - Used for tick events: `eventBus.emit('tick', { ticks, delta, action })`, where `ticks` is
+  - Used for tick events: `eventBus.emit('tick', { ticks, delta, action, notify })`, where `ticks` is
     the cumulative game clock and `delta` is the ticks elapsed in this event (always 1 today).
-    Time-based subscribers must use `delta`; see the Time System section in the root `CLAUDE.md`
+    Time-based subscribers must use `delta`; see the Time System section in the root `CLAUDE.md`.
+    `'day'` carries the day's report, for observers only
+  - `emit` runs over a snapshot: a listener added or removed during an emit takes effect from the next one
   - Direct listeners unsubscribe with returned function: `const unsubscribe = eventBus.on('tick', cb); unsubscribe();`
   - Subscribers unsubscribe with `eventBus.unsubscribe('tick', subscriber)`
   - **Pattern choice**: Use subscriber interface for objects with lifecycle (StellarObject), direct `on()` for simple callbacks
