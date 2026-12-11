@@ -86,7 +86,7 @@
   },
   "drift": {
     "comment": {
-      "_block": "Off-map trade (src/economy/worldDay.js), the edge of the simulation (#53). Each day each market trades part of the gap between its stock and its ideal stock with the galaxy, at the good's base value: the world's wallet pays for goods brought in, and the galaxy pays for surplus taken away. Without it, a market that was bought out or flooded never recovers. See docs/TUNING.md.",
+      "_block": "Off-map trade (src/economy/worldDay.js), the edge of the simulation (#53). Each day each market trades part of the gap between its stock and its ideal stock with the galaxy, at the market's own prices (the galaxy trades like an outside trader, through quote()): the world's wallet pays the market's sell price for goods brought in, and the galaxy pays the market's buy price for surplus taken away. Without it, a market that was bought out or flooded never recovers. See docs/TUNING.md.",
       "rate": "Share of the gap per day, more than 0 and at most 1. At 0.25 a market 100 units short gets 25 back the next day. Range 0.1-0.5. Lower lets a player's production move prices further and for longer (at 0.05 a second Farm lowered total profit in the planning arithmetic); higher pins every price near its ideal and makes production matter less."
     },
     "rate": 0.25

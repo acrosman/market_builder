@@ -1,6 +1,6 @@
 const { DEFAULT_DRIFT_TUNING, getDriftTuning, splitWhole, runWorldDay } = require('./worldDay');
 const { REASONS } = require('./money');
-const { pricingContext } = require('../pricing');
+const { pricingContext, quote } = require('../pricing');
 const { createTestGame } = require('../testFixtures');
 const { loadInternals } = require('../internals');
 
@@ -33,6 +33,35 @@ function dayContext(game, world) {
  */
 function setStock(world, goodName, units) {
   world.adjustMarketStock(goodName, units - world.getMarketStock(goodName));
+}
+
+/**
+ * The day context with only one good, so drift trades that good alone and its credits can be checked exactly.
+ * @param {Object} game - Started game.
+ * @param {Object} world - Stellar object.
+ * @param {string} goodName - Good id.
+ * @returns {Object} Day context.
+ */
+function singleGoodContext(game, world, goodName) {
+  const ctx = dayContext(game, world);
+  return { ...ctx, goodsData: { [goodName]: ctx.goodsData[goodName] } };
+}
+
+/**
+ * One unit's quoted price at a given stock level, leaving the stock as it was.
+ * @param {Object} world - Stellar object with a market.
+ * @param {string} goodName - Good id.
+ * @param {number} stock - Stock to price at.
+ * @param {'buy'|'sell'} side - Trader's side.
+ * @param {Object} ctx - Day context.
+ * @returns {number} Whole credits.
+ */
+function unitQuoteAt(world, goodName, stock, side, ctx) {
+  const before = world.getMarketStock(goodName);
+  setStock(world, goodName, stock);
+  const { unitPrice } = quote(world, goodName, 1, side, ctx.goodsData, ctx.internals);
+  setStock(world, goodName, before);
+  return unitPrice;
 }
 
 /**
@@ -69,7 +98,7 @@ describe('a world\'s day (M1.4)', () => {
       const summary = runWorldDay(world, dayContext(game, world));
 
       expect(summary.production).toEqual([
-        { buildingType: 'Farm', product: 'wheat', made: 60, sold: 60, revenue: expect.any(Number), upkeep: 35 }
+        { buildingType: 'Farm', product: 'wheat', capacity: 60, made: 60, revenue: expect.any(Number), upkeep: 35 }
       ]);
       expect(summary.revenue).toBeGreaterThan(0);
       expect(movedFor(game, REASONS.PRODUCTION_SALE)).toBe(summary.revenue);
@@ -85,7 +114,7 @@ describe('a world\'s day (M1.4)', () => {
 
       const summary = runWorldDay(world, dayContext(game, world));
 
-      expect(summary.production[0]).toEqual(expect.objectContaining({ product: 'cotton', made: 60, sold: 60 }));
+      expect(summary.production[0]).toEqual(expect.objectContaining({ product: 'cotton', capacity: 60, made: 60 }));
     });
 
     test('fractions of a unit carry over to the next day', () => {
@@ -96,6 +125,47 @@ describe('a world\'s day (M1.4)', () => {
       expect(world.getBuildingRecord('Farm').outputCarry).toBeCloseTo(0.5);
       expect(runWorldDay(world, dayContext(game, world)).production[0].made).toBe(7);
       expect(world.getBuildingRecord('Farm').outputCarry).toBeCloseTo(0);
+    });
+
+    test('a day that makes less than one whole unit still uses its upkeep goods in full (D-55)', () => {
+      const game = createTestGame({ production: { unitsPerRatePoint: 0.05, wagePerStaff: 0.05, energyUnitCost: 1 } });
+      const world = game.findStellarObject(HOME_WORLD_ID);
+
+      const summary = runWorldDay(world, dayContext(game, world));
+
+      expect(summary.production[0]).toEqual(expect.objectContaining({ capacity: 0, made: 0 }));
+      expect(world.getBuildingRecord('Farm').outputCarry).toBeCloseTo(0.5);
+      expect(world.getBuildingRecord('Farm').upkeepCarry).toEqual({ chemicals: 0.5 });
+    });
+
+    test('a building makes only what the wallet buys, and uses upkeep goods for that share (D-55)', () => {
+      const game = createTestGame();
+      const world = game.findStellarObject(HOME_WORLD_ID);
+      game.getMoney().transfer(world, game.getGalaxy(), world.getBalance() - 30, REASONS.DRIFT);
+
+      const summary = runWorldDay(world, dayContext(game, world));
+      const farm = summary.production[0];
+
+      expect(farm.capacity).toBe(60);
+      expect(farm.made).toBeGreaterThan(0);
+      expect(farm.made).toBeLessThan(60);
+      expect(farm.revenue).toBeLessThanOrEqual(30);
+      expect(world.getBuildingRecord('Farm').upkeepCarry.chemicals).toBeCloseTo(0.5 * (farm.made / 60));
+      expect(game.auditMoney().balanced).toBe(true);
+    });
+
+    test('an owned world without a market makes nothing and uses no upkeep goods', () => {
+      const game = createTestGame();
+      const world = game.findStellarObject(HOME_WORLD_ID);
+      const marketState = world.marketState;
+      world.marketState = null;
+
+      const summary = runWorldDay(world, dayContext(game, world));
+
+      expect(summary.production[0]).toEqual(expect.objectContaining({ capacity: 0, made: 0, revenue: 0, upkeep: 35 }));
+      expect(world.getBuildingRecord('Farm').outputCarry || 0).toBe(0);
+      expect(world.getBuildingRecord('Farm').upkeepCarry).toEqual({ chemicals: 0 });
+      world.marketState = marketState;
     });
 
     test('upkeep goods build up and are bought a whole unit at a time', () => {
@@ -129,7 +199,7 @@ describe('a world\'s day (M1.4)', () => {
       expect(game.auditMoney().balanced).toBe(true);
     });
 
-    test('a world with an empty wallet buys no output, and upkeep overdraws the company', () => {
+    test('a world with an empty wallet buys no output, so none is made, and upkeep overdraws the company', () => {
       const game = createTestGame();
       const world = game.findStellarObject(HOME_WORLD_ID);
       const company = game.getPlayer().corporation;
@@ -138,7 +208,8 @@ describe('a world\'s day (M1.4)', () => {
 
       const summary = runWorldDay(world, dayContext(game, world));
 
-      expect(summary.production[0]).toEqual(expect.objectContaining({ made: 60, sold: 0, revenue: 0 }));
+      expect(summary.production[0]).toEqual(expect.objectContaining({ capacity: 60, made: 0, revenue: 0 }));
+      expect(world.getBuildingRecord('Farm').upkeepCarry).toEqual({ chemicals: 0 });
       expect(company.getBalance()).toBe(-35);
       expect(game.auditMoney().balanced).toBe(true);
     });
@@ -179,31 +250,51 @@ describe('a world\'s day (M1.4)', () => {
   });
 
   describe('drift', () => {
-    test('a short market buys part of the gap from the galaxy at base value', () => {
+    test('a short market buys part of the gap from the galaxy at its own sell prices (D-56)', () => {
       const game = createTestGame();
       const world = game.findStellarObject(HOME_WORLD_ID);
       world.setOwner('Independent');
-      const ctx = dayContext(game, world);
+      const ctx = singleGoodContext(game, world, 'water');
       setStock(world, 'water', 0);
       const ideal = pricingContext(world, 'water', ctx.goodsData, ctx.internals).idealStock;
-      const eaten = Math.round(5 * (Math.log10(world.population.current) - 4));
+      const filled = Math.round(ideal * 0.25);
       const galaxyBefore = game.getGalaxy().getBalance();
+      const walletBefore = world.getBalance();
 
-      runWorldDay(world, ctx);
+      const summary = runWorldDay(world, ctx);
 
       // Nothing to eat at 0 stock, so drift alone fills a quarter of the gap.
-      expect(eaten).toBeGreaterThan(0);
-      expect(world.getMarketStock('water')).toBe(Math.round(ideal * 0.25));
-      expect(movedFor(game, REASONS.DRIFT)).toBeGreaterThan(0);
-      expect(game.getGalaxy().getBalance()).toBeGreaterThan(galaxyBefore);
+      expect(world.getMarketStock('water')).toBe(filled);
+      expect(summary.drift).toEqual({ bought: expect.any(Number), sold: 0 });
+      expect(game.getGalaxy().getBalance()).toBe(galaxyBefore + summary.drift.bought);
+      expect(world.getBalance()).toBe(walletBefore - summary.drift.bought);
+      // Priced along the market's sell curve, from empty up to the stock reached.
+      expect(summary.drift.bought).toBeLessThanOrEqual(filled * unitQuoteAt(world, 'water', 0, 'sell', ctx));
+      expect(summary.drift.bought).toBeGreaterThanOrEqual(filled * unitQuoteAt(world, 'water', filled, 'sell', ctx));
       expect(game.auditMoney().balanced).toBe(true);
     });
 
-    test('a flooded market sells part of its surplus to the galaxy', () => {
+    test('a thin wallet pays less for what drift brings in', () => {
+      const runShortWater = (walletShare) => {
+        const game = createTestGame();
+        const world = game.findStellarObject(HOME_WORLD_ID);
+        world.setOwner('Independent');
+        const removed = world.getBalance() - Math.round(world.getBalance() * walletShare);
+        if (removed > 0) {
+          game.getMoney().transfer(world, game.getGalaxy(), removed, REASONS.DRIFT);
+        }
+        setStock(world, 'water', 0);
+        return runWorldDay(world, singleGoodContext(game, world, 'water')).drift.bought;
+      };
+
+      expect(runShortWater(0.25)).toBeLessThan(runShortWater(1));
+    });
+
+    test('a flooded market sells part of its surplus to the galaxy at its own buy prices (D-56)', () => {
       const game = createTestGame();
       const world = game.findStellarObject(HOME_WORLD_ID);
       world.setOwner('Independent');
-      const ctx = dayContext(game, world);
+      const ctx = singleGoodContext(game, world, 'cotton');
       const ideal = pricingContext(world, 'cotton', ctx.goodsData, ctx.internals).idealStock;
       setStock(world, 'cotton', ideal + 400);
       const walletBefore = world.getBalance();
@@ -211,8 +302,11 @@ describe('a world\'s day (M1.4)', () => {
       const summary = runWorldDay(world, ctx);
 
       expect(world.getMarketStock('cotton')).toBe(ideal + 300);
-      expect(summary.drift.sold).toBeGreaterThanOrEqual(100 * ctx.goodsData.cotton.value);
-      expect(world.getBalance()).toBe(walletBefore - summary.drift.bought + summary.drift.sold);
+      expect(summary.drift).toEqual({ bought: 0, sold: expect.any(Number) });
+      expect(world.getBalance()).toBe(walletBefore + summary.drift.sold);
+      // Priced along the market's buy curve, from the flooded level down to where drift left it.
+      expect(summary.drift.sold).toBeGreaterThanOrEqual(100 * unitQuoteAt(world, 'cotton', ideal + 400, 'buy', ctx));
+      expect(summary.drift.sold).toBeLessThanOrEqual(100 * unitQuoteAt(world, 'cotton', ideal + 300, 'buy', ctx));
       expect(game.auditMoney().balanced).toBe(true);
     });
 

@@ -31,10 +31,13 @@ a Farm World of 35 billion eats about 66 wheat a day, so it aims to hold about 6
 
 Since M1.4 stock changes without any trader:
 - **Production**: a Farm or Mine sells its output into its own world's market each day, at the price a
-  trader selling it would get (in per-trade-limit chunks). The world's wallet pays its owner.
+  trader selling it would get (in per-trade-limit chunks). The world's wallet pays its owner. It makes only
+  what the wallet buys, and uses upkeep goods only for that share.
 - **Consumption**: the population eats its basket from stock. No money moves.
 - **Drift**: each market trades a quarter (`drift.rate`) of the gap between its stock and its ideal stock
-  with the wider galaxy, at the good's base value. A bought-out market refills and a flooded one empties,
+  with the wider galaxy, at the market's own prices, as an outside trader would trade (the world pays its sell
+  price for goods brought in, the galaxy pays its buy price for surplus). A bought-out market refills and a
+  flooded one empties,
   over days rather than at once. See `docs/TUNING.md`.
 
 ## Trading: one price per transaction

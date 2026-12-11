@@ -130,8 +130,10 @@ world, and 0 to 0.25 on a Trading Post. Eating moves no money; the population bu
 ## Drift (`drift`)
 
 The edge of the simulation: each day each market trades part of the gap between its stock and its ideal
-stock with the wider galaxy, at the good's base value. The world's wallet pays for goods brought in, and the
-galaxy pays for surplus taken away. Without it a bought-out or flooded market never recovers.
+stock with the wider galaxy, at the market's own prices: the galaxy trades like an outside trader, in
+per-trade-limit chunks through `quote()`. The world's wallet pays the market's sell price for goods brought in
+(so a thin wallet pays less), and the galaxy pays the market's buy price for surplus taken away. Without it a
+bought-out or flooded market never recovers.
 
 | Key | Default | Units | Range | What changing it does |
 |---|---|---|---|---|

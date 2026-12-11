@@ -3,12 +3,14 @@
  * drift. `StellarObject.runDay()` calls `runWorldDay()`; the `worlds` daily step calls that for every world.
  *
  * Money moves only through `money.transfer()`:
- * - the world's wallet pays the owning company for output sold into its market (`production_sale`)
+ * - the world's wallet pays the owning company for output sold into its market (`production_sale`). A
+ *   building makes only what the wallet buys (D-55)
  * - the company pays the world wages and energy (`upkeep`) and buys its upkeep goods from the world's market
  *   (`upkeep_goods`) or, for any shortfall, from the galaxy (`upkeep_import`); these are charges a company
- *   can't refuse, so they may overdraw it
+ *   can't refuse, so they may overdraw it. Upkeep goods scale with the share of output made (D-55)
  * - consumption moves no money: the population buys from its own market, and the wallet is the same pot
- * - drift trades the gap to ideal stock with the galaxy at base value (`drift`)
+ * - drift trades the gap to ideal stock with the galaxy at the world's own market prices, through `quote()`,
+ *   as an outside trader would (`drift`, D-56)
  * Market stock changes only through `world.adjustMarketStock()`, building records only through the world's
  * accessors.
  */
@@ -55,34 +57,45 @@ function splitWhole(amount) {
 }
 
 /**
- * Sell output into the world's own market, in as many transactions as the per-trade limit needs, each at the
- * price the last one left. Stops when the wallet can't pay for another unit; the rest is not sold.
+ * Trade a good with the world's own market, in as many transactions as the per-trade limit needs, each at the
+ * price the last one left (`quote()`), as a trader docked there would. On the `sell` side the counterparty
+ * sells to the market and the world's wallet pays; on the `buy` side the counterparty buys from the market
+ * and pays the world. Stops when the payer can't cover another unit or, buying, when stock runs out.
  * @param {Object} world - Stellar object with a market.
  * @param {string} goodName - Good id.
- * @param {number} units - Whole units to sell.
- * @param {Object} company - Company paid for the output.
+ * @param {number} units - Whole units wanted.
+ * @param {'buy'|'sell'} side - The counterparty's side, as in `quote()`.
+ * @param {Object} counterparty - Money holder trading with the market (a company or the galaxy).
+ * @param {string} reason - One of REASONS.
  * @param {Object} ctx - Day context (`money`, `goodsData`, `internals`).
- * @returns {{sold: number, revenue: number}} Units sold and credits received.
+ * @returns {{units: number, credits: number}} Units traded and credits paid.
  * @example
- * sellOutput(world, 'wheat', 60, company, ctx); // { sold: 60, revenue: 216 }
+ * tradeWithMarket(world, 'wheat', 60, 'sell', company, REASONS.PRODUCTION_SALE, ctx); // { units: 60, credits: 216 }
  */
-function sellOutput(world, goodName, units, company, ctx) {
-  let sold = 0;
-  let revenue = 0;
-  while (sold < units) {
+function tradeWithMarket(world, goodName, units, side, counterparty, reason, ctx) {
+  const payer = side === 'sell' ? world : counterparty;
+  const payee = side === 'sell' ? counterparty : world;
+  const stockChange = side === 'sell' ? 1 : -1;
+  let traded = 0;
+  let credits = 0;
+  while (traded < units) {
     const priceCtx = pricingContext(world, goodName, ctx.goodsData, ctx.internals);
-    const size = Math.min(units - sold, tradeLimit(priceCtx, ctx.internals));
-    const offer = quote(world, goodName, size, 'sell', ctx.goodsData, ctx.internals);
+    let size = Math.min(units - traded, tradeLimit(priceCtx, ctx.internals));
+    if (side === 'buy') {
+      size = Math.min(size, world.getMarketStock(goodName));
+    }
+    if (size <= 0) break;
+    const offer = quote(world, goodName, size, side, ctx.goodsData, ctx.internals);
     if (!offer.success) break;
-    const affordable = Math.min(size, Math.floor(world.getBalance() / offer.unitPrice));
+    const affordable = Math.min(size, Math.floor(payer.getBalance() / offer.unitPrice));
     if (affordable <= 0) break;
     const total = affordable * offer.unitPrice;
-    if (!ctx.money.transfer(world, company, total, REASONS.PRODUCTION_SALE).success) break;
-    world.adjustMarketStock(goodName, affordable);
-    sold += affordable;
-    revenue += total;
+    if (!ctx.money.transfer(payer, payee, total, reason).success) break;
+    world.adjustMarketStock(goodName, stockChange * affordable);
+    traded += affordable;
+    credits += total;
   }
-  return { sold, revenue };
+  return { units: traded, credits };
 }
 
 /**
@@ -94,15 +107,17 @@ function sellOutput(world, goodName, units, company, ctx) {
  * @param {Object<string, number>} carried - Fractions used but not yet bought, by good id.
  * @param {Object} company - Company paying.
  * @param {Object} ctx - Day context (`money`, `galaxy`, `goodsData`, `internals`).
+ * @param {number} [share=1] - Share of the day's output the building made, 0 to 1 (D-55): a building that
+ *   makes half its output uses half its upkeep goods.
  * @returns {{cost: number, upkeepCarry: Object<string, number>}} Credits paid and the fractions still owed.
  * @example
  * buyUpkeepGoods(world, buildingsData.Farm, { chemicals: 0.5 }, company, ctx); // buys 1 chemicals
  */
-function buyUpkeepGoods(world, buildingData, carried, company, ctx) {
+function buyUpkeepGoods(world, buildingData, carried, company, ctx, share = 1) {
   const toBuy = {};
   const upkeepCarry = {};
   for (const [goodName, perDay] of Object.entries(dailyUpkeepGoods(buildingData))) {
-    const { whole, carry } = splitWhole((carried[goodName] || 0) + perDay);
+    const { whole, carry } = splitWhole((carried[goodName] || 0) + (perDay * share));
     upkeepCarry[goodName] = carry;
     if (whole > 0) {
       toBuy[goodName] = whole;
@@ -132,6 +147,37 @@ function buyUpkeepGoods(world, buildingData, carried, company, ctx) {
 }
 
 /**
+ * Make and sell one production building's output for the day. It makes only what the world's wallet buys
+ * (D-55): `capacity` is what it could have made, `made` what it made and sold. Without a market or any
+ * output rate it makes nothing and uses no upkeep goods; on a day it makes less than one whole unit (the
+ * fraction carries) it uses them in full.
+ * @param {Object} world - Stellar object.
+ * @param {Object} buildingData - Building definition.
+ * @param {string} buildingType - Building type key.
+ * @param {Object} record - The world's building record (`getBuildingRecord()`).
+ * @param {Object} ctx - Day context.
+ * @returns {{product: string, capacity: number, made: number, revenue: number, share: number}} What happened,
+ *   with `share` the part of capacity made (0 to 1), which scales upkeep goods.
+ * @example
+ * produce(world, buildingsData.Farm, 'Farm', world.getBuildingRecord('Farm'), ctx);
+ * // { product: 'wheat', capacity: 60, made: 60, revenue: 216, share: 1 }
+ */
+function produce(world, buildingData, buildingType, record, ctx) {
+  const product = resolveProduct(buildingData, record.product);
+  const rate = dailyOutput(world, buildingData, product, ctx.goodsData, ctx.internals) * record.count;
+  if (!world.marketState || !(rate > 0)) {
+    return { product, capacity: 0, made: 0, revenue: 0, share: 0 };
+  }
+  const { whole, carry } = splitWhole((record.outputCarry || 0) + rate);
+  world.setBuildingCarries(buildingType, { outputCarry: carry });
+  if (whole === 0) {
+    return { product, capacity: 0, made: 0, revenue: 0, share: 1 };
+  }
+  const sale = tradeWithMarket(world, product, whole, 'sell', ctx.company, REASONS.PRODUCTION_SALE, ctx);
+  return { product, capacity: whole, made: sale.units, revenue: sale.credits, share: sale.units / whole };
+}
+
+/**
  * Run each production building: make its product, sell it, pay its upkeep. Nothing runs on a world no company
  * owns.
  * @param {Object} world - Stellar object.
@@ -153,25 +199,20 @@ function runBuildings(world, ctx) {
     const record = world.getBuildingRecord(buildingType);
     if (!record || !buildingData) continue;
 
-    const result = { buildingType, product: null, made: 0, sold: 0, revenue: 0, upkeep: 0 };
+    const result = { buildingType, product: null, capacity: 0, made: 0, revenue: 0, upkeep: 0 };
+    let share = 1;
     if (isProducer(buildingData)) {
-      result.product = resolveProduct(buildingData, record.product);
-      const made = dailyOutput(world, buildingData, result.product, ctx.goodsData, ctx.internals) * record.count;
-      const { whole, carry } = splitWhole((record.outputCarry || 0) + made);
-      result.made = whole;
-      if (whole > 0 && world.marketState) {
-        const sale = sellOutput(world, result.product, whole, ctx.company, ctx);
-        result.sold = sale.sold;
-        result.revenue = sale.revenue;
-      }
-      world.setBuildingCarries(buildingType, { outputCarry: carry });
+      const output = produce(world, buildingData, buildingType, record, ctx);
+      Object.assign(result, { product: output.product, capacity: output.capacity, made: output.made,
+        revenue: output.revenue });
+      share = output.share;
     }
 
     const wages = dailyUpkeepCredits(buildingData, ctx.internals) * record.count;
     if (wages > 0) {
       ctx.money.transfer(ctx.company, world, wages, REASONS.UPKEEP, { allowOverdraft: true });
     }
-    const goods = buyUpkeepGoods(world, buildingData, record.upkeepCarry || {}, ctx.company, ctx);
+    const goods = buyUpkeepGoods(world, buildingData, record.upkeepCarry || {}, ctx.company, ctx, share);
     world.setBuildingCarries(buildingType, { upkeepCarry: goods.upkeepCarry });
     result.upkeep = wages + goods.cost;
 
@@ -226,9 +267,10 @@ function dealsIn(world, goodName, good, basket) {
 }
 
 /**
- * Trade part of each good's gap to ideal stock with the galaxy at base value: goods brought in are paid for
- * from the wallet (as many as it can afford), surplus taken away is paid for by the galaxy (as much as it
- * holds).
+ * Trade part of each good's gap to ideal stock with the galaxy, at the world's own market prices (D-56). The
+ * galaxy acts as an outside trader: it sells a short market goods at the price that market pays sellers (so
+ * scarce goods cost more, and a thin wallet pays less and affords fewer), and buys a flooded market's surplus
+ * at its buy price (as much as the galaxy holds).
  * @param {Object} world - Stellar object with a market.
  * @param {Object} ctx - Day context (`money`, `galaxy`, `goodsData`, `internals`).
  * @returns {{bought: number, sold: number}} Credits the world paid the galaxy, and received from it.
@@ -246,17 +288,9 @@ function drift(world, ctx) {
     const gap = pricingContext(world, goodName, ctx.goodsData, ctx.internals).idealStock - stock;
     const units = Math.round(gap * rate);
     if (units > 0) {
-      const affordable = Math.min(units, Math.floor(world.getBalance() / good.value));
-      if (affordable > 0 && ctx.money.transfer(world, ctx.galaxy, affordable * good.value, REASONS.DRIFT).success) {
-        world.adjustMarketStock(goodName, affordable);
-        bought += affordable * good.value;
-      }
+      bought += tradeWithMarket(world, goodName, units, 'sell', ctx.galaxy, REASONS.DRIFT, ctx).credits;
     } else if (units < 0) {
-      const removable = Math.min(-units, stock, Math.floor(ctx.galaxy.getBalance() / good.value));
-      if (removable > 0 && ctx.money.transfer(ctx.galaxy, world, removable * good.value, REASONS.DRIFT).success) {
-        world.adjustMarketStock(goodName, -removable);
-        sold += removable * good.value;
-      }
+      sold += tradeWithMarket(world, goodName, -units, 'buy', ctx.galaxy, REASONS.DRIFT, ctx).credits;
     }
   }
   return { bought, sold };

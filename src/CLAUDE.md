@@ -163,9 +163,12 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     - `production.js`: products, daily output (rate × rating ÷ 10 × `unitsPerRatePoint`) and upkeep, pure
     - `demand.js`: the daily basket (D-51), pure; `pricing.js` uses it for ideal stock's demand term
     - `worldDay.js`: one world's day, in order: production sold into the local market through `quote()` (the
-      wallet pays the owner, `production_sale`), upkeep (`upkeep`, `upkeep_goods`, `upkeep_import`, allowed to
-      overdraw the company), consumption (no money), drift with the galaxy at base value (`drift`). Whole units
-      only; fractions carry on the building record. Nothing runs on a world no company owns
+      wallet pays the owner, `production_sale`; a building makes only what the wallet buys, D-55), upkeep
+      (`upkeep`, `upkeep_goods`, `upkeep_import`, allowed to overdraw the company; upkeep goods scale with the
+      share of output made), consumption (no money), drift with the galaxy at the market's own prices through
+      `quote()`, the galaxy acting as an outside trader (`drift`, D-56). `tradeWithMarket()` is the one
+      chunked trading loop both use. Whole units only; fractions carry on the building record. Nothing runs on
+      a world no company owns
     - `recirculation.js`: the galaxy's daily growth (`galaxy_growth`, D-53, the only new money for now) and
       `rate` × its gap to target moved to or from wallets, split by healthy wallet (`recirculation`)
     - Tuning: the `production`, `demand`, `drift` and `recirculation` blocks of `data/game_internals.json`
