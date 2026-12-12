@@ -411,6 +411,32 @@ describe('Game Module', () => {
         expect(game.getPlayer().landedOn).toBe(100);
       });
 
+      test('landing on the home world returns it with its buildings and what they make (#73 hand test)', () => {
+        const game = createTestGame();
+        const homeWorld = game.findStellarObject(game.getPlayer().corporation.getHomeWorldId());
+        game.getPlayer().location = homeWorld.location;
+
+        const result = game.landOnPlanet(homeWorld.id);
+
+        expect(result.success).toBe(true);
+        expect(result.landedObject.id).toBe(homeWorld.id);
+        expect(result.landedObject.buildingSummary).toEqual([
+          expect.objectContaining({ type: 'Farm', count: 1, product: 'wheat', productLabel: 'Wheat' })
+        ]);
+      });
+
+      test('docking returns the station with a building summary', () => {
+        const game = createTestGame();
+        const station = game.getUniverse().stellarObjects.find(obj => obj.type === 'Space Station');
+        game.getPlayer().location = station.location;
+
+        const result = game.dockAtStation(station.id);
+
+        expect(result.success).toBe(true);
+        expect(result.dockedObject.id).toBe(station.id);
+        expect(result.dockedObject.buildingSummary).toEqual([]);
+      });
+
       test('landOnPlanet returns error when planet does not exist', () => {
         const game = new Game(mockUniverse, mockSettings);
         game.initializeGame(createTestPlayerData());
