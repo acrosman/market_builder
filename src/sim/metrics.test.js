@@ -48,6 +48,23 @@ describe('harness metrics (M1.6)', () => {
     expect(LATE_WINDOW_DAYS).toBeGreaterThan(0);
   });
 
+  test('a building counts the days its market ended full at the stock cap (D-79)', () => {
+    const scenario = createScenario({ galaxy: 'small' });
+    const { game, homeWorld } = scenario;
+    const { pricingContext } = require('../pricing');
+    const ctx = pricingContext(homeWorld, 'wheat', game.getMarket().getGoodsData(), game.getInternals());
+    // Fill the home market to the cap: the Farm can sell nothing, and drift never takes wheat away (D-78).
+    homeWorld.adjustMarketStock('wheat', (3 * ctx.idealStock) - homeWorld.getMarketStock('wheat'));
+    const tracker = createTracker(scenario);
+    for (let day = 0; day < 3; day++) {
+      tracker.recordDay(game.advanceTicks(10, 'wait').days[0]);
+    }
+
+    const [farm] = tracker.summarize().buildings;
+    expect(farm).toEqual(expect.objectContaining({ fullDays: 3, revenue: 0, sellThrough: 0 }));
+    expect(farm.paybackDays).toBeNull();
+  });
+
   test('a tracked run reports income per owned world, prices, money by holder and the money supply', () => {
     const scenario = createScenario({ galaxy: 'small' });
     const walletAtStart = scenario.homeWorld.getBalance();
@@ -62,7 +79,7 @@ describe('harness metrics (M1.6)', () => {
     expect(home).toEqual(expect.objectContaining({ worldId: scenario.homeWorld.id, net: home.revenue - home.upkeep }));
     expect(home.walletRange.start).toBe(walletAtStart);
     expect(home.growth).toBe(summary.supply.growth);
-    expect(Object.keys(summary.prices)).toEqual(expect.arrayContaining(['wheat', 'water']));
+    expect(Object.keys(summary.prices)).toEqual(expect.arrayContaining(['bread', 'clothing', 'wheat']));
     expect(summary.prices.wheat.home.start).toBeGreaterThan(0);
     expect(Object.keys(summary.money)).toEqual(['player', 'npcs', 'companies', 'worlds', 'bank', 'galaxy']);
     expect(summary.supply.endowedAtEnd - summary.supply.endowedAtStart).toBe(summary.supply.growth);

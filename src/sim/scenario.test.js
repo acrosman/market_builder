@@ -59,6 +59,30 @@ describe('harness scenarios (M1.6)', () => {
       .toThrow("Can't build Farm");
   });
 
+  test('an extra world is handed to the company before day 1 and can take builds (D-81)', () => {
+    const { game, company, homeWorld, extraWorlds, buildings } = createScenario({
+      galaxy: 'small',
+      worlds: ['Earth-like', 'Earth-like'],
+      builds: [{ type: 'Mine', world: 'Earth-like' }]
+    });
+
+    expect(extraWorlds).toHaveLength(1);
+    const [earthLike] = extraWorlds;
+    expect(earthLike.className).toBe('Earth-like');
+    expect(earthLike.owner).toBe(company.name);
+    expect(company.getHomeWorldId()).toBe(homeWorld.id);
+    expect(buildings[1]).toEqual(expect.objectContaining({ worldId: earthLike.id, type: 'Mine', granted: false }));
+    expect(earthLike.buildings.queued()).toHaveLength(1);
+    expect(game.auditMoney().balanced).toBe(true);
+  });
+
+  test('a missing world class, or a build on a world the scenario didn\'t grant, stops the scenario', () => {
+    expect(() => createScenario({ galaxy: 'small', worlds: ['Metal World'] }))
+      .toThrow('No unowned Metal World');
+    expect(() => createScenario({ galaxy: 'small', builds: [{ type: 'Mine', world: 'Earth-like' }] }))
+      .toThrow('add it with --world first');
+  });
+
   test('estimateBuildCost is null for a type the world does not support', () => {
     const { game, homeWorld } = createScenario({ galaxy: 'small' });
     expect(estimateBuildCost(game, homeWorld, 'No Such Building')).toBeNull();

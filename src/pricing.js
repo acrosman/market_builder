@@ -14,6 +14,8 @@
  *   least 1. So no single trade moves the price far.
  * - Unit prices round to whole credits in the market's favour (buys up, sells down), so the total is exactly
  *   quantity × unit price.
+ * A market also stops buying a good once its stock reaches `pricing.stockCapMultiple` × ideal stock
+ * (`marketRoom()`, D-79), so goods nobody takes away don't drain a world's wallet at the bottom of the curve.
  * The round-trip tests in `src/pricing.test.js` check this.
  *
  * Pure functions: no I/O, no mutation. Callers pass the goods data and internals.
@@ -29,7 +31,8 @@ const { dailyDemand, getDemandTuning } = require('./economy/demand');
 const DEFAULT_PRICING_TUNING = Object.freeze({
   idealStockFloor: 5,
   tradeLimitShare: 0.1,
-  importPremium: 1.5
+  importPremium: 1.5,
+  stockCapMultiple: 3
 });
 
 /** Absorbs floating-point noise before rounding (e.g. 3.9999999 credits is 4). */
@@ -38,7 +41,8 @@ const ROUNDING_EPSILON = 1e-9;
 /**
  * Read the pricing tuning block, falling back to the defaults key by key.
  * @param {Object} [internals={}] - Parsed `game_internals.json`.
- * @returns {{idealStockFloor: number, tradeLimitShare: number, importPremium: number}} Pricing tuning.
+ * @returns {{idealStockFloor: number, tradeLimitShare: number, importPremium: number,
+ *   stockCapMultiple: number}} Pricing tuning.
  * @example
  * const { idealStockFloor } = getPricingTuning(game.getInternals());
  */
@@ -56,7 +60,11 @@ function getPricingTuning(internals = {}) {
     // Imports must cost at least the good's value, or importing would undercut every local market.
     importPremium: Number.isFinite(block.importPremium) && block.importPremium >= 1
       ? block.importPremium
-      : DEFAULT_PRICING_TUNING.importPremium
+      : DEFAULT_PRICING_TUNING.importPremium,
+    // Below ideal stock a market would refuse goods it is short of.
+    stockCapMultiple: Number.isFinite(block.stockCapMultiple) && block.stockCapMultiple >= 1
+      ? block.stockCapMultiple
+      : DEFAULT_PRICING_TUNING.stockCapMultiple
   };
 }
 
@@ -192,6 +200,21 @@ function tradeLimit(ctx, internals = {}) {
 }
 
 /**
+ * Units a market will still buy of a good before its stock reaches the cap, `stockCapMultiple` × ideal stock
+ * (D-79). 0 once the market is full; it buys nothing more until stock falls.
+ * @param {Object} ctx - From `pricingContext()`.
+ * @param {number} stock - The market's stock of the good now.
+ * @param {Object} [internals={}] - Parsed game_internals.json.
+ * @returns {number} Whole units, 0 or more.
+ * @example
+ * marketRoom({ idealStock: 500 }, 1400, internals); // 100
+ */
+function marketRoom(ctx, stock, internals = {}) {
+  const { stockCapMultiple } = getPricingTuning(internals);
+  return Math.max(0, Math.floor((stockCapMultiple * ctx.idealStock) - Math.max(0, stock) + ROUNDING_EPSILON));
+}
+
+/**
  * Round a unit price to whole credits in the market's favour: buys up, sells down. Never below 1 credit,
  * so no good is ever given away or bought for nothing. (A buy rounds up, so it is already at least 1; a
  * sell price of 1 is never more than the buy price, so the floor can't make round trips pay.)
@@ -224,7 +247,8 @@ function toWholeCredits(price, side) {
  * @returns {Object} `{ success: true, goodName, side, quantity, unitPrice, total, tradeLimit, stockBefore,
  *   stockAfter }` with `unitPrice` and `total` in whole credits, or `{ success: false, reason, vars }` where
  *   reason is one of `invalid_side`, `invalid_quantity`, `no_market`, `unknown_good`,
- *   `insufficient_stock` (vars: `{ available }`), `exceeds_trade_limit` (vars: `{ limit }`).
+ *   `insufficient_stock` (vars: `{ available }`), `market_full` (selling more than `marketRoom()`; vars:
+ *   `{ room }`), `exceeds_trade_limit` (vars: `{ limit }`).
  * @example
  * const q = quote(world, 'wheat', 10, 'buy', goodsData, internals);
  * if (q.success) console.log(q.unitPrice, q.total);
@@ -248,6 +272,12 @@ function quote(stellarObject, goodName, quantity, side, goodsData, internals = {
   const stockBefore = stellarObject.marketState.inventory?.[goodName] || 0;
   if (side === 'buy' && quantity > stockBefore) {
     return { success: false, reason: 'insufficient_stock', vars: { available: stockBefore } };
+  }
+  if (side === 'sell') {
+    const room = marketRoom(ctx, stockBefore, internals);
+    if (quantity > room) {
+      return { success: false, reason: 'market_full', vars: { room } };
+    }
   }
 
   const limit = tradeLimit(ctx, internals);
@@ -361,6 +391,7 @@ module.exports = {
   sellRatio,
   unitPrice,
   tradeLimit,
+  marketRoom,
   toWholeCredits,
   quote,
   importUnitPrice,

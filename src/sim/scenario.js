@@ -7,6 +7,10 @@
  * - `small`: the three-world test universe (`createTestUniverse()`), the case where fixed growth inflated
  * - `{ systemCount, connectionCount, stellarObjectCount }`: generated with those counts, normalized as the
  *   form's input is
+ *
+ * Extra worlds (D-81): a scenario may hand the company more worlds by class (for example a Metal World, to
+ * measure a Mine) before day 1. This is a harness-only shortcut; in the game a company gets more worlds only by
+ * acquiring them (M3.1).
  */
 
 const { Game } = require('../game');
@@ -100,19 +104,47 @@ function estimateBuildCost(game, world, type) {
 }
 
 /**
- * Build a scenario's buildings on the company's home world before day 1, paid by the company as the player
- * would pay (topped up from the player's credits).
+ * Hand the company an unowned world of a class, with a market and room for buildings, as if it had acquired
+ * it before day 1 (harness only, D-81). The world keeps its wallet and market.
  * @param {Object} game - Started game.
  * @param {Object} company - The player's company.
- * @param {Object} world - Its home world.
- * @param {{type: string, product?: string}[]} builds - Buildings, in order.
+ * @param {string} className - Stellar object class, e.g. `Metal World`.
+ * @returns {Object} The world.
+ * @throws {Error} When the galaxy has no such world left.
+ * @example
+ * const metalWorld = grantWorld(game, company, 'Metal World');
+ */
+function grantWorld(game, company, className) {
+  const world = game.getUniverse().stellarObjects.find((candidate) =>
+    candidate.className === className &&
+    candidate.owner === 'Independent' &&
+    candidate.capabilities?.market === true &&
+    candidate.capabilities?.buildings === true &&
+    candidate.buildingLimit > 0);
+  if (!world) {
+    throw new Error(`No unowned ${className} with a market and room for buildings in this galaxy`);
+  }
+  world.setOwner(company.name);
+  company.addStellarObject(world.id);
+  return world;
+}
+
+/**
+ * Build a scenario's buildings before day 1, paid by the company as the player would pay (topped up from the
+ * player's credits). Each goes on the home world, or on the extra world of the class it names.
+ * @param {Object} game - Started game.
+ * @param {Object} company - The player's company.
+ * @param {Object} homeWorld - Its home world.
+ * @param {{type: string, product?: string, world?: string}[]} builds - Buildings, in order.
+ * @param {Map<string, Object>} [extraWorlds=new Map()] - Extra worlds by class, from `grantWorld()`.
  * @returns {{worldId: number, buildingId: number, type: string, product: string|null, cost: number}[]} What
  *   was queued, with what each cost.
- * @throws {Error} When a building can't be built, with the game's reason.
+ * @throws {Error} When a building can't be built, with the game's reason, or names a world class the scenario
+ *   didn't grant.
  * @example
- * placeBuilds(game, company, homeWorld, [{ type: 'Farm', product: 'cotton' }]);
+ * placeBuilds(game, company, homeWorld, [{ type: 'Mine', world: 'Metal World' }], extraWorlds);
  */
-function placeBuilds(game, company, world, builds) {
+function placeBuilds(game, company, homeWorld, builds, extraWorlds = new Map()) {
   const payment = createConstructionPayment({
     money: game.getMoney(),
     company,
@@ -121,7 +153,11 @@ function placeBuilds(game, company, world, builds) {
     getMessage: (key, vars, fallback) => game.getMessage(key, vars, fallback)
   });
   const pricing = { goodsData: game.getMarket().getGoodsData(), internals: game.getInternals() };
-  return builds.map(({ type, product }) => {
+  return builds.map(({ type, product, world: className }) => {
+    const world = className ? extraWorlds.get(className) : homeWorld;
+    if (!world) {
+      throw new Error(`Can't build ${type} on a ${className}: add it with --world first`);
+    }
     const result = constructBuilding(world, type, game.getBuildingsData(), payment, pricing, { product });
     if (!result.success) {
       throw new Error(`Can't build ${type}${product ? ` (${product})` : ''}: ${result.reason}`);
@@ -136,13 +172,16 @@ function placeBuilds(game, company, world, builds) {
  * @param {Object} [options={}] - Scenario.
  * @param {string|Object} [options.galaxy='default'] - `default`, `small`, or counts.
  * @param {Object<string, *>} [options.overrides={}] - Tuning by dotted path (see `applyOverrides()`).
- * @param {{type: string, product?: string}[]} [options.builds=[]] - Buildings to queue on the home world.
- * @returns {{game: Game, company: Object, homeWorld: Object, buildings: Object[]}} The scenario, where
- *   `buildings` lists every building's `{ worldId, buildingId, type, product, cost, granted }`.
+ * @param {string[]} [options.worlds=[]] - Classes of extra worlds handed to the company (D-81), one each.
+ * @param {{type: string, product?: string, world?: string}[]} [options.builds=[]] - Buildings to queue, on the
+ *   home world or on the extra world of the class named in `world`.
+ * @returns {{game: Game, company: Object, homeWorld: Object, extraWorlds: Object[], buildings: Object[]}} The
+ *   scenario, where `buildings` lists every building's `{ worldId, buildingId, type, product, cost, granted }`.
  * @example
  * const { game, homeWorld } = createScenario({ galaxy: 'small', builds: [{ type: 'Farm', product: 'cotton' }] });
+ * createScenario({ worlds: ['Metal World'], builds: [{ type: 'Mine', world: 'Metal World' }] });
  */
-function createScenario({ galaxy = 'default', overrides = {}, builds = [] } = {}) {
+function createScenario({ galaxy = 'default', overrides = {}, worlds = [], builds = [] } = {}) {
   const internals = applyOverrides(loadInternals(), overrides);
   const settings = loadContent('game_settings', SETTINGS_DIRECTORY);
   const universe = buildUniverse(galaxy, internals, settings);
@@ -159,8 +198,10 @@ function createScenario({ galaxy = 'default', overrides = {}, builds = [] } = {}
     cost: estimateBuildCost(game, homeWorld, instance.type),
     granted: true
   }));
-  const placed = placeBuilds(game, company, homeWorld, builds).map((entry) => ({ ...entry, granted: false }));
-  return { game, company, homeWorld, buildings: [...granted, ...placed] };
+  const extraWorlds = new Map([...new Set(worlds)].map((className) => [className, grantWorld(game, company, className)]));
+  const placed = placeBuilds(game, company, homeWorld, builds, extraWorlds)
+    .map((entry) => ({ ...entry, granted: false }));
+  return { game, company, homeWorld, extraWorlds: [...extraWorlds.values()], buildings: [...granted, ...placed] };
 }
 
 module.exports = {
@@ -168,6 +209,7 @@ module.exports = {
   applyOverrides,
   buildUniverse,
   estimateBuildCost,
+  grantWorld,
   placeBuilds,
   createScenario
 };

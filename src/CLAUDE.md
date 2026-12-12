@@ -145,6 +145,9 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     the shortfall imported at `importUnitPrice()`)
   - **One flat unit price per transaction**, from the stock before the trade; the price moves after it (see
     `docs/DYNAMIC_PRICING.md`). A transaction may trade at most `tradeLimit()` units
+  - **Stock cap (M1.7, D-79):** a market buys no more of a good past `stockCapMultiple` × ideal stock.
+    `marketRoom(ctx, stock, internals)` is what it will still take; `quote()` refuses a bigger sale with
+    `market_full` (`{ room }`). Selling loops must size their trades by it, as `tradeWithMarket()` does
   - **Every trade path prices through `quote()`**: player trades and construction materials now, and
     factory inputs and sales of output as they arrive. Don't compute a price any other way
   - Invariants the round-trip tests rely on: the buy price never rises with stock, the sell ratio is at most
@@ -174,13 +177,16 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     reserves), `repayCompanyLoan`. `wallets.js`: healthy wallets and the price factor (D-39, D-40)
   - **The daily economy (M1.4)**, run by `src/time/dailyCycle.js` through `dailyEconomy.js`:
     - `production.js`: products, daily output (rate × rating ÷ 10 × `unitsPerRatePoint`) and upkeep, pure
-    - `demand.js`: the daily basket (D-51), pure; `pricing.js` uses it for ideal stock's demand term
+    - `demand.js`: the daily basket populations consume, finished goods only (bread and clothing, provisional;
+      D-59, D-77), pure; `pricing.js` uses it for ideal stock's demand term. Say "consume", never "eat"
     - `worldDay.js`: one world's day, in order, each building instance on its own (D-60): production sold into the local market through `quote()` (the
-      wallet pays the owner, `production_sale`; a building makes only what the wallet buys, D-55), upkeep
+      wallet pays the owner, `production_sale`; a building makes only what the wallet buys and the market has
+      room for, D-55, D-79; `full` in its result says the market ended at the cap), upkeep
       (`upkeep`, `upkeep_goods`, `upkeep_import`, allowed to overdraw the company; upkeep goods scale with the
-      share of output made), consumption (no money), drift with the galaxy at the market's own prices through
-      `quote()`, the galaxy acting as an outside trader (`drift`, D-56). `tradeWithMarket()` is the one
-      chunked trading loop both use. Whole units only; fractions carry on each instance. Nothing runs on
+      share of output made), consumption (no money), drift from the galaxy at the market's own price through
+      `quote()`, the galaxy acting as an outside trader (`drift`, D-56). **Drift only brings in what a market
+      is short of; it never takes a surplus away** (D-78): raw goods leave a world only through trade, a
+      factory or retail. `tradeWithMarket()` is the one chunked trading loop both use. Whole units only; fractions carry on each instance. Nothing runs on
       a world no company owns
     - `moneyGrowth.js` (M1.6, D-54, D-74, D-76): the only new money during play. The galaxy is endowed the
       day's total and pays each world whose buildings sold production today `salesShare` × those sales, at
@@ -262,15 +268,17 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
 
 - **src/sim/** - The balance harness (M1.6): N days of a real game with no interface. `npm run simulate`
   (`scripts/simulate.js`, a thin wrapper over `cli.js`) runs it from the terminal; `--help` lists the options
-  - `harness.js`: `runSimulation({ days, seed, galaxy, overrides, builds })` advances the real clock a day at a
+  - `harness.js`: `runSimulation({ days, seed, galaxy, overrides, worlds, builds })` advances the real clock a day at a
     time and returns `{ ok, failureCount, failures, summary }`. The same options give the same run
   - `scenario.js`: `createScenario()` builds a started game like the setup screens do: galaxy `default`
     (internals), `small` (the three-world test universe) or counts; tuning overrides by dotted path
-    (`applyOverrides()`, on a copy); buildings queued on the home world before day 1, paid by the company
+    (`applyOverrides()`, on a copy); extra worlds by class handed to the company (`grantWorld()`, harness
+    only, D-81: the game gets more worlds only by acquisition, M3.1); buildings queued on the home world or
+    an extra world before day 1, paid by the company
   - `checks.js`: after every day, money conserved, whole balances (only companies below zero), finite
     non-negative stock, and each company's cash change equal to its worlds' revenue less upkeep. Checks
     return failures rather than throwing, so a run reports them all
-  - `metrics.js`: payback per building instance and copy number, income per owned world, prices of the basket
+  - `metrics.js`: payback per building instance and copy number, days its market was full, income per owned world, prices of the basket
     goods and scenario products, money by kind of holder, the money supply. `report.js` prints it as text
   - `random.js`: a seeded `Math.random` swapped in for the length of a run (`withRandom()`), because the game
     draws from `Math.random` directly. Only the harness does this; the game's own seeded RNG comes in M4.1

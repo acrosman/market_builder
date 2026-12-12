@@ -1,5 +1,8 @@
 /**
- * What populations eat each day: a basket of goods scaled by the world's demand scale (D-51).
+ * What populations consume each day: a basket of finished goods scaled by the world's demand scale (D-59,
+ * D-77). Raw goods are never in it: planets feed themselves, and raw goods only feed manufacturing chains.
+ * Until factories (M2) the basket goods reach a market only through drift. The amounts are provisional until
+ * M2's tuning (D-77).
  *
  * A world's daily demand for a good is its basket amount × `demandScale(population)`, the same log scale that
  * sizes its healthy wallet. Pure functions: callers pass the internals.
@@ -9,7 +12,7 @@ const { demandScale } = require('./wallets');
 
 /** Used when `game_internals.json` has no `demand` block. Keep in step with that file. */
 const DEFAULT_DEMAND_TUNING = Object.freeze({
-  basket: Object.freeze({ wheat: 10, water: 5 }),
+  basket: Object.freeze({ bread: 2, clothing: 0.5 }),
   idealStockDays: 10
 });
 
@@ -19,7 +22,7 @@ const DEFAULT_DEMAND_TUNING = Object.freeze({
  * @param {Object} [internals={}] - Parsed `game_internals.json`.
  * @returns {{basket: Object<string, number>, idealStockDays: number}} Demand tuning.
  * @example
- * const { basket } = getDemandTuning(game.getInternals()); // { wheat: 10, water: 5 }
+ * const { basket } = getDemandTuning(game.getInternals()); // { bread: 2, clothing: 0.5 }
  */
 function getDemandTuning(internals = {}) {
   const block = internals?.demand || {};
@@ -47,7 +50,7 @@ function getDemandTuning(internals = {}) {
  * @param {Object} [internals={}] - Parsed `game_internals.json`.
  * @returns {number} Daily demand.
  * @example
- * dailyDemand(farmWorld, 'wheat', internals); // about 66 on a Farm World of 35 billion
+ * dailyDemand(farmWorld, 'bread', internals); // about 13 on a Farm World of 35 billion
  */
 function dailyDemand(world, goodName, internals = {}) {
   const amount = getDemandTuning(internals).basket[goodName] || 0;
@@ -56,13 +59,13 @@ function dailyDemand(world, goodName, internals = {}) {
 }
 
 /**
- * Whole units of each basket good a world's population eats today (rounded), leaving out goods it wants
+ * Whole units of each basket good a world's population consumes today (rounded), leaving out goods it wants
  * none of.
  * @param {Object} world - Stellar object with `population.current`.
  * @param {Object} [internals={}] - Parsed `game_internals.json`.
  * @returns {Object<string, number>} Units wanted, by good id.
  * @example
- * dailyBasket(farmWorld, internals); // { wheat: 66, water: 33 }
+ * dailyBasket(farmWorld, internals); // { bread: 13, clothing: 3 }
  */
 function dailyBasket(world, internals = {}) {
   const wanted = {};

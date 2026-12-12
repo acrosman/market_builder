@@ -56,12 +56,14 @@ describe('money is conserved across a session (M1.2)', () => {
     const totalAtStart = money.getTotalEndowed();
     const cashAtStart = company.getBalance();
     let earned = 0;
+    let sold = 0;
     let grown = 0;
 
     for (let day = 1; day <= 180; day++) {
       const result = game.advanceTicks(10, 'test');
       const report = result.days[0];
       earned += report.player.net;
+      sold += report.player.revenue;
       grown += report.growth.growth;
       const audit = game.auditMoney();
       if (!audit.balanced) {
@@ -74,7 +76,9 @@ describe('money is conserved across a session (M1.2)', () => {
     expect(money.getTotalEndowed()).toBe(totalAtStart + grown);
     // The company's cash changed by exactly what the daily reports said it earned.
     expect(company.getBalance()).toBe(cashAtStart + earned);
-    expect(earned).toBeGreaterThan(0);
+    // Production sold, so money moved. (Net can be negative: once the home market reaches its stock cap the
+    // Farm makes nothing but still pays upkeep, D-78/D-79.)
+    expect(sold).toBeGreaterThan(0);
     // No market went negative or stopped being a number, and every world kept some money.
     for (const world of game.getUniverse().stellarObjects) {
       expect(Number.isSafeInteger(world.getBalance())).toBe(true);

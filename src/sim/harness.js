@@ -29,7 +29,9 @@ const MAX_FAILURES_KEPT = 50;
  * @param {number} [options.seed=1] - Seed for every random draw.
  * @param {string|Object} [options.galaxy='default'] - `default`, `small`, or counts (see `createScenario()`).
  * @param {Object<string, *>} [options.overrides={}] - Tuning by dotted path.
- * @param {{type: string, product?: string}[]} [options.builds=[]] - Buildings to queue on the home world.
+ * @param {string[]} [options.worlds=[]] - Classes of extra worlds handed to the company (D-81).
+ * @param {{type: string, product?: string, world?: string}[]} [options.builds=[]] - Buildings to queue, on the
+ *   home world or on an extra world named by class.
  * @returns {{options: Object, ok: boolean, failureCount: number, failures: Object[], summary: Object}} The
  *   options used, whether every check passed, the failures (the first 50), and the metrics summary.
  * @throws {Error} For a bad day count, or a scenario that can't be built.
@@ -43,6 +45,7 @@ function runSimulation(options = {}) {
     seed: options.seed ?? DEFAULT_RUN.seed,
     galaxy: options.galaxy ?? 'default',
     overrides: options.overrides ?? {},
+    worlds: options.worlds ?? [],
     builds: options.builds ?? []
   };
   if (!Number.isSafeInteger(run.days) || run.days < 1) {

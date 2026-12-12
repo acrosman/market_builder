@@ -50,6 +50,7 @@ How prices work is explained in [DYNAMIC_PRICING.md](DYNAMIC_PRICING.md). These 
 | `idealStockFloor` | 5 | units | 5-50 | The lowest stock any market aims for. Raising it makes goods a world can't produce dearer and steadier, and raises their per-trade limit (`tradeLimitShare` × floor, at least 1): 1 unit at 5, 2 at 20, 5 at 50. 0 or below is ignored. |
 | `tradeLimitShare` | 0.1 | fraction of ideal stock | 0.05-0.15 | The most one transaction may trade, as a share of the market's ideal stock (at least 1 unit). Larger orders take several trades, each at the price the last one left. Raise it for fewer clicks per big order; lower it to make prices react more often. Outside (0, 1] it's ignored. |
 | `importPremium` | 1.5 | × the good's base value | 1.25-2 | What one unit costs when construction imports it from the wider galaxy because the local market is short, rounded up. At 1 there's no penalty for building far from supply; much above 2, building away from supply worlds gets hard. Below 1 it's ignored. |
+| `stockCapMultiple` | 3 | × ideal stock | 2-5 | A market buys no more of a good once its stock reaches this many times its ideal stock (D-79): producers there make nothing more (they still pay wages and energy) and traders can't sell it there. Raw goods have no other way out until factories, so this sets how much a market absorbs. Lower makes production stall sooner; higher lets a world's wallet pay for stock that only piles up, near the bottom of the price curve. Below 1 it's ignored. |
 
 **Watch `tradeLimitShare`.** One trade happens at a single price, so the limit is what stops round trips
 paying. At 0.1, buying a good and selling it straight back never makes money, and loses at least 11%
@@ -127,43 +128,49 @@ credits, plus the goods in `operationCosts.goods`, bought from the world's marke
 
 | Key | Default | Units | Range | What changing it does |
 |---|---|---|---|---|
-| `unitsPerRatePoint` | 6 | units per day | 3-10 | How much a building makes. At 6 a Farm on a Farm World (food 10) makes 60 wheat a day, close to that world's 66 a day of demand. Higher floods local markets and lowers prices; lower makes buildings take longer to pay back. |
+| `unitsPerRatePoint` | 6 | units per day | 3-10 | How much a building makes. At 6 a Farm on a Farm World (food 10) makes 60 wheat a day. Raw goods have no demand and no way out but trade until factories (D-78), so higher output fills the local market to its stock cap sooner, and output past the cap isn't made; lower makes buildings take longer to pay back. |
 | `wagePerStaff` | 0.05 | credits per staff per day | 0.02-0.2 | The wage bill: `operationCosts.staff` × this. A Farm (500 staff) pays 25 a day. Higher turns thin margins into losses; 0 makes staff free. |
 | `energyUnitCost` | 1 | credits per energy unit per day | 0.5-3 | The energy bill: `operationCosts.energy` × this. A Farm (10) pays 10 a day, a Mine (50) pays 50, so it weighs most on Mines and Factories. |
 
 ## Demand (`demand`)
 
-Each world's population eats a daily basket from its market. Its demand for a good is the basket amount ×
-the world's demand scale, max(0, log10(population) − 4): about 6.5 on a Farm World, 5.5 on an Earth-like
-world, and 0 to 0.25 on a Trading Post. Eating moves no money; the population buys from its own market.
+Each world's population consumes a daily basket of finished goods from its market (D-59, D-77). Planets feed
+themselves, so raw goods are never in it. Its demand for a good is the basket amount × the world's demand
+scale, max(0, log10(population) − 4): about 6.5 on a Farm World, 5.5 on an Earth-like world, and 0 to 0.25 on
+a Trading Post. Consumption moves no money; the population buys from its own market. Until factories (M2) the
+basket goods reach a market only through drift, which the world's wallet pays for. The amounts are
+provisional until M2's tuning.
 
 | Key | Default | Units | Range | What changing it does |
 |---|---|---|---|---|
-| `basket` | wheat 10, water 5 | units per scale point per day, by good id | | What every world eats. Raising an amount raises that good's price everywhere and lets more production sell; adding a good gives it demand on every world. Use real good ids from `goods.json`, never categories. Yeast, cotton and wood have no demand until factories arrive. |
+| `basket` | bread 2, clothing 0.5 | units per scale point per day, by good id | | What every world consumes. Raising an amount raises that good's price everywhere and what wallets spend on it; adding a good gives it demand on every world. Use real ids of finished goods from `goods.json`, never categories or raw goods. |
 | `idealStockDays` | 10 | days of demand | 5-20 | A market's ideal stock of a basket good is at least this many days of its demand. Higher makes markets hold more, so prices react more slowly. |
 
 ## Drift (`drift`)
 
-The edge of the simulation: each day each market trades part of the gap between its stock and its ideal
-stock with the wider galaxy, at the market's own prices: the galaxy trades like an outside trader, in
-per-trade-limit chunks through `quote()`. The world's wallet pays the market's sell price for goods brought in
-(so a thin wallet pays less), and the galaxy pays the market's buy price for surplus taken away. Without it a
-bought-out or flooded market never recovers.
+The edge of the simulation: each day each market short of a good brings in part of the gap below its ideal
+stock from the wider galaxy, at the market's own price: the galaxy trades like an outside trader, in
+per-trade-limit chunks through `quote()`. The world's wallet pays the market's sell price (so a thin wallet
+pays less). This is how populations get the finished goods they consume until factories exist. Drift never
+takes a surplus away (D-78): raw goods leave a world only through trade, a factory or retail, and a full
+market stops buying (`pricing.stockCapMultiple`).
 
 | Key | Default | Units | Range | What changing it does |
 |---|---|---|---|---|
-| `rate` | 0.25 | share of the gap per day | 0.1-0.5 | How fast markets return to ideal. Lower lets your production move prices further and for longer; higher pins every price near ideal, so production matters less. |
+| `rate` | 0.25 | share of the gap per day | 0.1-0.5 | How fast short markets refill. Lower lets a bought-out market stay short, and dear, for longer; higher pins short goods near their ideal price. |
 
 ## Recirculation (`recirculation`)
 
 Keeps the closed economy from stalling. Drift and imports pay the galaxy for the goods worlds bring in;
 recirculation pays it back. Each day the galaxy moves `rate` × the gap between its reserves and its target
 (`money.galaxyReserves`) to or from world wallets, split by each world's healthy wallet. It makes no new money:
-that is `moneyGrowth`.
+that is `moneyGrowth`. With drift bringing in every world's basket, the galaxy settles about (daily drift
+inflow ÷ `rate`) over its target: in the M1.7 runs about 118,000 at 0.1, leaving world wallets about 8% below
+where they started.
 
 | Key | Default | Units | Range | What changing it does |
 |---|---|---|---|---|
-| `rate` | 0.1 | share of the gap per day | 0.02-0.3 | Lower lets money pool in the galaxy while world wallets drain and their prices fall; higher passes every swing straight to the worlds. |
+| `rate` | 0.1 | share of the gap per day | 0.02-0.3 | Lower lets money pool in the galaxy while world wallets drain and their prices fall (at 0.05 world wallets end 18% lower over 180 days); higher passes every swing straight to the worlds (at 0.2, 4% lower). |
 
 ## Money growth (`moneyGrowth`)
 
@@ -172,7 +179,8 @@ day's new money and pays it straight on to every world whose buildings sold prod
 `salesShare` × those sales, at most `worldDailyCapShare` × its healthy wallet. The galaxy's own balance doesn't
 change, so recirculation is unaffected. Profits companies take out of wallets come back where the activity
 is, so busy worlds become richer markets; a world with no production gets nothing. Both values are
-provisional until the M1.7 tuning pass (D-75); `npm run simulate` shows their effect.
+provisional (D-75): with no buyer for raw goods yet (D-78), production barely sells, so they can't be tuned
+until it does (D-83). `npm run simulate` shows their effect.
 
 | Key | Default | Units | Range | What changing it does |
 |---|---|---|---|---|
