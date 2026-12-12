@@ -3,6 +3,7 @@ const { REASONS } = require('./money');
 const { pricingContext, quote } = require('../pricing');
 const { createTestGame } = require('../testFixtures');
 const { loadInternals } = require('../internals');
+const { grantBuilding } = require('../construction');
 
 /** The test universe's Farm World, owned by the player's company with one Farm (`createTestGame`). */
 const HOME_WORLD_ID = 3;
@@ -98,7 +99,8 @@ describe('a world\'s day (M1.4)', () => {
       const summary = runWorldDay(world, dayContext(game, world));
 
       expect(summary.production).toEqual([
-        { buildingType: 'Farm', product: 'wheat', capacity: 60, made: 60, revenue: expect.any(Number), upkeep: 35 }
+        { buildingId: 1, buildingType: 'Farm', product: 'wheat', capacity: 60, made: 60, revenue: expect.any(Number),
+          upkeep: 35 }
       ]);
       expect(summary.revenue).toBeGreaterThan(0);
       expect(movedFor(game, REASONS.PRODUCTION_SALE)).toBe(summary.revenue);
@@ -110,11 +112,31 @@ describe('a world\'s day (M1.4)', () => {
     test('a Farm set to cotton sells cotton', () => {
       const game = createTestGame();
       const world = game.findStellarObject(HOME_WORLD_ID);
-      world.setBuildingProduct('Farm', 'cotton', game.getBuildingsData());
+      world.buildings.setProduct(1, 'cotton');
 
       const summary = runWorldDay(world, dayContext(game, world));
 
       expect(summary.production[0]).toEqual(expect.objectContaining({ product: 'cotton', capacity: 60, made: 60 }));
+    });
+
+    test('two Farms on one world each grow their own crop and keep their own carries (D-60)', () => {
+      const game = createTestGame({ production: { unitsPerRatePoint: 0.65, wagePerStaff: 0.05, energyUnitCost: 1 } });
+      const world = game.findStellarObject(HOME_WORLD_ID);
+      grantBuilding(world, 'Farm', game.getBuildingsData());
+      world.buildings.setProduct(2, 'cotton');
+      world.buildings.setCarries(2, { outputCarry: 0.25 });
+
+      const summary = runWorldDay(world, dayContext(game, world));
+
+      expect(summary.production.map(({ buildingId, product, made, upkeep }) => ({ buildingId, product, made, upkeep })))
+        .toEqual([
+          { buildingId: 1, product: 'wheat', made: 6, upkeep: expect.any(Number) },
+          { buildingId: 2, product: 'cotton', made: 6, upkeep: expect.any(Number) }
+        ]);
+      expect(summary.production.every(result => result.revenue > 0 && result.upkeep >= 35)).toBe(true);
+      expect(world.buildings.get(1).outputCarry).toBeCloseTo(0.5);
+      expect(world.buildings.get(2).outputCarry).toBeCloseTo(0.75);
+      expect(game.auditMoney().balanced).toBe(true);
     });
 
     test('fractions of a unit carry over to the next day', () => {
@@ -122,9 +144,9 @@ describe('a world\'s day (M1.4)', () => {
       const world = game.findStellarObject(HOME_WORLD_ID);
 
       expect(runWorldDay(world, dayContext(game, world)).production[0].made).toBe(6);
-      expect(world.getBuildingRecord('Farm').outputCarry).toBeCloseTo(0.5);
+      expect(world.buildings.get(1).outputCarry).toBeCloseTo(0.5);
       expect(runWorldDay(world, dayContext(game, world)).production[0].made).toBe(7);
-      expect(world.getBuildingRecord('Farm').outputCarry).toBeCloseTo(0);
+      expect(world.buildings.get(1).outputCarry).toBeCloseTo(0);
     });
 
     test('a day that makes less than one whole unit still uses its upkeep goods in full (D-55)', () => {
@@ -134,8 +156,8 @@ describe('a world\'s day (M1.4)', () => {
       const summary = runWorldDay(world, dayContext(game, world));
 
       expect(summary.production[0]).toEqual(expect.objectContaining({ capacity: 0, made: 0 }));
-      expect(world.getBuildingRecord('Farm').outputCarry).toBeCloseTo(0.5);
-      expect(world.getBuildingRecord('Farm').upkeepCarry).toEqual({ chemicals: 0.5 });
+      expect(world.buildings.get(1).outputCarry).toBeCloseTo(0.5);
+      expect(world.buildings.get(1).upkeepCarry).toEqual({ chemicals: 0.5 });
     });
 
     test('a building makes only what the wallet buys, and uses upkeep goods for that share (D-55)', () => {
@@ -150,7 +172,7 @@ describe('a world\'s day (M1.4)', () => {
       expect(farm.made).toBeGreaterThan(0);
       expect(farm.made).toBeLessThan(60);
       expect(farm.revenue).toBeLessThanOrEqual(30);
-      expect(world.getBuildingRecord('Farm').upkeepCarry.chemicals).toBeCloseTo(0.5 * (farm.made / 60));
+      expect(world.buildings.get(1).upkeepCarry.chemicals).toBeCloseTo(0.5 * (farm.made / 60));
       expect(game.auditMoney().balanced).toBe(true);
     });
 
@@ -163,8 +185,8 @@ describe('a world\'s day (M1.4)', () => {
       const summary = runWorldDay(world, dayContext(game, world));
 
       expect(summary.production[0]).toEqual(expect.objectContaining({ capacity: 0, made: 0, revenue: 0, upkeep: 35 }));
-      expect(world.getBuildingRecord('Farm').outputCarry || 0).toBe(0);
-      expect(world.getBuildingRecord('Farm').upkeepCarry).toEqual({ chemicals: 0 });
+      expect(world.buildings.get(1).outputCarry || 0).toBe(0);
+      expect(world.buildings.get(1).upkeepCarry).toEqual({ chemicals: 0 });
       world.marketState = marketState;
     });
 
@@ -175,13 +197,13 @@ describe('a world\'s day (M1.4)', () => {
 
       const first = runWorldDay(world, dayContext(game, world));
       expect(first.production[0].upkeep).toBe(35);
-      expect(world.getBuildingRecord('Farm').upkeepCarry).toEqual({ chemicals: 0.5 });
+      expect(world.buildings.get(1).upkeepCarry).toEqual({ chemicals: 0.5 });
 
       const chemicalsBefore = world.getMarketStock('chemicals');
       const second = runWorldDay(world, dayContext(game, world));
       expect(second.production[0].upkeep).toBeGreaterThan(35);
       expect(movedFor(game, REASONS.UPKEEP_GOODS)).toBe(second.production[0].upkeep - 35);
-      expect(world.getBuildingRecord('Farm').upkeepCarry).toEqual({ chemicals: 0 });
+      expect(world.buildings.get(1).upkeepCarry).toEqual({ chemicals: 0 });
       // One chemicals bought, then drift moved the stock again; the purchase came out of local stock.
       expect(chemicalsBefore).toBeGreaterThan(0);
       expect(game.auditMoney().balanced).toBe(true);
@@ -190,7 +212,7 @@ describe('a world\'s day (M1.4)', () => {
     test('upkeep goods the market lacks are imported from the galaxy', () => {
       const game = createTestGame();
       const world = game.findStellarObject(HOME_WORLD_ID);
-      world.setBuildingCarries('Farm', { upkeepCarry: { chemicals: 0.5 } });
+      world.buildings.setCarries(1, { upkeepCarry: { chemicals: 0.5 } });
       setStock(world, 'chemicals', 0);
 
       runWorldDay(world, dayContext(game, world));
@@ -209,7 +231,7 @@ describe('a world\'s day (M1.4)', () => {
       const summary = runWorldDay(world, dayContext(game, world));
 
       expect(summary.production[0]).toEqual(expect.objectContaining({ capacity: 60, made: 0, revenue: 0 }));
-      expect(world.getBuildingRecord('Farm').upkeepCarry).toEqual({ chemicals: 0 });
+      expect(world.buildings.get(1).upkeepCarry).toEqual({ chemicals: 0 });
       expect(company.getBalance()).toBe(-35);
       expect(game.auditMoney().balanced).toBe(true);
     });

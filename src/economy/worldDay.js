@@ -11,8 +11,8 @@
  * - consumption moves no money: the population buys from its own market, and the wallet is the same pot
  * - drift trades the gap to ideal stock with the galaxy at the world's own market prices, through `quote()`,
  *   as an outside trader would (`drift`, D-56)
- * Market stock changes only through `world.adjustMarketStock()`, building records only through the world's
- * accessors.
+ * Market stock changes only through `world.adjustMarketStock()`, buildings only through `world.buildings`
+ * (`WorldBuildings`, src/buildings.js).
  */
 
 const { REASONS } = require('./money');
@@ -153,23 +153,22 @@ function buyUpkeepGoods(world, buildingData, carried, company, ctx, share = 1) {
  * fraction carries) it uses them in full.
  * @param {Object} world - Stellar object.
  * @param {Object} buildingData - Building definition.
- * @param {string} buildingType - Building type key.
- * @param {Object} record - The world's building record (`getBuildingRecord()`).
+ * @param {Object} instance - The building (from `world.buildings.list()`).
  * @param {Object} ctx - Day context.
  * @returns {{product: string, capacity: number, made: number, revenue: number, share: number}} What happened,
  *   with `share` the part of capacity made (0 to 1), which scales upkeep goods.
  * @example
- * produce(world, buildingsData.Farm, 'Farm', world.getBuildingRecord('Farm'), ctx);
+ * produce(world, buildingsData.Farm, world.buildings.get(1), ctx);
  * // { product: 'wheat', capacity: 60, made: 60, revenue: 216, share: 1 }
  */
-function produce(world, buildingData, buildingType, record, ctx) {
-  const product = resolveProduct(buildingData, record.product);
-  const rate = dailyOutput(world, buildingData, product, ctx.goodsData, ctx.internals) * record.count;
+function produce(world, buildingData, instance, ctx) {
+  const product = resolveProduct(buildingData, instance.product);
+  const rate = dailyOutput(world, buildingData, product, ctx.goodsData, ctx.internals);
   if (!world.marketState || !(rate > 0)) {
     return { product, capacity: 0, made: 0, revenue: 0, share: 0 };
   }
-  const { whole, carry } = splitWhole((record.outputCarry || 0) + rate);
-  world.setBuildingCarries(buildingType, { outputCarry: carry });
+  const { whole, carry } = splitWhole((instance.outputCarry || 0) + rate);
+  world.buildings.setCarries(instance.id, { outputCarry: carry });
   if (whole === 0) {
     return { product, capacity: 0, made: 0, revenue: 0, share: 1 };
   }
@@ -178,8 +177,8 @@ function produce(world, buildingData, buildingType, record, ctx) {
 }
 
 /**
- * Run each production building: make its product, sell it, pay its upkeep. Nothing runs on a world no company
- * owns.
+ * Run each building on its own (D-60): make its product, sell it, pay its upkeep. Nothing runs on a world no
+ * company owns.
  * @param {Object} world - Stellar object.
  * @param {Object} ctx - Day context.
  * @returns {{production: Object[], revenue: number, upkeep: number}} Per-building results and totals.
@@ -194,26 +193,26 @@ function runBuildings(world, ctx) {
     return { production, revenue, upkeep };
   }
 
-  for (const buildingType of Object.keys(world.buildings || {})) {
-    const buildingData = ctx.buildingsData?.[buildingType];
-    const record = world.getBuildingRecord(buildingType);
-    if (!record || !buildingData) continue;
+  for (const instance of world.buildings.list()) {
+    const buildingData = ctx.buildingsData?.[instance.type];
+    if (!buildingData) continue;
 
-    const result = { buildingType, product: null, capacity: 0, made: 0, revenue: 0, upkeep: 0 };
+    const result = { buildingId: instance.id, buildingType: instance.type, product: null, capacity: 0, made: 0,
+      revenue: 0, upkeep: 0 };
     let share = 1;
     if (isProducer(buildingData)) {
-      const output = produce(world, buildingData, buildingType, record, ctx);
+      const output = produce(world, buildingData, instance, ctx);
       Object.assign(result, { product: output.product, capacity: output.capacity, made: output.made,
         revenue: output.revenue });
       share = output.share;
     }
 
-    const wages = dailyUpkeepCredits(buildingData, ctx.internals) * record.count;
+    const wages = dailyUpkeepCredits(buildingData, ctx.internals);
     if (wages > 0) {
       ctx.money.transfer(ctx.company, world, wages, REASONS.UPKEEP, { allowOverdraft: true });
     }
-    const goods = buyUpkeepGoods(world, buildingData, record.upkeepCarry || {}, ctx.company, ctx, share);
-    world.setBuildingCarries(buildingType, { upkeepCarry: goods.upkeepCarry });
+    const goods = buyUpkeepGoods(world, buildingData, instance.upkeepCarry || {}, ctx.company, ctx, share);
+    world.buildings.setCarries(instance.id, { upkeepCarry: goods.upkeepCarry });
     result.upkeep = wages + goods.cost;
 
     revenue += result.revenue;

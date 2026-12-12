@@ -606,13 +606,30 @@
   }
 
   /**
-   * Fill a build menu item's product picker (D-50): every product the building can make, set to what the built
-   * or queued one makes. A built building with a choice also gets a Switch button. The picker stays hidden for
-   * buildings that make nothing, and can't be changed when there is only one product or the building is
-   * still under construction.
+   * Fill a product picker with every product a building can make, set to one of them.
+   * @param {HTMLSelectElement} select - The picker.
+   * @param {{goodName: string, label: string}[]} products - What the building can make.
+   * @param {string|null} selected - Good id to select; the first product when missing.
+   * @returns {void}
+   * @example
+   * fillProductOptions(select, building.products, 'wheat');
+   */
+  function fillProductOptions(select, products, selected) {
+    for (const { goodName, label } of products) {
+      const option = document.createElement('option');
+      option.value = goodName;
+      option.textContent = label || goodName;
+      select.appendChild(option);
+    }
+    select.value = selected || products[0].goodName;
+  }
+
+  /**
+   * Fill a build menu item's picker for what a new building would make (D-50). Shown only for a production
+   * building that can still be built here; it can't be changed when there is only one product.
    * @param {HTMLElement} item - The building item from `templates/building-item.html`.
-   * @param {Object} building - Build option from the main process (`products`, `product`, `isBuilt`, ...).
-   * @returns {HTMLSelectElement|null} The picker, or null when the building makes nothing.
+   * @param {Object} building - Build option from the main process (`products`, `canBuild`, ...).
+   * @returns {HTMLSelectElement|null} The picker, or null when it isn't shown.
    * @example
    * const productSelect = fillProductPicker(item, building);
    */
@@ -620,41 +637,71 @@
     const products = Array.isArray(building.products) ? building.products : [];
     const productRow = item.querySelector('.building-product');
     const productSelect = item.querySelector('.building-product-select');
-    const switchButton = item.querySelector('.building-product-btn');
-    if (products.length === 0 || !productRow || !productSelect) {
+    if (products.length === 0 || !building.canBuild || !productRow || !productSelect) {
       return null;
     }
-
-    for (const { goodName, label } of products) {
-      const option = document.createElement('option');
-      option.value = goodName;
-      option.textContent = label || goodName;
-      productSelect.appendChild(option);
-    }
-    productSelect.value = building.product || products[0].goodName;
-    productSelect.disabled = products.length < 2 || (building.isUnderConstruction && !building.isBuilt);
+    fillProductOptions(productSelect, products, null);
+    productSelect.disabled = products.length < 2;
     productRow.classList.remove('hidden');
-
-    if (building.isBuilt && products.length > 1 && switchButton) {
-      switchButton.classList.remove('hidden');
-      switchButton.addEventListener('click', () => switchBuildingProduct(building.type, productSelect.value));
-    }
     return productSelect;
   }
 
   /**
-   * Ask the main process to switch what a built building makes, close the build menu, and show the result in
-   * the console.
-   * @param {string} buildingType - Building type.
+   * Build one row for a building of this type at the world (D-72): its name and number, then either the time
+   * left to build it or what it makes, with a Switch button when it could make something else.
+   * @param {string} template - `templates/building-instance.html`.
+   * @param {Object} building - Build option from the main process.
+   * @param {Object} instance - One of `building.instances` (`id`, `number`, `product`, `built`, `ticksRemaining`).
+   * @param {Function} resolveMessageText - Message resolver.
+   * @returns {Promise<HTMLElement>} The row.
+   * @example
+   * const row = await createInstanceRow(template, building, building.instances[0], resolveMessageText);
+   */
+  async function createInstanceRow(template, building, instance, resolveMessageText) {
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML = template;
+    const row = wrapper.firstElementChild;
+    const label = building.label || building.type;
+    row.dataset.buildingId = String(instance.id);
+    row.querySelector('.building-instance-name').textContent =
+      await resolveMessageText('construction.menu.instance_name', { label, number: instance.number });
+
+    if (!instance.built) {
+      const status = row.querySelector('.building-instance-status');
+      status.textContent = await resolveMessageText('construction.menu.instance_ticks',
+        { ticksRemaining: instance.ticksRemaining });
+      status.classList.remove('hidden');
+    }
+
+    const products = Array.isArray(building.products) ? building.products : [];
+    if (products.length > 0) {
+      const productRow = row.querySelector('.building-instance-product');
+      const select = row.querySelector('.building-instance-select');
+      fillProductOptions(select, products, instance.product);
+      select.disabled = !instance.built || products.length < 2;
+      productRow.classList.remove('hidden');
+      if (instance.built && products.length > 1) {
+        const switchButton = row.querySelector('.building-instance-switch');
+        switchButton.classList.remove('hidden');
+        switchButton.addEventListener('click', () => switchBuildingProduct(instance.id, select.value));
+      }
+    }
+    return row;
+  }
+
+  /**
+   * Ask the main process to switch what one finished building makes, close the build menu, and show the result
+   * in the console.
+   * @param {number} buildingId - The building's instance id at this world.
    * @param {string} product - Good id to make from tomorrow.
    * @returns {Promise<void>}
    * @example
-   * await switchBuildingProduct('Farm', 'cotton');
+   * await switchBuildingProduct(2, 'cotton');
    */
-  async function switchBuildingProduct(buildingType, product) {
+  async function switchBuildingProduct(buildingId, product) {
     _ctx.closeModal();
     try {
-      const result = await _ctx.api.invoke('set-building-product', { buildingType, product });
+      const result = await _ctx.api.invoke('set-building-product', { buildingId, product });
       _ctx.addMessage(result?.success ? result.message : result?.reason);
     } catch (error) {
       window.gameHelpers.logClientError('Error switching building product:', error);
@@ -680,6 +727,11 @@
         headingEl.textContent = await resolveMessageText('construction.menu.heading', {
           locationName: stellarObject?.name || ''
         });
+      }
+      const slotsEl = document.getElementById('buildings-slots');
+      if (slotsEl) {
+        const slots = stellarObject?.buildingSlots || { used: 0, limit: stellarObject?.buildingLimit || 0 };
+        slotsEl.textContent = await resolveMessageText('construction.menu.slots', slots);
       }
 
       const buildingsList = document.getElementById('buildings-list');
@@ -707,6 +759,7 @@
       }
 
       const buildingItemTemplate = await window.gameHelpers.loadTemplate('./templates/building-item.html');
+      const instanceTemplate = await window.gameHelpers.loadTemplate('./templates/building-instance.html');
 
       for (const building of buildableBuildings) {
         const wrapper = document.createElement('div');
@@ -726,20 +779,18 @@
           imageEl.classList.add('hidden');
         }
 
-        const productSelect = fillProductPicker(item, building);
+        item.querySelector('.building-count').textContent = await resolveMessageText('construction.menu.type_count', {
+          count: building.count || 0,
+          max: building.maxPerWorld ?? 1
+        });
+        const instancesEl = item.querySelector('.building-instances');
+        for (const instance of building.instances || []) {
+          instancesEl.appendChild(await createInstanceRow(instanceTemplate, building, instance, resolveMessageText));
+        }
 
-        const builtMarker = item.querySelector('.building-built-marker');
+        const productSelect = fillProductPicker(item, building);
         const buildButton = item.querySelector('.building-build-btn');
-        // Each building type is built once per world, so a built or queued one has no Build button.
-        if (building.isBuilt || building.isUnderConstruction) {
-          if (!building.isBuilt) {
-            // loadModal fills [data-message] after this runs, so switch the key rather than the text.
-            builtMarker.setAttribute('data-message', 'construction.menu.under_construction');
-          }
-          builtMarker.classList.remove('hidden');
-          buildButton.classList.add('hidden');
-        } else {
-          builtMarker.classList.add('hidden');
+        if (building.canBuild) {
           buildButton.classList.remove('hidden');
           buildButton.addEventListener('click', () => {
             _ctx.closeModal();
@@ -750,6 +801,11 @@
               _ctx.api.send('construct-building', product ? { buildingType: building.type, product } : building.type);
             }
           });
+        } else if (building.refusal) {
+          // The main process says why one more can't be built here: the type or the world is full.
+          const refusalEl = item.querySelector('.building-refusal');
+          refusalEl.textContent = building.refusal;
+          refusalEl.classList.remove('hidden');
         }
 
         buildingsList.appendChild(item);
@@ -765,6 +821,7 @@
     formatBuildingBenefits,
     getBuildingImageSrc,
     fillProductPicker,
+    createInstanceRow,
     switchBuildingProduct
   };
 

@@ -53,7 +53,8 @@ describe('StellarObject', () => {
     expect(obj.population.limit).toBe(data.Planet.classes['Earth-like'].populationLimit);
     expect(obj.population.growthRate).toBe(data.Planet.classes['Earth-like'].reproductionRate);
     expect(obj.buildingCredits).toBe(data.Planet.classes['Earth-like'].buildingCredits);
-    expect(obj.buildingLimit).toBe(data.Planet.classes['Earth-like'].buildingLimit);
+    // From the population limit (D-65): an Earth-like world (8e9 people) holds 32.
+    expect(obj.buildingLimit).toBe(32);
     expect(obj.productivityModifiers).toEqual(data.Planet.classes['Earth-like'].productivityModifiers);
   });
 

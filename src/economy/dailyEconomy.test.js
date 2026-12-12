@@ -1,6 +1,7 @@
 const { runWorldsStep, runRecirculationStep } = require('./dailyEconomy');
 const { Corporation } = require('../corporation');
 const { createTestGame } = require('../testFixtures');
+const { grantBuilding } = require('../construction');
 
 /**
  * A blank report, as runDailyCycle starts one.
@@ -17,7 +18,7 @@ describe('the economy\'s daily steps (M1.4)', () => {
     game.addCorporation(rival);
     const terra = game.findStellarObject(1);
     terra.setOwner('Rival Works');
-    terra.grantBuilding('Farm', game.getBuildingsData());
+    grantBuilding(terra, 'Farm', game.getBuildingsData());
     const report = blankReport();
 
     runWorldsStep({ game, day: 1, report });

@@ -14,7 +14,7 @@ const { createTestGame, TEST_DATA_DIRECTORY } = require('../testFixtures');
  */
 function queueConstruction(game, ticks) {
   const world = game.findStellarObject(3);
-  world.buildingsUnderConstruction.push({ type: 'Warehouse', label: 'Warehouse', ticksRemaining: ticks });
+  world.buildings.enqueue('Warehouse', { label: 'Warehouse', ticks });
   return world;
 }
 
@@ -142,7 +142,7 @@ describe('clock', () => {
       expect(result.success).toBe(true);
       expect(result.notices.map((notice) => notice.buildingType)).toEqual([]);
       // It finished during the jump (3 ticks), which returned it instead.
-      expect(game.findStellarObject(3).buildings.Warehouse.count).toBe(1);
+      expect(game.findStellarObject(3).buildings.countBuilt('Warehouse')).toBe(1);
     });
 
     test('land and take off return notices and day reports', () => {

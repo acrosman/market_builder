@@ -78,29 +78,24 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - **Capabilities**: Boolean flags in `capabilities` object indicating what CAN exist: `{ market: true, buildings: true, shipyard: false, shields: true, ... }`
   - **Important distinction**: `capabilities.shields` (boolean, CAN have shields) vs `getShieldStrength()` (calculated number from built Shield Generator buildings)
   - **Population**: Object with `{ current, limit, growthRate }` - starts at percentage of limit based on `initialPopulationPercent` range, grows automatically each tick
-  - **Buildings**: Object tracking built buildings by type: `{ "Farm": { count: 1 }, "Mine": { count: 1 } }`
-  - **Construction Queue**: Array of buildings under construction: `[{ type: "Mine", ticksRemaining: 5 }]` - advances automatically each tick
+  - **Buildings** (D-60, D-73): `buildings` is a `WorldBuildings` (src/buildings.js) holding each finished building
+    as an instance `{ id, type, product, outputCarry, upkeepCarry }` and the construction queue
+    `{ id, type, label, product, ticksRemaining }`. Two Farms on one world are two instances and can grow different
+    crops. Never write its arrays directly: use its methods (`list()`, `get(id)`, `queued()`, `count(type)`,
+    `countBuilt(type)`, `total()`, `enqueue()`, `add()`, `advance()`, `setProduct()`, `setCarries()`, ...)
+  - **Building limit** (D-65): `buildingLimit` comes from the population limit (`worldBuildingLimit()`, tuning
+    in the `buildings` block of game_internals.json), set when the world is made and saved with it.
+    `getBuildingSlots()` is `{ used, limit }`, counting buildings under construction
   - **Shields/Cannons**: NOT direct properties - calculated via `getShieldStrength()` and `getCannonStrength()` from Shield Generator/Cannon building counts
   - **Fighters**: Integer count stored directly, starts at 0, modified via `addFighters()`
   - **Market/Shipyard State**: Objects tracking inventory, prices, construction queues when capability enabled
   - **Productivity Modifiers**: 0-10 ratings for `metal`, `food`, `chemicals`, `energy` - modify production building effectiveness
-  - Methods: `addBuilding(type, buildingsData)` (queues construction), `removeBuilding()`, `getMarketStock()`, `adjustMarketStock()`, `getShieldStrength()`, `getCannonStrength()`, `addFighters()`, `updatePopulation()`, `calculateValue()`, `onTick(data)` (automatic time-based updates)
-  - **Construction** (`constructBuilding(type, buildingsData, payment, { goodsData, internals })`):
-    - Costs the build credits plus the build-cost goods, bought from this world's own market through
-      `quotePurchase()` at the current price, with any shortfall imported from the galaxy (D-42)
-    - `payment` comes from `createConstructionPayment()` (src/economy/companyFinance.js): the controlling
-      company pays, topped up from the player's credits by an owner investment. Build credits and local goods
-      go to this world's wallet, imports to the galaxy. World `buildingCredits` pay for nothing (D-41)
-    - Each building type is built at most once per world (`hasBuildingOrConstruction()`), built or queued
-    - Buildings with `"buildable": false` in buildings.json are never supported or offered
+  - Methods: `getMarketStock()`, `adjustMarketStock()`, `getShieldStrength()`, `getCannonStrength()`, `addFighters()`, `updatePopulation()`, `calculateValue()`, `getBuildingSlots()`, `describeBuildings()`, `describeConstruction()`, `onTick(data)` (automatic time-based updates)
+  - **Construction rules live in `src/construction.js`**, not here (D-73)
   - **Wallet**: `wallet` holds the population's money (a money holder: `getBalance()`)
-  - **Finished buildings** are added only through `completeBuilding(type, { product })`: construction
-    completing, and `grantBuilding(type, buildingsData)` for free starting buildings, which follows the
-    construction rules (supported, once per type, under the limit)
-  - **Products** (D-50): a production building's record is `{ count, product, outputCarry, upkeepCarry }`, and a
-    queued one carries `product`. Read it with `getBuildingProduct()` (falls back to the first product, for older
-    saves) or `getBuildingRecord()` (a copy); change it with `setBuildingProduct()` and `setBuildingCarries()`.
-    `describeBuildings()` is the display summary `getCurrentLocationState()` attaches as `buildingSummary`
+  - **Display**: `describeBuildings()` groups finished buildings by type and product with a count;
+    `describeConstruction()` lists the queue with ticks left. `getCurrentLocationState()` attaches them as
+    `buildingSummary` and `constructionSummary`, with `buildingSlots`
   - **`runDay(ctx)`** delegates to `src/economy/worldDay.js`; only the daily cycle calls it. `onTick` does
     population and construction only
   - **EventBus Integration**: Subscribes to tick events during game initialization for automatic updates (population growth, construction advancement). Finished construction is reported through the tick's `notify()`; queue entries carry the building's `label` for it
@@ -114,9 +109,27 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     ("Independent", the owner of unowned worlds). `Corporation.checkName(name, otherNames)` is the one rule,
     applied at player creation and on rename (trimmed, compared without case)
 
-- **src/construction.js** - Building at the player's current world: `buildBuildingAtCurrentObject(game, type,
-  product)`, `setBuildingProductAtCurrentObject(game, type, product)`, `getBuildableBuildingsForCurrentObject(game)`.
-  The `Game` methods of the same names delegate here. Requires the player docked or landed at a world they control
+- **src/buildings.js** - A world's buildings (D-60, D-65, D-71, D-73): `WorldBuildings` (instances, queue, next
+  id; persisted with its own `toJSON`/`fromJSON`, restored by `StellarObject.fromJSON`), `worldBuildingLimit()`,
+  `maxPerWorld(buildingData)` (buildings.json `maxPerWorld`, 1 when missing), `getBuildingTuning()`
+  - Ids are unique within a world, given when a building is queued and kept when it is finished; never reused
+
+- **src/construction.js** - Every construction rule (D-73), each taking the world first:
+  - `supportsBuilding()`, `buildRefusal()` (unknown, unsupported, type limit, world limit; queued buildings
+    count toward both limits), `findControllingCorporation()`
+  - `constructBuilding(world, type, buildingsData, payment, { goodsData, internals }, { product })`: the build
+    credits plus the build-cost goods, bought from the world's own market through `quotePurchase()` at the
+    current price, with any shortfall imported from the galaxy (D-42). `payment` comes from
+    `createConstructionPayment()` (src/economy/companyFinance.js): the controlling company pays, topped up
+    from the player's credits by an owner investment. Build credits and local goods go to the world's wallet,
+    imports to the galaxy. World `buildingCredits` pay for nothing (D-41). Buildings with `"buildable": false`
+    are never supported or offered
+  - `grantBuilding()` (free starting buildings, same rules), `getBuildOptions()` (the build menu: per type its
+    cost, `count`, `maxPerWorld`, `canBuild`, `refusal`, and `instances`), `setBuildingProduct(world, id, ...)`
+  - The player's actions: `buildBuildingAtCurrentObject(game, type, product)`,
+    `setBuildingProductAtCurrentObject(game, buildingId, product)`, `getBuildableBuildingsForCurrentObject(game)`.
+    The `Game` methods of the same names delegate here. They require the player docked or landed at a world
+    they control
 
 - **src/market.js** - Market stocking and trades
   - `Market` class (built by `Game` with its internals): `initializeMarkets()`, `quoteTrade()`,
@@ -162,12 +175,12 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - **The daily economy (M1.4)**, run by `src/time/dailyCycle.js` through `dailyEconomy.js`:
     - `production.js`: products, daily output (rate × rating ÷ 10 × `unitsPerRatePoint`) and upkeep, pure
     - `demand.js`: the daily basket (D-51), pure; `pricing.js` uses it for ideal stock's demand term
-    - `worldDay.js`: one world's day, in order: production sold into the local market through `quote()` (the
+    - `worldDay.js`: one world's day, in order, each building instance on its own (D-60): production sold into the local market through `quote()` (the
       wallet pays the owner, `production_sale`; a building makes only what the wallet buys, D-55), upkeep
       (`upkeep`, `upkeep_goods`, `upkeep_import`, allowed to overdraw the company; upkeep goods scale with the
       share of output made), consumption (no money), drift with the galaxy at the market's own prices through
       `quote()`, the galaxy acting as an outside trader (`drift`, D-56). `tradeWithMarket()` is the one
-      chunked trading loop both use. Whole units only; fractions carry on the building record. Nothing runs on
+      chunked trading loop both use. Whole units only; fractions carry on each instance. Nothing runs on
       a world no company owns
     - `recirculation.js`: the galaxy's daily growth (`galaxy_growth`, D-53, the only new money for now) and
       `rate` × its gap to target moved to or from wallets, split by healthy wallet (`recirculation`)
@@ -195,7 +208,8 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - This replaces hand-written field lists, which silently dropped any field nobody added to them (#39).
     **Don't write a field list for a persisted class.** The round-trip tests in `src/persistence.test.js`
     fail if a field is lost
-  - Persisted classes: `Player`, `NPC`, `Corporation`, `System`, `StellarObject`
+  - Persisted classes: `Player`, `NPC`, `Corporation`, `System`, `StellarObject`, `WorldBuildings` (inside a
+    `StellarObject`, which excludes `buildings` from `restoreFields` and rebuilds it with `WorldBuildings.fromJSON`)
 
 - **src/testFixtures.js** - Shared test fixtures from real classes: `createTestPlayerData()`,
   `createTestSettings()`, `createTestUniverse()` (three real systems and stellar objects),

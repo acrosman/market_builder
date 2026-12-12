@@ -26,9 +26,13 @@ All interface code lives in this directory tree.
 - **Time reports**: an action result's `notices` are shown with `message:time.notices.<type>`, then one
   `time.day_summary` line for each day in `days` on which the player has buildings running (D-52); see
   `_showTimeReport()` in `navigationHandlers.js`
-- **Build menu products** (D-50): `companyModal.fillProductPicker()` shows a production building's products;
-  Build sends `construct-building` with `{ buildingType, product }`, and a built Farm's Switch button invokes
-  `set-building-product`. World properties list `buildingSummary` (each building and what it makes)
+- **Build menu** (D-50, D-60, D-72): the modal shows the world's `buildingSlots`; each type its count against
+  `maxPerWorld`, one row per building of the type (`createInstanceRow()`, `templates/building-instance.html`)
+  with its own crop picker, and `fillProductPicker()` for what a new one makes. Build sends
+  `construct-building` with `{ buildingType, product }`; a building's Switch invokes `set-building-product` with
+  `{ buildingId, product }`. A type that can't be built shows the main process's `refusal` instead of Build.
+  World properties list `buildingSummary` (grouped by type and product, with a count), `constructionSummary`
+  and `buildingSlots`
 
 - Load HTML templates from `app/templates/` or `app/modals/` via shared helpers (`window.gameHelpers.loadTemplate()` in renderer modules)
 - Use available shared helpers in `app/gameHelpers.js`: `resolveMessageText(messageKey, vars, fallback)`, `loadTemplate(templatePath)`, `calculateCargoMass(cargo, goodsData)`, `replaceMessageVariables(message, vars)`, `applyMessageLabels(root, resolveMessageText)`, `logClientError(message, error)`. A page outside the game window loads `../shared/messageUtils.js` and `gameHelpers.js` before its own script (see `new_game.html`)

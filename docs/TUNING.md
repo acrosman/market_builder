@@ -93,6 +93,21 @@ System 1 and travels there.
 | `companyCash` | 10000 | credits | 3000-20000 | The company's cash at the start. A Farm or Mine costs about 1,000-1,500 with its goods, a Factory about 4,500 or more. Much lower and the company can't build until it trades; much higher and the first choices stop mattering. |
 | `homeWorldBuildings` | `["Farm"]` | building type ids | | Buildings already standing on the home world, free. Each must be one a Farm World can have; others are skipped. `[]` starts the home world empty. |
 
+## Buildings (`buildings`)
+
+How many buildings a world may hold, counting those under construction. A world's limit is `limitPerDecade`
+for each power of ten of its maximum population above 10^`limitFloorLog10`, so it is set by the world's class:
+Farm World 36, Earth-like 32, Metal World 24, Trading Post 11, Battle Station 8, Ice asteroid 3, an abandoned
+station none. The limit is worked out when a world is made and saved with it, so a change applies to new
+games only. Each building type also has its own limit, `maxPerWorld` in `buildings.json` (Farm and Mine 4,
+Factory 8, 1 when a type has none). A world's value includes 500 per building slot, so these values also set
+world values.
+
+| Key | Default | Units | Range | What changing it does |
+|---|---|---|---|---|
+| `limitPerDecade` | 4 | buildings per power of ten of population | 2-8 | How much one world can hold. Higher lets one world host a whole industry and makes expanding less necessary; lower pushes the company onto more worlds sooner. |
+| `limitFloorLog10` | 2 | power of ten of population | 0-4 | Where worlds stop having room. Each step up takes `limitPerDecade` buildings off every world, which hits small stations and asteroids hardest. |
+
 ## Calendar (`calendar`)
 
 Time is counted in ticks. Days and weeks (7 days) are worked out from the tick clock, and the day's

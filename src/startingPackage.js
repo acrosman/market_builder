@@ -7,6 +7,7 @@
  */
 const { createLogger } = require('./logger');
 const { REASONS } = require('./economy/money');
+const { grantBuilding } = require('./construction');
 
 const logger = createLogger('StartingPackage');
 
@@ -93,7 +94,7 @@ function applyStartingPackage(game, corporation) {
 
   const buildingsData = game.getBuildingsData();
   const buildings = homeWorldBuildings.filter(type => {
-    const granted = homeWorld.grantBuilding(type, buildingsData);
+    const granted = grantBuilding(homeWorld, type, buildingsData);
     if (!granted) {
       logger.warn(`Starting building ${type} could not be placed on ${homeWorld.name}`);
     }

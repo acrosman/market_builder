@@ -803,8 +803,36 @@
   align-items: center;
 }
 
-.building-built-marker {
-  color: #68d391;
-  font-weight: bold;
+.buildings-slots {
+  color: #a0aec0;
+  margin: 0 0 10px;
+}
+
+.building-count,
+.building-refusal {
+  font-size: 0.9em;
+  color: #a0aec0;
+}
+
+.building-refusal {
+  color: #f6ad55;
+}
+
+.building-instances {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.building-instance {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9em;
+  color: #e2e8f0;
+}
+
+.building-instance-status {
+  color: #a0aec0;
 }
 

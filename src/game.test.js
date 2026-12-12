@@ -5,8 +5,9 @@ const { Player } = require('./player');
 const { NPC } = require('./npc');
 const { createTestPlayerData, createTestSettings, createTestUniverse, giveCredits, createTestGame } = require('./testFixtures');
 const { REASONS } = require('./economy/money');
-const { Reserve } = require('./economy/reserve');
 const { Corporation } = require('./corporation');
+const { StellarObject } = require('./stellarObject');
+const { loadContent } = require('./contentCache');
 
 /**
  * Set a money holder's balance to an exact amount through the game's Money, so its audit stays balanced:
@@ -190,8 +191,8 @@ describe('Game Module', () => {
       expect(corporation.getHomeWorldId()).toBe(3);
       expect(corporation.stellarObjects).toEqual([3]);
       expect(homeWorld.owner).toBe(corporation.name);
-      expect(homeWorld.buildings).toEqual({ Farm: { count: 1, product: 'wheat' } });
-      expect(homeWorld.buildingsUnderConstruction).toEqual([]);
+      expect(homeWorld.buildings.list()).toEqual([{ id: 1, type: 'Farm', product: 'wheat', outputCarry: 0, upkeepCarry: {} }]);
+      expect(homeWorld.buildings.queued()).toEqual([]);
     });
 
     test('starts the player in System 1, away from the home world, with both systems explored', () => {
@@ -269,7 +270,13 @@ describe('Game Module', () => {
       const state = game.getCurrentLocationState();
 
       expect(state.system).toBe(mockUniverse.systems[1]);
-      expect(state.objects).toEqual([{ ...mockUniverse.stellarObjects[1], buildingSummary: [] }]);
+      const listed = mockUniverse.stellarObjects[1];
+      expect(state.objects).toEqual([{
+        ...listed,
+        buildingSummary: [],
+        constructionSummary: [],
+        buildingSlots: { used: 0, limit: listed.buildingLimit || 0 }
+      }]);
       expect(Array.isArray(state.npcs)).toBe(true);
     });
 
@@ -574,150 +581,84 @@ describe('Game Module', () => {
     });
 
     describe('Building Construction', () => {
+      const stellarObjectsData = loadContent('stellarObjects', 'data/default/en-us');
+
+      /**
+       * A real Earth-like planet in System 0, owned by Test Corp, with refined metal for a Mine.
+       * @param {Object} [overrides={}] - Fields to set on it (e.g. `owner`, `buildingCredits`).
+       * @returns {StellarObject} The world.
+       */
       function createBuildableObject(overrides = {}) {
-        const baseObject = {
-          id: 100,
-          type: 'Planet',
-          className: 'Earth-like',
-          name: 'Build World',
-          location: 0,
-          owner: 'Test Corp',
-          capabilities: { buildings: true, market: true, shields: true, cannons: true },
-          buildingLimit: 10,
-          buildingCredits: 5000,
-          marketState: { inventory: { metal: 200 } },
-          findControllingCorporation(player, corporations) {
-            const ownedCorporations = player?.getOwnedCorporations(corporations) || [];
-
-            return ownedCorporations.find((corporation) =>
-              corporation?.name && corporation.name === this.owner
-            ) ||
-            ownedCorporations.find((corporation) =>
-              Array.isArray(corporation?.stellarObjects) &&
-              corporation.stellarObjects.some(
-                (assetId) => Number(assetId) === Number(this.id)
-              )
-            ) ||
-            null;
-          },
-          getBuildableBuildingOptions: jest.fn((buildingsData) => {
-            if (!buildingsData || !buildingsData.Mine) {
-              return [];
-            }
-
-            return [{ type: 'Mine', buildCost: buildingsData.Mine.buildCost }];
-          }),
-          constructBuilding: jest.fn((buildingType) => {
-            if (buildingType !== 'Mine') {
-              return { success: false, reason: 'Unknown building type' };
-            }
-
-            return { success: true, buildingType: 'Mine', ticksRemaining: 10 };
-          })
-        };
-        return {
-          ...baseObject,
-          ...overrides,
-          capabilities: { ...baseObject.capabilities, ...(overrides.capabilities || {}) }
-        };
+        const world = new StellarObject(100, 'Planet', 'Earth-like', 0, stellarObjectsData.Planet, 'Build World');
+        world.setOwner('Test Corp');
+        world.buildingCredits = 5000;
+        world.productivityModifiers = { metal: 8, food: 5, chemicals: 5, energy: 5 };
+        world.marketState = { inventory: { refinedMetal: 200 }, prices: {}, tradeRoutes: [] };
+        return Object.assign(world, overrides);
       }
 
-      test('returns buildable buildings when docked at controlled object with resources', () => {
+      /**
+       * Start a game with the player at a build world in System 0.
+       * @param {Object} [overrides={}] - World overrides.
+       * @param {Object} [options={}] - Options.
+       * @param {string} [options.at='landedOn'] - `landedOn` or `dockedAt`.
+       * @returns {{game: Game, object: StellarObject}} The game and the world.
+       */
+      function startAtBuildWorld(overrides = {}, { at = 'landedOn' } = {}) {
         const game = new Game(mockUniverse, mockSettings);
         game.initializeGame(createTestPlayerData());
         game.getPlayer().location = 0;
-
-        const object = createBuildableObject();
+        const object = createBuildableObject(overrides);
         game.getUniverse().stellarObjects = [object];
-        game.getPlayer().dockedAt = object.id;
+        game.getPlayer()[at] = object.id;
+        return { game, object };
+      }
+
+      test('returns buildable buildings when docked at controlled object with resources', () => {
+        const { game } = startAtBuildWorld({}, { at: 'dockedAt' });
 
         const options = game.getBuildableBuildingsForCurrentObject();
 
-        expect(options.length).toBeGreaterThan(0);
         expect(options.some(opt => opt.type === 'Mine')).toBe(true);
       });
 
       test('returns no build options when building data cannot be loaded', () => {
-        const game = new Game(mockUniverse, mockSettings);
-        game.initializeGame(createTestPlayerData());
-        game.getPlayer().location = 0;
-
-        const object = createBuildableObject();
-        game.getUniverse().stellarObjects = [object];
-        game.getPlayer().dockedAt = object.id;
+        const { game } = startAtBuildWorld();
         jest.spyOn(game, 'getBuildingsData').mockReturnValue(null);
 
-        const options = game.getBuildableBuildingsForCurrentObject();
-
-        expect(options).toEqual([]);
-        expect(object.getBuildableBuildingOptions).toHaveBeenCalledWith(null, expect.any(Object), expect.any(Object));
+        expect(game.getBuildableBuildingsForCurrentObject()).toEqual([]);
       });
 
-      test('lists build options even when local credits are insufficient', () => {
-        const game = new Game(mockUniverse, mockSettings);
-        game.initializeGame(createTestPlayerData());
-        game.getPlayer().location = 0;
+      test('lists build options, priced at the local market, even when local credits are insufficient', () => {
+        const { game } = startAtBuildWorld({ buildingCredits: 0 });
 
-        const object = createBuildableObject({ buildingCredits: 0 });
-        game.getUniverse().stellarObjects = [object];
-        game.getPlayer().landedOn = object.id;
+        const mine = game.getBuildableBuildingsForCurrentObject().find(opt => opt.type === 'Mine');
 
-        const options = game.getBuildableBuildingsForCurrentObject();
-
-        expect(options.length).toBeGreaterThan(0);
-        expect(options.some(opt => opt.type === 'Mine')).toBe(true);
-        expect(object.getBuildableBuildingOptions).toHaveBeenCalledWith(
-          expect.any(Object),
-          expect.objectContaining({ refinedMetal: expect.any(Object) }),
-          expect.objectContaining({ pricing: expect.any(Object) })
-        );
+        expect(mine).toEqual(expect.objectContaining({ canBuild: true, goodsTotal: expect.any(Number) }));
+        expect(mine.goodsTotal).toBeGreaterThan(0);
       });
 
       test('returns buildable buildings when landed at corporation asset even if owner label is stale', () => {
-        const game = new Game(mockUniverse, mockSettings);
-        game.initializeGame(createTestPlayerData());
-        game.getPlayer().location = 0;
-
-        const object = createBuildableObject({ owner: 'Independent' });
-        game.getUniverse().stellarObjects = [object];
+        const { game, object } = startAtBuildWorld({ owner: 'Independent' });
         game.getPlayer().corporation.stellarObjects = [object.id];
-        game.getPlayer().landedOn = object.id;
 
-        const options = game.getBuildableBuildingsForCurrentObject();
-
-        expect(options.length).toBeGreaterThan(0);
-        expect(options.some(opt => opt.type === 'Mine')).toBe(true);
+        expect(game.getBuildableBuildingsForCurrentObject().some(opt => opt.type === 'Mine')).toBe(true);
       });
 
       test('returns buildable buildings when player corporation reference is missing but corp is marked player-owned', () => {
-        const game = new Game(mockUniverse, mockSettings);
-        game.initializeGame(createTestPlayerData());
-        game.getPlayer().location = 0;
-
-        const object = createBuildableObject({ owner: 'Test Corp' });
-        game.getUniverse().stellarObjects = [object];
+        const { game, object } = startAtBuildWorld({ owner: 'Test Corp' });
         game.getPlayer().corporation = null;
         game.setCorporations([{
           name: 'Test Corp',
           isPlayerOwned: true,
           stellarObjects: [object.id]
         }]);
-        game.getPlayer().landedOn = object.id;
 
-        const options = game.getBuildableBuildingsForCurrentObject();
-
-        expect(options.length).toBeGreaterThan(0);
-        expect(options.some(opt => opt.type === 'Mine')).toBe(true);
+        expect(game.getBuildableBuildingsForCurrentObject().some(opt => opt.type === 'Mine')).toBe(true);
       });
 
       test('buildBuildingAtCurrentObject rejects when player does not control object', () => {
-        const game = new Game(mockUniverse, mockSettings);
-        game.initializeGame(createTestPlayerData());
-        game.getPlayer().location = 0;
-
-        const object = createBuildableObject({ owner: 'Rival Corp' });
-        game.getUniverse().stellarObjects = [object];
-        game.getPlayer().landedOn = object.id;
+        const { game } = startAtBuildWorld({ owner: 'Rival Corp' });
 
         const result = game.buildBuildingAtCurrentObject('Mine');
 
@@ -726,94 +667,52 @@ describe('Game Module', () => {
       });
 
       test('buildBuildingAtCurrentObject queues construction on the current object', () => {
-        const game = new Game(mockUniverse, mockSettings);
-        game.initializeGame(createTestPlayerData());
-        game.getPlayer().location = 0;
+        const { game, object } = startAtBuildWorld();
 
-        const object = createBuildableObject();
-        game.getUniverse().stellarObjects = [object];
-        game.getPlayer().landedOn = object.id;
+        const result = game.buildBuildingAtCurrentObject('Mine');
+
+        expect(result).toEqual(expect.objectContaining({ success: true, buildingType: 'Mine', ticksRemaining: 10, objectId: object.id }));
+        expect(object.buildings.queued()).toEqual([expect.objectContaining({ id: result.buildingId, type: 'Mine' })]);
+        expect(game.auditMoney().balanced).toBe(true);
+      });
+
+      test('buildBuildingAtCurrentObject pays from the controlling company first', () => {
+        const { game, object } = startAtBuildWorld();
+        setCompanyCash(game, 5000);
+        setBalance(game, game.getPlayer(), 0);
 
         const result = game.buildBuildingAtCurrentObject('Mine');
 
         expect(result.success).toBe(true);
-        expect(result.ticksRemaining).toBe(10);
-        expect(result.objectId).toBe(object.id);
-        expect(object.constructBuilding).toHaveBeenCalledWith(
-          'Mine',
-          expect.any(Object),
-          expect.objectContaining({
-            availableCredits: expect.any(Number),
-            pay: expect.any(Function)
-          }),
-          {
-            goodsData: expect.objectContaining({ refinedMetal: expect.any(Object) }),
-            internals: expect.objectContaining({ pricing: expect.any(Object) })
-          },
-          {}
-        );
-        expect(object.constructBuilding.mock.calls[0][1]).toEqual(expect.objectContaining({ Mine: expect.any(Object) }));
-      });
-
-      test('buildBuildingAtCurrentObject pays from the controlling company first', () => {
-        const game = new Game(mockUniverse, mockSettings);
-        game.initializeGame(createTestPlayerData());
-        setCompanyCash(game, 700);
-        setBalance(game, game.getPlayer(), 0);
-        game.getPlayer().location = 0;
-
-        const object = createBuildableObject();
-        game.getUniverse().stellarObjects = [object];
-        game.getPlayer().landedOn = object.id;
-
-        game.buildBuildingAtCurrentObject('Mine');
-
-        const payment = object.constructBuilding.mock.calls[0][2];
-        const world = new Reserve('stand-in world');
-        expect(payment.availableCredits).toBe(700);
-        expect(payment.pay({ world, toWorld: 500 })).toBe(true);
-        expect(game.getPlayer().corporation.getBalance()).toBe(200);
-        expect(world.getBalance()).toBe(500);
+        expect(game.getPlayer().corporation.getBalance()).toBe(5000 - result.totalCost);
+        expect(object.getBalance()).toBeGreaterThanOrEqual(500);
+        expect(game.auditMoney().balanced).toBe(true);
       });
 
       test("buildBuildingAtCurrentObject tops the company up from the player's credits", () => {
-        const game = new Game(mockUniverse, mockSettings);
-        game.initializeGame(createTestPlayerData());
+        const { game } = startAtBuildWorld();
         setCompanyCash(game, 200);
-        setBalance(game, game.getPlayer(), 400);
-        game.getPlayer().location = 0;
+        setBalance(game, game.getPlayer(), 5000);
 
-        const object = createBuildableObject();
-        game.getUniverse().stellarObjects = [object];
-        game.getPlayer().landedOn = object.id;
+        const result = game.buildBuildingAtCurrentObject('Mine');
 
-        game.buildBuildingAtCurrentObject('Mine');
-
-        const payment = object.constructBuilding.mock.calls[0][2];
-        expect(payment.availableCredits).toBe(600);
-        expect(payment.pay({ world: new Reserve('stand-in world'), toWorld: 450, toGalaxy: 50 })).toBe(true);
+        expect(result.success).toBe(true);
         expect(game.getPlayer().corporation.getBalance()).toBe(0);
-        expect(game.getPlayer().getBalance()).toBe(100);
-        expect(game.getGalaxy().getBalance()).toBe(game.getInternals().money.galaxyReserves + 50);
+        expect(game.getPlayer().getBalance()).toBe(5000 - (result.totalCost - 200));
+        expect(game.auditMoney().balanced).toBe(true);
       });
 
       test('buildBuildingAtCurrentObject moves nothing when the company and player together fall short', () => {
-        const game = new Game(mockUniverse, mockSettings);
-        game.initializeGame(createTestPlayerData());
+        const { game, object } = startAtBuildWorld();
         setCompanyCash(game, 200);
         setBalance(game, game.getPlayer(), 100);
-        game.getPlayer().location = 0;
 
-        const object = createBuildableObject();
-        game.getUniverse().stellarObjects = [object];
-        game.getPlayer().landedOn = object.id;
+        const result = game.buildBuildingAtCurrentObject('Mine');
 
-        game.buildBuildingAtCurrentObject('Mine');
-
-        const payment = object.constructBuilding.mock.calls[0][2];
-        expect(payment.pay({ world: new Reserve('stand-in world'), toWorld: 500 })).toBe(false);
+        expect(result.success).toBe(false);
         expect(game.getPlayer().corporation.getBalance()).toBe(200);
         expect(game.getPlayer().getBalance()).toBe(100);
+        expect(object.buildings.queued()).toEqual([]);
       });
 
       test('buildBuildingAtCurrentObject charges the exact owner-name match over an earlier corporation with a stale asset match', () => {
@@ -837,15 +736,13 @@ describe('Game Module', () => {
         // later corporation is the object's exact owner and must be the one charged.
         game.getPlayer().corporation.stellarObjects = [object.id];
         const realOwner = new Corporation('Real Owner Corp', '', true);
-        giveCredits(realOwner, 300, game.getMoney());
+        giveCredits(realOwner, 5000, game.getMoney());
         game.setCorporations([game.getPlayer().corporation, realOwner]);
 
-        game.buildBuildingAtCurrentObject('Mine');
+        const result = game.buildBuildingAtCurrentObject('Mine');
 
-        const payment = object.constructBuilding.mock.calls[0][2];
-        expect(payment.availableCredits).toBe(300);
-        expect(payment.pay({ world: new Reserve('stand-in world'), toWorld: 200 })).toBe(true);
-        expect(realOwner.getBalance()).toBe(100);
+        expect(result.success).toBe(true);
+        expect(realOwner.getBalance()).toBe(5000 - result.totalCost);
         expect(game.getPlayer().corporation.getBalance()).toBe(900);
       });
     });
@@ -959,7 +856,6 @@ describe('Game Module', () => {
               initialPopulationPercent: [30, 30],
               reproductionRate: 5,
               buildingCredits: 0,
-              buildingLimit: 150,
               productivityModifiers: { metal: 5, food: 7, chemicals: 6, energy: 8 }
             }
           }
@@ -981,18 +877,18 @@ describe('Game Module', () => {
         const game = new Game(universe, mockSettings);
         game.initializeGame(createTestPlayerData());
 
-        obj.buildingsUnderConstruction = [{ type: 'Warehouse', ticksRemaining: 10 }];
+        obj.buildings.enqueue('Warehouse', { ticks: 10 });
 
         // Nine ticks of elapsed time must not finish a ten-tick build
         game.advanceTicks(9, 'test');
-        expect(obj.buildingsUnderConstruction).toHaveLength(1);
-        expect(obj.buildingsUnderConstruction[0].ticksRemaining).toBe(1);
-        expect(obj.buildings.Warehouse).toBeUndefined();
+        expect(obj.buildings.queued()).toHaveLength(1);
+        expect(obj.buildings.queued()[0].ticksRemaining).toBe(1);
+        expect(obj.buildings.countBuilt('Warehouse')).toBe(0);
 
         // The tenth completes it exactly once
         game.advanceTicks(1, 'test');
-        expect(obj.buildingsUnderConstruction).toHaveLength(0);
-        expect(obj.buildings.Warehouse.count).toBe(1);
+        expect(obj.buildings.queued()).toHaveLength(0);
+        expect(obj.buildings.countBuilt('Warehouse')).toBe(1);
       });
 
       test('should not compound construction progress as the clock grows', () => {
@@ -1002,12 +898,12 @@ describe('Game Module', () => {
 
         // Run the clock well past any build cost before queueing work
         game.advanceTicks(100, 'test');
-        obj.buildingsUnderConstruction = [{ type: 'Warehouse', ticksRemaining: 5 }];
+        obj.buildings.enqueue('Warehouse', { ticks: 5 });
 
         // At tick 100 the old code subtracted 100 per tick and finished instantly
         game.advanceTicks(1, 'test');
-        expect(obj.buildingsUnderConstruction[0].ticksRemaining).toBe(4);
-        expect(obj.buildings.Warehouse).toBeUndefined();
+        expect(obj.buildings.queued()[0].ticksRemaining).toBe(4);
+        expect(obj.buildings.countBuilt('Warehouse')).toBe(0);
       });
 
       test('a funded company builds a Farm on a world it controls, paying for credits and goods (M0.6 exit check)', () => {
@@ -1033,13 +929,14 @@ describe('Game Module', () => {
         expect(company.getTotalCashReserves()).toBe(5000 - 500 - goodsTotal);
         expect(obj.marketState.inventory).toEqual({ refinedMetal: 95, lumber: 135 });
 
-        // One Farm per world: a second is refused and costs nothing.
+        // A second Farm fits beside the first (D-60) and is paid for in full.
         const again = game.buildBuildingAtCurrentObject('Farm');
-        expect(again.success).toBe(false);
-        expect(company.getTotalCashReserves()).toBe(5000 - 500 - goodsTotal);
+        expect(again.success).toBe(true);
+        expect(company.getTotalCashReserves()).toBe(5000 - 500 - goodsTotal - again.totalCost);
 
         game.advanceTicks(2, 'test');
-        expect(obj.buildings.Farm.count).toBe(1);
+        expect(obj.buildings.countBuilt('Farm')).toBe(2);
+        expect(game.auditMoney().balanced).toBe(true);
       });
 
       test('should grow population by elapsed ticks, not by the triangular sum', () => {

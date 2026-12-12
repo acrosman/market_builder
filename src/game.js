@@ -593,7 +593,8 @@ class Game {
 
   /**
    * Get the current state of the player's location. Each object carries `buildingSummary` (from
-   * `describeBuildings()`), so the interface can name its buildings and what they make.
+   * `describeBuildings()`), `constructionSummary` (`describeConstruction()`) and `buildingSlots`
+   * (`getBuildingSlots()`), so the interface can name its buildings, what they make, and the room left.
    * @returns {Object} Location state information.
    * @example
    * const { system, objects } = game.getCurrentLocationState();
@@ -607,7 +608,11 @@ class Game {
       .filter(obj => obj.location === system.id)
       .map(obj => ({
         ...obj,
-        buildingSummary: typeof obj.describeBuildings === 'function' ? obj.describeBuildings(buildingsData, goodsData) : []
+        buildingSummary: typeof obj.describeBuildings === 'function' ? obj.describeBuildings(buildingsData, goodsData) : [],
+        constructionSummary: typeof obj.describeConstruction === 'function'
+          ? obj.describeConstruction(buildingsData, goodsData) : [],
+        buildingSlots: typeof obj.getBuildingSlots === 'function'
+          ? obj.getBuildingSlots() : { used: 0, limit: obj.buildingLimit || 0 }
       }));
 
     return {
@@ -677,15 +682,15 @@ class Game {
   }
 
   /**
-   * Set what a built production building at the player's current object makes, from the next day (D-50).
-   * @param {string} buildingType - Building type from buildings.json.
+   * Set what one finished building at the player's current object makes, from the next day (D-50, D-72).
+   * @param {number} buildingId - The building's instance id at this world.
    * @param {string} product - Good id, one of the building's `products`.
    * @returns {Object} `{ success, message }` or `{ success: false, reason }`, localized.
    * @example
-   * const result = game.setBuildingProductAtCurrentObject('Farm', 'cotton');
+   * const result = game.setBuildingProductAtCurrentObject(1, 'cotton');
    */
-  setBuildingProductAtCurrentObject(buildingType, product) {
-    return construction.setBuildingProductAtCurrentObject(this, buildingType, product);
+  setBuildingProductAtCurrentObject(buildingId, product) {
+    return construction.setBuildingProductAtCurrentObject(this, buildingId, product);
   }
 
   /**
