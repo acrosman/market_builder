@@ -35,7 +35,7 @@ export default defineConfig([
   },
   {
     // Main process, shared helpers, and tooling run in Node.
-    files: ['main.js', 'src/**/*.js', 'shared/**/*.js', 'jest.config.js', 'jest.setup.js', 'app/preload.js'],
+    files: ['main.js', 'src/**/*.js', 'scripts/**/*.js', 'shared/**/*.js', 'jest.config.js', 'jest.setup.js', 'app/preload.js'],
     languageOptions: {
       globals: { ...globals.node }
     }

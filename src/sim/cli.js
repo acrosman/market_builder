@@ -1,0 +1,167 @@
+/**
+ * Command line for the balance harness, kept here (tested and counted) so `scripts/simulate.js` stays a thin
+ * wrapper. Developer tool output: not game text, not localized.
+ */
+
+const { parseArgs } = require('node:util');
+// Called through the module object so tests can stand in for a run with jest.spyOn.
+const harness = require('./harness');
+const { formatReport } = require('./report');
+
+const USAGE = `Usage: npm run simulate -- [options]
+
+  --days N             days to run (default ${harness.DEFAULT_RUN.days})
+  --seed N             random seed (default ${harness.DEFAULT_RUN.seed})
+  --galaxy G           default | small | systems,connections,objects (default: default)
+  --build Type[:good]  queue a building on the home world before day 1; repeat for more
+  --set block.key=V    override a game_internals.json value (V read as JSON, else text); repeat for more
+  --json               print the result as JSON instead of the report
+  --help               show this
+`;
+
+/**
+ * Read a whole number option.
+ * @param {string|undefined} text - Option text.
+ * @param {string} name - Option name, for the error.
+ * @returns {number|undefined} The number, or undefined when not given.
+ * @throws {Error} When the text isn't a whole number.
+ * @example
+ * parseWhole('90', 'days'); // 90
+ */
+function parseWhole(text, name) {
+  if (text === undefined) return undefined;
+  const value = Number(text);
+  if (!Number.isSafeInteger(value)) {
+    throw new Error(`--${name} needs a whole number, got ${text}`);
+  }
+  return value;
+}
+
+/**
+ * Read the galaxy option.
+ * @param {string|undefined} text - `default`, `small`, or `systems,connections,objects`.
+ * @returns {string|Object|undefined} A galaxy for `createScenario()`.
+ * @throws {Error} For anything else.
+ * @example
+ * parseGalaxy('10,20,25'); // { systemCount: 10, connectionCount: 20, stellarObjectCount: 25 }
+ */
+function parseGalaxy(text) {
+  if (text === undefined || text === 'default' || text === 'small') return text;
+  const counts = text.split(',').map(Number);
+  if (counts.length !== 3 || !counts.every(Number.isSafeInteger)) {
+    throw new Error(`--galaxy needs default, small or systems,connections,objects, got ${text}`);
+  }
+  const [systemCount, connectionCount, stellarObjectCount] = counts;
+  return { systemCount, connectionCount, stellarObjectCount };
+}
+
+/**
+ * Read one `--set block.key=value`.
+ * @param {string} text - The option.
+ * @returns {[string, *]} Path and value; the value is parsed as JSON when it can be, else kept as text.
+ * @throws {Error} Without an `=`.
+ * @example
+ * parseOverride('moneyGrowth.salesShare=0.1'); // ['moneyGrowth.salesShare', 0.1]
+ */
+function parseOverride(text) {
+  const split = text.indexOf('=');
+  if (split <= 0) {
+    throw new Error(`--set needs block.key=value, got ${text}`);
+  }
+  const raw = text.slice(split + 1);
+  let value;
+  try {
+    value = JSON.parse(raw);
+  } catch (error) {
+    value = raw;
+  }
+  return [text.slice(0, split), value];
+}
+
+/**
+ * Read one `--build Type[:product]`.
+ * @param {string} text - The option.
+ * @returns {{type: string, product?: string}} A build.
+ * @example
+ * parseBuild('Farm:cotton'); // { type: 'Farm', product: 'cotton' }
+ */
+function parseBuild(text) {
+  const [type, product] = text.split(':');
+  return product ? { type, product } : { type };
+}
+
+/**
+ * Turn command-line arguments into harness options.
+ * @param {string[]} argv - Arguments after the script name.
+ * @returns {{help: boolean, json: boolean, options: Object}} What to do.
+ * @throws {Error} For unknown or malformed options.
+ * @example
+ * parseCommandLine(['--days', '90', '--build', 'Farm:cotton']);
+ */
+function parseCommandLine(argv) {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      days: { type: 'string' },
+      seed: { type: 'string' },
+      galaxy: { type: 'string' },
+      build: { type: 'string', multiple: true },
+      set: { type: 'string', multiple: true },
+      json: { type: 'boolean' },
+      help: { type: 'boolean' }
+    },
+    strict: true
+  });
+  const options = {};
+  const days = parseWhole(values.days, 'days');
+  const seed = parseWhole(values.seed, 'seed');
+  const galaxy = parseGalaxy(values.galaxy);
+  if (days !== undefined) options.days = days;
+  if (seed !== undefined) options.seed = seed;
+  if (galaxy !== undefined) options.galaxy = galaxy;
+  options.builds = (values.build || []).map(parseBuild);
+  options.overrides = Object.fromEntries((values.set || []).map(parseOverride));
+  return { help: Boolean(values.help), json: Boolean(values.json), options };
+}
+
+/**
+ * Run the command line: parse, simulate, print, and return the exit code.
+ * @param {string[]} argv - Arguments after the script name.
+ * @param {{out: Function, err: Function}} io - Where to write output and errors.
+ * @returns {number} 0 when every check passed, 1 when one failed, 2 for bad arguments or a scenario that
+ *   can't be built.
+ * @example
+ * process.exitCode = main(process.argv.slice(2), { out: (t) => process.stdout.write(t), err: (t) => process.stderr.write(t) });
+ */
+function main(argv, io) {
+  let command;
+  try {
+    command = parseCommandLine(argv);
+  } catch (error) {
+    io.err(`${error.message}\n\n${USAGE}`);
+    return 2;
+  }
+  if (command.help) {
+    io.out(USAGE);
+    return 0;
+  }
+  let result;
+  try {
+    result = harness.runSimulation(command.options);
+  } catch (error) {
+    io.err(`${error.message}\n`);
+    return 2;
+  }
+  io.out(command.json ? `${JSON.stringify(result, null, 2)}\n` : formatReport(result));
+  return result.ok ? 0 : 1;
+}
+
+module.exports = {
+  USAGE,
+  parseWhole,
+  parseGalaxy,
+  parseOverride,
+  parseBuild,
+  parseCommandLine,
+  main
+};

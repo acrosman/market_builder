@@ -53,23 +53,25 @@ describe('money is conserved across a session (M1.2)', () => {
     const game = createTestGame();
     const money = game.getMoney();
     const company = game.getPlayer().corporation;
-    const growthPerDay = game.getInternals().recirculation.galaxyGrowthPerDay;
     const totalAtStart = money.getTotalEndowed();
     const cashAtStart = company.getBalance();
     let earned = 0;
+    let grown = 0;
 
     for (let day = 1; day <= 180; day++) {
       const result = game.advanceTicks(10, 'test');
       const report = result.days[0];
       earned += report.player.net;
+      grown += report.growth.growth;
       const audit = game.auditMoney();
       if (!audit.balanced) {
         throw new Error(`Day ${day}: money out of balance by ${audit.difference} (${JSON.stringify(audit.byGroup)})`);
       }
     }
 
-    // The only new money is the galaxy's growth (D-53).
-    expect(money.getTotalEndowed()).toBe(totalAtStart + (180 * growthPerDay));
+    // The only new money is growth from production sales (D-54).
+    expect(grown).toBeGreaterThan(0);
+    expect(money.getTotalEndowed()).toBe(totalAtStart + grown);
     // The company's cash changed by exactly what the daily reports said it earned.
     expect(company.getBalance()).toBe(cashAtStart + earned);
     expect(earned).toBeGreaterThan(0);

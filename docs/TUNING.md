@@ -7,7 +7,7 @@ behind the simulation. You don't need to change any code.
 
 | File | What it holds | Translated? |
 |---|---|---|
-| `data/game_internals.json` | Simulation tuning: pricing, money, the new game galaxy, the starting package, the calendar, production, demand, drift and recirculation now, and more as the economy grows | No, one copy for every language |
+| `data/game_internals.json` | Simulation tuning: pricing, money, the new game galaxy, the starting package, the calendar, production, demand, drift, recirculation and money growth now, and more as the economy grows | No, one copy for every language |
 | `data/default/en-us/game_settings.json` | Starting setup: ship, credits, the home system, and some older tuning values | Each language pack has its own |
 | `data/default/en-us/goods.json`, `buildings.json`, `ships.json`, `stellarObjects.json` | Game content: what exists and what it is worth | Each language pack has its own |
 
@@ -156,15 +156,27 @@ bought-out or flooded market never recovers.
 
 ## Recirculation (`recirculation`)
 
-Keeps the closed economy from stalling. Drift pays the galaxy for the food worlds bring in; recirculation
-pays it back. Each day the galaxy gets `galaxyGrowthPerDay` new credits, the only new money in the game for
-now, then moves `rate` × the gap between its reserves and its target (`money.galaxyReserves`) to or from
-world wallets, split by each world's healthy wallet.
+Keeps the closed economy from stalling. Drift and imports pay the galaxy for the goods worlds bring in;
+recirculation pays it back. Each day the galaxy moves `rate` × the gap between its reserves and its target
+(`money.galaxyReserves`) to or from world wallets, split by each world's healthy wallet. It makes no new money:
+that is `moneyGrowth`.
 
 | Key | Default | Units | Range | What changing it does |
 |---|---|---|---|---|
 | `rate` | 0.1 | share of the gap per day | 0.02-0.3 | Lower lets money pool in the galaxy while world wallets drain and their prices fall; higher passes every swing straight to the worlds. |
-| `galaxyGrowthPerDay` | 2000 | credits per day | 0-10,000 | New money each day. At 0 the money supply is fixed, so money company profits pull out of wallets never comes back; much higher inflates wallets and prices. |
+
+## Money growth (`moneyGrowth`)
+
+How the money supply grows with the economy (decisions D-54, D-74). Each day every world whose buildings sold
+production into its market gets new credits in its wallet: `salesShare` × those sales, at most
+`worldDailyCapShare` × its healthy wallet. Profits companies take out of wallets come back where the activity
+is, so busy worlds become richer markets; a world with no production gets nothing. Both values are
+provisional until the M1.7 tuning pass (D-75); `npm run simulate` shows their effect.
+
+| Key | Default | Units | Range | What changing it does |
+|---|---|---|---|---|
+| `salesShare` | 0.25 | share of production sales | 0-1 | New money per credit of production sold. 0 fixes the money supply, so wallets drain as companies profit; about a building's profit margin keeps its world's wallet level; above 1 creates more than was spent. |
+| `worldDailyCapShare` | 0.02 | share of the world's healthy wallet per day | 0.005-0.05 | The most one world gets a day (a Farm World about 1,040, a Trading Post 30). Credits over the cap are never created. Lower keeps busy worlds from running away from the rest; 0 turns growth off. |
 
 ## Adding a new tuning value
 
