@@ -8,6 +8,7 @@ const {
   sellRatio,
   unitPrice,
   tradeLimit,
+  marketRoom,
   toWholeCredits,
   quote,
   importUnitPrice,
@@ -15,6 +16,12 @@ const {
 } = require('./pricing');
 
 const goodsData = loadContent('goods', 'data/default/en-us');
+
+/**
+ * Internals with the stock cap (D-79) out of reach, for tests of the price curve itself deep into oversupply.
+ * The cap is tested on its own under `quote`.
+ */
+const UNCAPPED = Object.freeze({ pricing: { stockCapMultiple: Number.MAX_SAFE_INTEGER } });
 
 /**
  * A world as pricing sees it: productivity ratings and a market inventory.
@@ -48,13 +55,15 @@ describe('pricing', () => {
     });
 
     test('uses valid values and ignores invalid ones key by key', () => {
-      expect(getPricingTuning({ pricing: { idealStockFloor: 12, tradeLimitShare: 0, importPremium: 2 } }))
-        .toEqual({ idealStockFloor: 12, tradeLimitShare: DEFAULT_PRICING_TUNING.tradeLimitShare, importPremium: 2 });
-      expect(getPricingTuning({ pricing: { idealStockFloor: 'x', tradeLimitShare: 0.05, importPremium: 0.9 } }))
+      expect(getPricingTuning({ pricing: { idealStockFloor: 12, tradeLimitShare: 0, importPremium: 2, stockCapMultiple: 4 } }))
+        .toEqual({ idealStockFloor: 12, tradeLimitShare: DEFAULT_PRICING_TUNING.tradeLimitShare, importPremium: 2,
+          stockCapMultiple: 4 });
+      expect(getPricingTuning({ pricing: { idealStockFloor: 'x', tradeLimitShare: 0.05, importPremium: 0.9, stockCapMultiple: 0.5 } }))
         .toEqual({
           idealStockFloor: DEFAULT_PRICING_TUNING.idealStockFloor,
           tradeLimitShare: 0.05,
-          importPremium: DEFAULT_PRICING_TUNING.importPremium
+          importPremium: DEFAULT_PRICING_TUNING.importPremium,
+          stockCapMultiple: DEFAULT_PRICING_TUNING.stockCapMultiple
         });
       expect(getPricingTuning({ pricing: { tradeLimitShare: 1.5 } }).tradeLimitShare)
         .toBe(DEFAULT_PRICING_TUNING.tradeLimitShare);
@@ -83,13 +92,14 @@ describe('pricing', () => {
       expect(ctx).toEqual({ base: goodsData.wheat.value, idealStock: 400, productionFactor: 0.7, walletFactor: 1 });
     });
 
-    test('basket goods hold at least idealStockDays of the population\'s demand (M1.4)', () => {
-      // 10^10.5 people: scale 6.5. Wheat demand 65 a day, so 650 against a productivity term of 400.
+    test('basket goods hold at least idealStockDays of the population\'s demand (M1.4, D-77)', () => {
+      // 10^10.5 people: scale 6.5. Bread demand 13 a day, so 130 against a productivity term of 80.
       const world = { ...createWorld({ productivity: { food: 8 } }), population: { current: 10 ** 10.5 } };
-      expect(pricingContext(world, 'wheat', goodsData).idealStock).toBeCloseTo(650);
-      // Water demand is 32.5 a day: 325 is under the productivity term, which wins.
-      expect(pricingContext(world, 'water', goodsData).idealStock).toBe(400);
-      // A good outside the basket keeps its productivity term.
+      expect(pricingContext(world, 'bread', goodsData).idealStock).toBeCloseTo(130);
+      // Clothing (general, finished: a fixed 25) is wanted 3.25 a day, so 32.5.
+      expect(pricingContext(world, 'clothing', goodsData).idealStock).toBeCloseTo(32.5);
+      // Raw goods are outside the basket (D-59) and keep their productivity term.
+      expect(pricingContext(world, 'wheat', goodsData).idealStock).toBe(400);
       expect(pricingContext(world, 'cotton', goodsData).idealStock).toBe(400);
       // A tuned basket and horizon apply.
       const tuned = { demand: { basket: { cotton: 2 }, idealStockDays: 40 } };
@@ -231,11 +241,43 @@ describe('pricing', () => {
       for (const goodName of Object.keys(goodsData)) {
         for (const side of ['buy', 'sell']) {
           const w = createWorld({ productivity: { [goodsData[goodName].category]: 5 }, inventory: { [goodName]: 169 } });
-          const q = quote(w, goodName, 1, side, goodsData);
+          const q = quote(w, goodName, 1, side, goodsData, UNCAPPED);
           expect(Number.isInteger(q.unitPrice)).toBe(true);
           expect(q.total).toBe(q.unitPrice);
         }
       }
+    });
+
+    describe('stock cap (D-79)', () => {
+      // Food rating 8: wheat's ideal stock is 400, so the default cap (3x) is 1,200.
+      const at = (stock) => createWorld({ productivity: { food: 8 }, inventory: { wheat: stock } });
+
+      test('marketRoom is the units left below stockCapMultiple x ideal stock, never below 0', () => {
+        const ctx = pricingContext(at(0), 'wheat', goodsData);
+        expect(DEFAULT_PRICING_TUNING.stockCapMultiple).toBe(3);
+        expect(marketRoom(ctx, 0)).toBe(1200);
+        expect(marketRoom(ctx, 1170)).toBe(30);
+        expect(marketRoom(ctx, 1200)).toBe(0);
+        expect(marketRoom(ctx, 5000)).toBe(0);
+        expect(marketRoom(ctx, -10)).toBe(1200);
+        expect(marketRoom(ctx, 1000, { pricing: { stockCapMultiple: 2 } })).toBe(0);
+      });
+
+      test('a market refuses a sale that would take it past the cap, and says how much room is left', () => {
+        expect(quote(at(1170), 'wheat', 31, 'sell', goodsData))
+          .toEqual({ success: false, reason: 'market_full', vars: { room: 30 } });
+        expect(quote(at(1170), 'wheat', 30, 'sell', goodsData)).toEqual(expect.objectContaining({ success: true, stockAfter: 1200 }));
+        expect(quote(at(1200), 'wheat', 1, 'sell', goodsData))
+          .toEqual({ success: false, reason: 'market_full', vars: { room: 0 } });
+      });
+
+      test('a full market still sells to buyers', () => {
+        expect(quote(at(1500), 'wheat', 10, 'buy', goodsData).success).toBe(true);
+      });
+
+      test('a tuned cap applies', () => {
+        expect(quote(at(1500), 'wheat', 10, 'sell', goodsData, { pricing: { stockCapMultiple: 5 } }).success).toBe(true);
+      });
     });
 
     test('sales round the unit price down to whole credits', () => {
@@ -277,9 +319,9 @@ describe('pricing', () => {
         for (const rating of [0, 3, 8]) {
           const w = createWorld({ productivity: { [goodsData[goodName].category]: rating }, inventory: { [goodName]: 120 } });
           const size = tradeLimit(pricingContext(w, goodName, goodsData));
-          const first = quote(w, goodName, size, side, goodsData);
+          const first = quote(w, goodName, size, side, goodsData, UNCAPPED);
           w.marketState.inventory[goodName] = first.stockAfter;
-          const second = quote(w, goodName, size, side, goodsData);
+          const second = quote(w, goodName, size, side, goodsData, UNCAPPED);
           if (side === 'buy') expect(second.unitPrice).toBeGreaterThanOrEqual(first.unitPrice);
           else expect(second.unitPrice).toBeLessThanOrEqual(first.unitPrice);
         }
@@ -320,7 +362,7 @@ describe('pricing', () => {
     test('every good sells for at least 1 credit in the most oversupplied market', () => {
       for (const goodName of Object.keys(goodsData)) {
         const w = createWorld({ productivity: { [goodsData[goodName].category]: 10 }, inventory: { [goodName]: 100000 } });
-        expect(quote(w, goodName, 1, 'sell', goodsData).total).toBeGreaterThanOrEqual(1);
+        expect(quote(w, goodName, 1, 'sell', goodsData, UNCAPPED).total).toBeGreaterThanOrEqual(1);
       }
     });
   });
@@ -418,7 +460,7 @@ describe('pricing', () => {
       let remaining = quantity;
       while (remaining > 0) {
         const size = Math.min(tradeLimit(pricingContext(world, goodName, goodsData)), remaining);
-        const q = quote(world, goodName, size, side, goodsData);
+        const q = quote(world, goodName, size, side, goodsData, UNCAPPED);
         expect(q.success).toBe(true);
         credits += q.total;
         world.marketState.inventory[goodName] = q.stockAfter;
@@ -488,7 +530,7 @@ describe('pricing', () => {
           const max = side === 'buy' ? Math.min(limit, current) : Math.min(limit, held);
           if (max < 1) continue;
           const size = 1 + Math.floor(next() * max);
-          const q = quote(world, goodName, size, side, goodsData);
+          const q = quote(world, goodName, size, side, goodsData, UNCAPPED);
           cash += side === 'buy' ? -q.total : q.total;
           held += side === 'buy' ? size : -size;
           world.marketState.inventory[goodName] = q.stockAfter;

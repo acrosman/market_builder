@@ -50,12 +50,15 @@ function table(header, rows) {
  */
 function describeOptions(options) {
   const galaxy = typeof options.galaxy === 'string' ? options.galaxy : JSON.stringify(options.galaxy);
-  const builds = options.builds.map((build) => (build.product ? `${build.type}:${build.product}` : build.type));
+  const builds = options.builds.map((build) => `${build.type}${build.product ? `:${build.product}` : ''}${
+    build.world ? `@${build.world}` : ''}`);
+  const worlds = options.worlds || [];
   const overrides = Object.entries(options.overrides).map(([key, value]) => `${key}=${value}`);
   return [
     `days ${options.days}`,
     `seed ${options.seed}`,
     `galaxy ${galaxy}`,
+    `extra worlds ${worlds.length > 0 ? worlds.join(', ') : 'none'}`,
     `builds ${builds.length > 0 ? builds.join(', ') : 'none'}`,
     `overrides ${overrides.length > 0 ? overrides.join(', ') : 'none'}`
   ].join(' | ');
@@ -80,14 +83,15 @@ function formatReport(result) {
 
   lines.push('', 'Buildings (net = revenue - upkeep; payback = cost / daily net)');
   lines.push(...table(
-    ['world', 'id', 'type', 'copy', 'makes', 'cost', 'revenue', 'upkeep', 'net', 'sold', 'net/day', 'late/day',
-      'payback'],
+    ['world', 'id', 'type', 'copy', 'makes', 'cost', 'revenue', 'upkeep', 'net', 'sold', 'full', 'net/day',
+      'late/day', 'payback'],
     summary.buildings.map((row) => [row.worldName, row.buildingId, row.type, row.copy, row.products.join('/') || '-',
       row.cost === null ? null : `${formatNumber(row.cost)}${row.granted ? '*' : ''}`, row.revenue, row.upkeep,
-      row.net, row.sellThrough, row.dailyNet, row.lateDailyNet,
+      row.net, row.sellThrough, row.fullDays === null ? '-' : `${row.fullDays}d`, row.dailyNet, row.lateDailyNet,
       row.paybackDays === null ? 'never' : `${row.paybackDays}d`])
   ).map((line) => `  ${line}`));
   lines.push('  * granted at the start; cost is what building it would have cost on day 0');
+  lines.push('  full: days its market ended at the stock cap, buying no more of its product (D-79)');
 
   lines.push('', 'Worlds owned by companies');
   lines.push(...table(

@@ -26,17 +26,21 @@ describe('harness command line (M1.6)', () => {
     expect(() => parseOverride('=1')).toThrow('--set needs');
     expect(parseBuild('Farm:cotton')).toEqual({ type: 'Farm', product: 'cotton' });
     expect(parseBuild('Mine')).toEqual({ type: 'Mine' });
+    expect(parseBuild('Mine@Metal World')).toEqual({ type: 'Mine', world: 'Metal World' });
+    expect(parseBuild('Farm:cotton@Earth-like')).toEqual({ type: 'Farm', product: 'cotton', world: 'Earth-like' });
   });
 
   test('parseCommandLine builds harness options, leaving defaults to the harness', () => {
     expect(parseCommandLine(['--days', '30', '--seed', '4', '--galaxy', 'small', '--build', 'Farm:cotton',
-      '--build', 'Farm', '--set', 'drift.rate=0.1', '--json'])).toEqual({
+      '--build', 'Farm', '--world', 'Earth-like', '--build', 'Mine@Earth-like', '--set', 'drift.rate=0.1',
+      '--json'])).toEqual({
       help: false,
       json: true,
-      options: { days: 30, seed: 4, galaxy: 'small', builds: [{ type: 'Farm', product: 'cotton' }, { type: 'Farm' }],
+      options: { days: 30, seed: 4, galaxy: 'small', worlds: ['Earth-like'],
+        builds: [{ type: 'Farm', product: 'cotton' }, { type: 'Farm' }, { type: 'Mine', world: 'Earth-like' }],
         overrides: { 'drift.rate': 0.1 } }
     });
-    expect(parseCommandLine([])).toEqual({ help: false, json: false, options: { builds: [], overrides: {} } });
+    expect(parseCommandLine([])).toEqual({ help: false, json: false, options: { worlds: [], builds: [], overrides: {} } });
     expect(() => parseCommandLine(['--nope'])).toThrow();
   });
 

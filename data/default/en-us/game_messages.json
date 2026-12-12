@@ -195,6 +195,7 @@
     "invalid_quantity": "Enter a whole number of units greater than 0",
     "invalid_side": "Invalid trade action",
     "insufficient_stock": "Only {available} units available",
+    "market_full": "This market is full: it will buy at most {room} more units of that",
     "insufficient_credits": "Insufficient credits. Need {total} credits",
     "insufficient_cargo_space": "Insufficient cargo space. Need {cargoNeeded} tons, only {availableSpace} available",
     "insufficient_cargo": "You only have {available} units",

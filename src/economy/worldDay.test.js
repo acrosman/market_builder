@@ -100,7 +100,7 @@ describe('a world\'s day (M1.4)', () => {
 
       expect(summary.production).toEqual([
         { buildingId: 1, buildingType: 'Farm', product: 'wheat', capacity: 60, made: 60, revenue: expect.any(Number),
-          upkeep: 35 }
+          upkeep: 35, full: false }
       ]);
       expect(summary.revenue).toBeGreaterThan(0);
       expect(movedFor(game, REASONS.PRODUCTION_SALE)).toBe(summary.revenue);
@@ -236,6 +236,39 @@ describe('a world\'s day (M1.4)', () => {
       expect(game.auditMoney().balanced).toBe(true);
     });
 
+    test('a building on a full market makes only what fits under the stock cap (D-79)', () => {
+      const game = createTestGame();
+      const world = game.findStellarObject(HOME_WORLD_ID);
+      const ctx = dayContext(game, world);
+      const ideal = pricingContext(world, 'wheat', ctx.goodsData, ctx.internals).idealStock;
+      setStock(world, 'wheat', (3 * ideal) - 25);
+
+      const summary = runWorldDay(world, ctx);
+
+      expect(summary.production[0]).toEqual(expect.objectContaining({ capacity: 60, made: 25, full: true }));
+      expect(world.getMarketStock('wheat')).toBe(3 * ideal);
+      expect(game.auditMoney().balanced).toBe(true);
+    });
+
+    test('a building on a market at its cap makes nothing and still pays wages and energy (D-79)', () => {
+      const game = createTestGame();
+      const world = game.findStellarObject(HOME_WORLD_ID);
+      const company = game.getPlayer().corporation;
+      const ctx = dayContext(game, world);
+      const ideal = pricingContext(world, 'wheat', ctx.goodsData, ctx.internals).idealStock;
+      setStock(world, 'wheat', 3 * ideal);
+      const cashBefore = company.getBalance();
+
+      const summary = runWorldDay(world, ctx);
+
+      expect(summary.production[0]).toEqual(expect.objectContaining({ capacity: 60, made: 0, revenue: 0, upkeep: 35,
+        full: true }));
+      expect(company.getBalance()).toBe(cashBefore - 35);
+      // Nothing takes the surplus away (D-78), so the market stays full.
+      expect(world.getMarketStock('wheat')).toBe(3 * ideal);
+      expect(game.auditMoney().balanced).toBe(true);
+    });
+
     test('nothing runs on a world no company owns', () => {
       const game = createTestGame();
       const world = game.findStellarObject(HOME_WORLD_ID);
@@ -251,23 +284,25 @@ describe('a world\'s day (M1.4)', () => {
   });
 
   describe('consumption', () => {
-    test('the population eats its basket from stock, and what is missing is reported', () => {
+    test('the population consumes its basket from stock, and what is missing is reported (D-77)', () => {
       const game = createTestGame();
       const world = game.findStellarObject(HOME_WORLD_ID);
       world.setOwner('Independent');
-      setStock(world, 'wheat', 10);
-      setStock(world, 'water', 1000);
+      setStock(world, 'bread', 5);
+      setStock(world, 'clothing', 1000);
       const walletBefore = world.getBalance();
 
       const summary = runWorldDay(world, dayContext(game, world));
 
-      const wanted = Math.round(10 * (Math.log10(world.population.current) - 4));
-      expect(summary.consumed.wheat).toBe(10);
-      expect(summary.shortages.wheat).toBe(wanted - 10);
-      expect(summary.consumed.water).toBeGreaterThan(0);
-      expect(summary.shortages.water).toBeUndefined();
-      // Eating moves no money; only drift changed the wallet.
-      expect(world.getBalance()).toBe(walletBefore - summary.drift.bought + summary.drift.sold);
+      const wanted = Math.round(2 * (Math.log10(world.population.current) - 4));
+      expect(summary.consumed.bread).toBe(5);
+      expect(summary.shortages.bread).toBe(wanted - 5);
+      expect(summary.consumed.clothing).toBeGreaterThan(0);
+      expect(summary.shortages.clothing).toBeUndefined();
+      // Raw goods are not consumed (D-59).
+      expect(summary.consumed.wheat).toBeUndefined();
+      // Consumption moves no money; only drift changed the wallet.
+      expect(world.getBalance()).toBe(walletBefore - summary.drift.bought);
     });
   });
 
@@ -285,9 +320,9 @@ describe('a world\'s day (M1.4)', () => {
 
       const summary = runWorldDay(world, ctx);
 
-      // Nothing to eat at 0 stock, so drift alone fills a quarter of the gap.
+      // Water isn't consumed (D-59), so drift alone fills a quarter of the gap.
       expect(world.getMarketStock('water')).toBe(filled);
-      expect(summary.drift).toEqual({ bought: expect.any(Number), sold: 0 });
+      expect(summary.drift).toEqual({ bought: expect.any(Number) });
       expect(game.getGalaxy().getBalance()).toBe(galaxyBefore + summary.drift.bought);
       expect(world.getBalance()).toBe(walletBefore - summary.drift.bought);
       // Priced along the market's sell curve, from empty up to the stock reached.
@@ -312,7 +347,7 @@ describe('a world\'s day (M1.4)', () => {
       expect(runShortWater(0.25)).toBeLessThan(runShortWater(1));
     });
 
-    test('a flooded market sells part of its surplus to the galaxy at its own buy prices (D-56)', () => {
+    test('a flooded market keeps its surplus: drift never takes goods away (D-78)', () => {
       const game = createTestGame();
       const world = game.findStellarObject(HOME_WORLD_ID);
       world.setOwner('Independent');
@@ -320,16 +355,14 @@ describe('a world\'s day (M1.4)', () => {
       const ideal = pricingContext(world, 'cotton', ctx.goodsData, ctx.internals).idealStock;
       setStock(world, 'cotton', ideal + 400);
       const walletBefore = world.getBalance();
+      const galaxyBefore = game.getGalaxy().getBalance();
 
       const summary = runWorldDay(world, ctx);
 
-      expect(world.getMarketStock('cotton')).toBe(ideal + 300);
-      expect(summary.drift).toEqual({ bought: 0, sold: expect.any(Number) });
-      expect(world.getBalance()).toBe(walletBefore + summary.drift.sold);
-      // Priced along the market's buy curve, from the flooded level down to where drift left it.
-      expect(summary.drift.sold).toBeGreaterThanOrEqual(100 * unitQuoteAt(world, 'cotton', ideal + 400, 'buy', ctx));
-      expect(summary.drift.sold).toBeLessThanOrEqual(100 * unitQuoteAt(world, 'cotton', ideal + 300, 'buy', ctx));
-      expect(game.auditMoney().balanced).toBe(true);
+      expect(world.getMarketStock('cotton')).toBe(ideal + 400);
+      expect(summary.drift).toEqual({ bought: 0 });
+      expect(world.getBalance()).toBe(walletBefore);
+      expect(game.getGalaxy().getBalance()).toBe(galaxyBefore);
     });
 
     test('goods a market doesn\'t deal in stay at 0, and a wallet that can\'t pay buys nothing', () => {
@@ -347,7 +380,7 @@ describe('a world\'s day (M1.4)', () => {
     });
   });
 
-  test('a world without a market neither eats nor drifts', () => {
+  test('a world without a market neither consumes nor drifts', () => {
     const game = createTestGame();
     const world = game.findStellarObject(HOME_WORLD_ID);
     world.setOwner('Independent');
@@ -356,7 +389,7 @@ describe('a world\'s day (M1.4)', () => {
 
     const summary = runWorldDay(world, dayContext(game, world));
 
-    expect(summary).toEqual(expect.objectContaining({ consumed: {}, shortages: {}, drift: { bought: 0, sold: 0 } }));
+    expect(summary).toEqual(expect.objectContaining({ consumed: {}, shortages: {}, drift: { bought: 0 } }));
     world.marketState = marketState;
   });
 });

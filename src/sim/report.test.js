@@ -17,10 +17,11 @@ describe('harness report (M1.6)', () => {
 
   test('options read as one line', () => {
     expect(describeOptions({ days: 90, seed: 2, galaxy: 'small', overrides: { 'drift.rate': 0.1 },
-      builds: [{ type: 'Farm', product: 'cotton' }, { type: 'Mine' }] }))
-      .toBe('days 90 | seed 2 | galaxy small | builds Farm:cotton, Mine | overrides drift.rate=0.1');
+      worlds: ['Earth-like'], builds: [{ type: 'Farm', product: 'cotton' }, { type: 'Mine', world: 'Earth-like' }] }))
+      .toBe('days 90 | seed 2 | galaxy small | extra worlds Earth-like | builds Farm:cotton, Mine@Earth-like | '
+        + 'overrides drift.rate=0.1');
     expect(describeOptions({ days: 1, seed: 1, galaxy: { systemCount: 3 }, overrides: {}, builds: [] }))
-      .toBe('days 1 | seed 1 | galaxy {"systemCount":3} | builds none | overrides none');
+      .toBe('days 1 | seed 1 | galaxy {"systemCount":3} | extra worlds none | builds none | overrides none');
   });
 
   test('a passing run reports every section', () => {

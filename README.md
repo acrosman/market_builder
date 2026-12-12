@@ -44,7 +44,7 @@ The backend game logic runs in Electron's main process. Module-level detail for 
 - **market.js** - `Market`: stocks markets at game start and carries out trades
 - **pricing.js** - Every price in the game, as pure functions. See [Dynamic Pricing System](docs/DYNAMIC_PRICING.md)
 - **economy/** - Closed money (`money.js` is the only code that changes a balance), world wallets, company
-  finance, and the daily economy: production, upkeep, what populations eat, drift and recirculation.
+  finance, and the daily economy: production, upkeep, what populations consume, drift and recirculation.
   Tuning in `data/game_internals.json`, explained in [Tuning the Game](docs/TUNING.md)
 
 **Infrastructure**

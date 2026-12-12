@@ -13,7 +13,11 @@ const USAGE = `Usage: npm run simulate -- [options]
   --days N             days to run (default ${harness.DEFAULT_RUN.days})
   --seed N             random seed (default ${harness.DEFAULT_RUN.seed})
   --galaxy G           default | small | systems,connections,objects (default: default)
-  --build Type[:good]  queue a building on the home world before day 1; repeat for more
+  --world Class        hand the company an unowned world of this class before day 1 (harness only);
+                       repeat for more
+  --build Type[:good][@Class]
+                       queue a building before day 1, on the home world or on the --world of that
+                       class; repeat for more
   --set block.key=V    override a game_internals.json value (V read as JSON, else text); repeat for more
   --json               print the result as JSON instead of the report
   --help               show this
@@ -79,15 +83,21 @@ function parseOverride(text) {
 }
 
 /**
- * Read one `--build Type[:product]`.
+ * Read one `--build Type[:product][@World Class]`.
  * @param {string} text - The option.
- * @returns {{type: string, product?: string}} A build.
+ * @returns {{type: string, product?: string, world?: string}} A build.
  * @example
  * parseBuild('Farm:cotton'); // { type: 'Farm', product: 'cotton' }
+ * parseBuild('Mine@Metal World'); // { type: 'Mine', world: 'Metal World' }
  */
 function parseBuild(text) {
-  const [type, product] = text.split(':');
-  return product ? { type, product } : { type };
+  const at = text.indexOf('@');
+  const [type, product] = (at === -1 ? text : text.slice(0, at)).split(':');
+  const build = product ? { type, product } : { type };
+  if (at !== -1) {
+    build.world = text.slice(at + 1);
+  }
+  return build;
 }
 
 /**
@@ -105,6 +115,7 @@ function parseCommandLine(argv) {
       days: { type: 'string' },
       seed: { type: 'string' },
       galaxy: { type: 'string' },
+      world: { type: 'string', multiple: true },
       build: { type: 'string', multiple: true },
       set: { type: 'string', multiple: true },
       json: { type: 'boolean' },
@@ -119,6 +130,7 @@ function parseCommandLine(argv) {
   if (days !== undefined) options.days = days;
   if (seed !== undefined) options.seed = seed;
   if (galaxy !== undefined) options.galaxy = galaxy;
+  options.worlds = values.world || [];
   options.builds = (values.build || []).map(parseBuild);
   options.overrides = Object.fromEntries((values.set || []).map(parseOverride));
   return { help: Boolean(values.help), json: Boolean(values.json), options };

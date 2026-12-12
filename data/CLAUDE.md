@@ -38,7 +38,9 @@ here.** Older language-independent keys (`starting_credits`, `food_per_person`,
 
 The `buildings` block sets each world's building limit (M1.5). The `production`, `demand`, `drift` and `recirculation` blocks drive the daily economy (M1.4), and
 `moneyGrowth` sets how new money follows production sales (M1.6, D-54); `demand.basket`
-is keyed by good ids from goods.json, like the other content ids below.
+is keyed by good ids from goods.json, like the other content ids below, and holds finished goods only (populations
+consume them; planets feed themselves, so raw goods never belong in it). `pricing.stockCapMultiple` is where a
+market stops buying (M1.7).
 
 The `money` block sets every balance a new game starts with besides the player's `starting_credits` and
 the company's `start.companyCash`. All of them are endowed through `src/economy/money.js`, so the audit

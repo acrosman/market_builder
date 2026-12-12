@@ -1,7 +1,8 @@
 /**
  * What the balance harness measures, day by day, and the summary it reports:
  * - payback per building: each instance's cost against its average daily net (revenue less upkeep), with its
- *   copy number among buildings of its type on its world, so second and third copies can be compared
+ *   copy number among buildings of its type on its world, so second and third copies can be compared, and
+ *   the days its market ended full (the stock cap, D-79), when it could sell no more
  * - income per company-owned world: revenue, upkeep, net, wallet, and the new money it was paid
  * - prices of the basket goods and the scenario's products: on the home world, and the mean across markets
  * - money by kind of holder (player, companies, worlds, bank, galaxy): start, end, low and high
@@ -111,10 +112,15 @@ function createTracker(scenario) {
       const key = `${summary.worldId}:${entry.buildingId}`;
       if (!buildings.has(key)) {
         buildings.set(key, { worldId: summary.worldId, worldName: summary.worldName, buildingId: entry.buildingId,
-          type: entry.buildingType, products: new Set(), revenue: 0, upkeep: 0, made: 0, capacity: 0, nets: [] });
+          type: entry.buildingType, products: new Set(), revenue: 0, upkeep: 0, made: 0, capacity: 0, fullDays: 0,
+          producer: false, nets: [] });
       }
       const record = buildings.get(key);
-      if (entry.product) record.products.add(entry.product);
+      if (entry.product) {
+        record.products.add(entry.product);
+        record.producer = true;
+      }
+      if (entry.full) record.fullDays += 1;
       record.revenue += entry.revenue;
       record.upkeep += entry.upkeep;
       record.made += entry.made;
@@ -193,6 +199,7 @@ function createTracker(scenario) {
           upkeep: record.upkeep,
           net: record.revenue - record.upkeep,
           sellThrough: record.capacity > 0 ? Math.round((record.made / record.capacity) * 100) / 100 : null,
+          fullDays: record.producer ? record.fullDays : null,
           dailyNet,
           lateDailyNet: mean(record.nets.slice(-LATE_WINDOW_DAYS)),
           paybackDays: cost !== null && dailyNet > 0 ? Math.round(cost / dailyNet) : null

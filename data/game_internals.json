@@ -5,11 +5,13 @@
       "_block": "Market pricing (src/pricing.js). A market quotes one flat unit price per transaction, from its stock before the trade; the price moves after the trade. See docs/TUNING.md and docs/DYNAMIC_PRICING.md.",
       "idealStockFloor": "Units, above 0. The lowest stock level any market aims for, whatever its productivity. Price depends on stock against this level, so raising the floor makes goods a world cannot produce dearer and steadier. It also sets their trade limit (tradeLimitShare x this, at least 1): at 5 that is 1 unit per transaction. Range 5-50. Values of 0 or below are ignored and the default (5) is used.",
       "tradeLimitShare": "Fraction of ideal stock (0-1). The most one transaction may trade, as a share of the market's ideal stock, at least 1 unit. Larger orders take several transactions, each at the price the last one left. Range 0.05-0.15. Above about 0.2, buying a good and selling it straight back stops losing money and can pay, because one trade moves the price too far. Values outside (0, 1] are ignored and the default (0.1) is used.",
-      "importPremium": "Multiple of a good's base value (1 or more). What one unit costs when construction imports it from the wider galaxy because the local market can't supply it, rounded up to whole credits. Range 1.25-2. At 1 importing would cost no more than buying locally, so building far from supply would carry no penalty; much above 2 makes building away from supply worlds hard. Values below 1 are ignored and the default (1.5) is used."
+      "importPremium": "Multiple of a good's base value (1 or more). What one unit costs when construction imports it from the wider galaxy because the local market can't supply it, rounded up to whole credits. Range 1.25-2. At 1 importing would cost no more than buying locally, so building far from supply would carry no penalty; much above 2 makes building away from supply worlds hard. Values below 1 are ignored and the default (1.5) is used.",
+      "stockCapMultiple": "Multiple of ideal stock (1 or more). A market buys no more of a good once its stock reaches this many times its ideal stock (D-79): producers there make nothing more (they still pay wages and energy) and traders can't sell it there. Raw goods have no other way out until factories, so this sets how much a world's market absorbs. Range 2-5. Lower makes production stall sooner; higher lets a world's wallet pay for stock that only piles up, at prices near the bottom of the curve. Values below 1 are ignored and the default (3) is used."
     },
     "idealStockFloor": 5,
     "tradeLimitShare": 0.1,
-    "importPremium": 1.5
+    "importPremium": 1.5,
+    "stockCapMultiple": 3
   },
   "galaxy": {
     "comment": {
@@ -73,7 +75,7 @@
   "production": {
     "comment": {
       "_block": "Production buildings (src/economy/production.js, src/economy/worldDay.js). Each day a Farm or Mine makes its product, sells it into its world's market, and its company pays upkeep to that world. See docs/TUNING.md.",
-      "unitsPerRatePoint": "Units per day, more than 0. A building makes its rate (buildings.json `farming` or `mining`) × the world's 0-10 productivity rating in the product's category ÷ 10 × this. At 6 a Farm (rate 10) on a Farm World (food 10) makes 60 wheat a day, close to that world's 66 a day of wheat demand. Range 3-10. Higher floods local markets and pushes prices down; lower makes buildings take longer to pay back. Interacts with demand.basket: output well above demand only lowers prices.",
+      "unitsPerRatePoint": "Units per day, more than 0. A building makes its rate (buildings.json `farming` or `mining`) × the world's 0-10 productivity rating in the product's category ÷ 10 × this. At 6 a Farm (rate 10) on a Farm World (food 10) makes 60 wheat a day. Range 3-10. Higher fills local markets sooner and pushes prices down; lower makes buildings take longer to pay back. Raw goods have no demand and no way out but trade until factories (D-78), so output past what the market absorbs (pricing.stockCapMultiple) is not made.",
       "wagePerStaff": "Credits per staff member per day, 0 or more. A building's daily wage bill is its buildings.json `operationCosts.staff` × this, paid by the company to the world. At 0.05 a Farm (500 staff) pays 25 a day. Range 0.02-0.2. Higher squeezes thin margins into losses; 0 makes staff free.",
       "energyUnitCost": "Credits per energy unit per day, 0 or more. A building's daily energy bill is its `operationCosts.energy` × this, paid to the world. At 1 a Farm (10 energy) pays 10 a day and a Mine (50) pays 50. Range 0.5-3. Mines and Factories are far more energy-hungry than Farms, so this weighs most on them."
     },
@@ -83,20 +85,20 @@
   },
   "demand": {
     "comment": {
-      "_block": "What populations eat each day (src/economy/demand.js). Each world's daily demand for a good is its basket amount × the world's demand scale, max(0, log10(population) − 4): about 6.5 on a Farm World, 5.5 on an Earth-like world, 0 to 0.25 on a Trading Post. See docs/TUNING.md.",
-      "basket": "Units per demand-scale point per day, by good id (goods.json ids, never categories). The goods each world consumes from its market every day; consumption moves no money, since the population buys from its own market. At wheat 10 a Farm World eats about 66 wheat a day. Wheat and water only until factories arrive in M2 (D-51). Raising an amount raises that good's price everywhere and lets more production sell; adding a good gives it demand on every world.",
-      "idealStockDays": "Days of demand, more than 0. A market's ideal stock of a basket good is at least this many days of its demand (the productivity term and pricing.idealStockFloor still apply). At 10 a Farm World aims to hold about 660 wheat. Range 5-20. Higher makes markets hold more, so prices react more slowly to production and consumption."
+      "_block": "What populations consume each day (src/economy/demand.js). Each world's daily demand for a good is its basket amount × the world's demand scale, max(0, log10(population) − 4): about 6.5 on a Farm World, 5.5 on an Earth-like world, 0 to 0.25 on a Trading Post. See docs/TUNING.md.",
+      "basket": "Units per demand-scale point per day, by good id (goods.json ids, never categories). The finished goods each world consumes from its market every day (D-59); consumption moves no money, since the population buys from its own market. Raw goods never belong here: planets feed themselves. Until factories (M2) these goods reach a market only through drift, paid from the world's wallet to the galaxy. At bread 2 a Farm World consumes about 13 bread a day. Provisional amounts until M2's tuning (D-77). Raising an amount raises that good's price everywhere and what wallets spend on it; adding a good gives it demand on every world.",
+      "idealStockDays": "Days of demand, more than 0. A market's ideal stock of a basket good is at least this many days of its demand (the productivity term and pricing.idealStockFloor still apply). At 10 a Farm World aims to hold about 130 bread. Range 5-20. Higher makes markets hold more, so prices react more slowly to production and consumption."
     },
     "basket": {
-      "wheat": 10,
-      "water": 5
+      "bread": 2,
+      "clothing": 0.5
     },
     "idealStockDays": 10
   },
   "drift": {
     "comment": {
-      "_block": "Off-map trade (src/economy/worldDay.js), the edge of the simulation (#53). Each day each market trades part of the gap between its stock and its ideal stock with the galaxy, at the market's own prices (the galaxy trades like an outside trader, through quote()): the world's wallet pays the market's sell price for goods brought in, and the galaxy pays the market's buy price for surplus taken away. Without it, a market that was bought out or flooded never recovers. See docs/TUNING.md.",
-      "rate": "Share of the gap per day, more than 0 and at most 1. At 0.25 a market 100 units short gets 25 back the next day. Range 0.1-0.5. Lower lets a player's production move prices further and for longer (at 0.05 a second Farm lowered total profit in the planning arithmetic); higher pins every price near its ideal and makes production matter less."
+      "_block": "Off-map supply (src/economy/worldDay.js), the edge of the simulation (#53). Each day each market short of a good brings in part of the gap below its ideal stock from the galaxy, at the market's own price (the galaxy trades like an outside trader, through quote()); the world's wallet pays. This is how populations get the finished goods they consume until factories exist. Drift never takes a surplus away: raw goods leave a world only through trade, a factory or retail (D-78), and a full market stops buying (pricing.stockCapMultiple). See docs/TUNING.md.",
+      "rate": "Share of the gap per day, more than 0 and at most 1. At 0.25 a market 100 units short gets 25 the next day. Range 0.1-0.5. Lower lets a bought-out market stay short, and dear, for longer; higher pins short goods near their ideal price."
     },
     "rate": 0.25
   },
@@ -109,7 +111,7 @@
   },
   "moneyGrowth": {
     "comment": {
-      "_block": "How the money supply grows (src/economy/moneyGrowth.js, D-54, D-74, D-76). Each day the galaxy is endowed the day's new money and pays it straight on to every world whose buildings sold production into its market: salesShare x those sales, at most worldDailyCapShare x its healthy wallet. The galaxy's own balance is unchanged, so recirculation is unaffected. Busy worlds become richer markets, the money supply grows with the economy, and a world with no production gets none. Profits companies take out of wallets come back this way. Values are provisional until the M1.7 tuning pass (D-75). See docs/TUNING.md.",
+      "_block": "How the money supply grows (src/economy/moneyGrowth.js, D-54, D-74, D-76). Each day the galaxy is endowed the day's new money and pays it straight on to every world whose buildings sold production into its market: salesShare x those sales, at most worldDailyCapShare x its healthy wallet. The galaxy's own balance is unchanged, so recirculation is unaffected. Busy worlds become richer markets, the money supply grows with the economy, and a world with no production gets none. Profits companies take out of wallets come back this way. Values are provisional (D-75): until raw goods have a buyer (D-78), production barely sells, so they can't be tuned yet (D-83). See docs/TUNING.md.",
       "salesShare": "Fraction of a day's production sales created as new money, 0 or more. At 0.25 a Farm selling 220 credits of wheat adds 55 credits to its world's wallet. 0 fixes the money supply, so wallets drain as companies profit; around a building's profit margin keeps its world's wallet about level; above 1 creates more money than was spent. Range 0-1.",
       "worldDailyCapShare": "Fraction of a world's healthy wallet (money.walletPerDemandScale), 0 or more: the most new money one world gets in a day, whatever it sold. At 0.02 a Farm World (healthy about 52,000) gets at most about 1,040 a day and a Trading Post (about 1,500) at most 30. Credits over the cap are not created. Lower keeps busy worlds from running away from the rest; 0 turns growth off. Range 0.005-0.05."
     },

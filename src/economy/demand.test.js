@@ -10,7 +10,7 @@ function worldOf(current) {
   return { population: { current } };
 }
 
-describe('demand (M1.4, D-51)', () => {
+describe('demand (M1.4; finished goods since M1.7, D-59, D-77)', () => {
   describe('getDemandTuning', () => {
     test('the shipped file matches the defaults', () => {
       expect(getDemandTuning(loadInternals())).toEqual(DEFAULT_DEMAND_TUNING);
@@ -25,23 +25,30 @@ describe('demand (M1.4, D-51)', () => {
 
   describe('dailyDemand', () => {
     test('is the basket amount times the log-scale demand of the population', () => {
-      // 10^10.5 people: scale 6.5, so 65 wheat and 32.5 water.
+      // 10^10.5 people: scale 6.5, so 13 bread and 3.25 clothing.
       const world = worldOf(10 ** 10.5);
-      expect(dailyDemand(world, 'wheat', loadInternals())).toBeCloseTo(65);
-      expect(dailyDemand(world, 'water', loadInternals())).toBeCloseTo(32.5);
+      expect(dailyDemand(world, 'bread', loadInternals())).toBeCloseTo(13);
+      expect(dailyDemand(world, 'clothing', loadInternals())).toBeCloseTo(3.25);
+    });
+
+    test('populations consume finished goods only: raw goods have no demand (D-59)', () => {
+      const world = worldOf(10 ** 10.5);
+      for (const raw of ['wheat', 'water', 'cotton', 'metalOre']) {
+        expect(dailyDemand(world, raw, loadInternals())).toBe(0);
+      }
     });
 
     test('is 0 for goods outside the basket and for small or missing populations', () => {
-      expect(dailyDemand(worldOf(1e10), 'bread', loadInternals())).toBe(0);
-      expect(dailyDemand(worldOf(10000), 'wheat', loadInternals())).toBe(0);
-      expect(dailyDemand({}, 'wheat', loadInternals())).toBe(0);
+      expect(dailyDemand(worldOf(1e10), 'furniture', loadInternals())).toBe(0);
+      expect(dailyDemand(worldOf(10000), 'bread', loadInternals())).toBe(0);
+      expect(dailyDemand({}, 'bread', loadInternals())).toBe(0);
     });
   });
 
   describe('dailyBasket', () => {
     test('rounds to whole units and leaves out goods wanted not at all', () => {
-      expect(dailyBasket(worldOf(10 ** 10.5), loadInternals())).toEqual({ wheat: 65, water: 33 });
-      // Scale 0.04: 0.4 wheat rounds to nothing, and so does 0.2 water.
+      expect(dailyBasket(worldOf(10 ** 10.5), loadInternals())).toEqual({ bread: 13, clothing: 3 });
+      // Scale 0.04: 0.08 bread rounds to nothing, and so does 0.02 clothing.
       expect(dailyBasket(worldOf(11000), loadInternals())).toEqual({});
     });
   });

@@ -455,6 +455,30 @@ player.landedOn = 2;
       expect(stellarObject.marketState.inventory.wheat).toBe(100);
     });
 
+    test('a full market refuses a sale past its stock cap, says how much room is left, and nothing changes (D-79)', () => {
+      const { market, player, stellarObject, money } = createTestMarketSetup();
+      const { pricingContext, marketRoom } = require('./pricing');
+      const ctx = pricingContext(stellarObject, 'wheat', market.getGoodsData(), market.internals);
+      // Leave room for 4 more units.
+      stellarObject.adjustMarketStock('wheat', marketRoom(ctx, 100, market.internals) - 4);
+      const stock = stellarObject.marketState.inventory.wheat;
+      const wallet = stellarObject.getBalance();
+      player.cargo.wheat = 10;
+
+      const result = market.sellGood(player, 1, 'wheat', 10);
+
+      expect(result).toEqual({
+        success: false,
+        reason: 'market_full',
+        message: 'This market is full: it will buy at most 4 more units of that'
+      });
+      expect(player.cargo.wheat).toBe(10);
+      expect(stellarObject.marketState.inventory.wheat).toBe(stock);
+      expect(stellarObject.getBalance()).toBe(wallet);
+      expect(market.sellGood(player, 1, 'wheat', 4).success).toBe(true);
+      expect(money.audit({ all: [player, stellarObject] }).balanced).toBe(true);
+    });
+
     test('a thin wallet lowers what the market pays, but never what it charges (D-40)', () => {
       const { market, stellarObject, money, player } = createTestMarketSetup();
       const fullSell = market.quoteTrade(1, 'wheat', 1, 'sell').unitPrice;
@@ -507,7 +531,7 @@ player.landedOn = 2;
     test('a trade over the per-transaction limit is refused with the limit', () => {
       const { market, player, stellarObject } = createTestMarketSetup();
       const { pricingContext, tradeLimit } = require('./pricing');
-      // The population's wheat demand sets ideal stock, and the limit with it (M1.4).
+      // Ideal stock sets the limit.
       const limit = tradeLimit(pricingContext(stellarObject, 'wheat', market.getGoodsData(), market.internals),
         market.internals);
       // Keep the stock above the limit so the limit, not the stock, refuses the trade.
