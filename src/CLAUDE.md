@@ -182,10 +182,12 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
       `quote()`, the galaxy acting as an outside trader (`drift`, D-56). `tradeWithMarket()` is the one
       chunked trading loop both use. Whole units only; fractions carry on each instance. Nothing runs on
       a world no company owns
-    - `moneyGrowth.js` (M1.6, D-54, D-74): the only new money during play. Each world whose buildings sold
-      production today is endowed `salesShare` × those sales in its wallet (`money_growth`), at most
-      `worldDailyCapShare` × its healthy wallet a day; credits over the cap are never created. It reads the
-      worlds step's `report.worlds`, so it runs right after it
+    - `moneyGrowth.js` (M1.6, D-54, D-74, D-76): the only new money during play. The galaxy is endowed the
+      day's total and pays each world whose buildings sold production today `salesShare` × those sales, at
+      most `worldDailyCapShare` × its healthy wallet a day (`money_growth` for both); credits over the cap are
+      never created. New money passes through the galaxy so it can be routed differently later (D-76); the
+      galaxy's balance ends the step unchanged. It reads the worlds step's `report.worlds`, so it runs right
+      after it
     - `recirculation.js`: `rate` × the galaxy's gap to its target moved to or from wallets, split by healthy
       wallet (`recirculation`). It creates no money
     - Tuning: the `production`, `demand`, `drift`, `recirculation` and `moneyGrowth` blocks of

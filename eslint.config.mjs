@@ -11,7 +11,8 @@ import globals from 'globals';
  */
 export default defineConfig([
   {
-    ignores: ['coverage/**', 'node_modules/**', 'saves/**']
+    // .claude/ is local and gitignored (working notes and scripts), never part of the project.
+    ignores: ['coverage/**', 'node_modules/**', 'saves/**', '.claude/**']
   },
   js.configs.recommended,
   {

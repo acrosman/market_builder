@@ -51,8 +51,8 @@ function runWorldsStep({ game, report }) {
 }
 
 /**
- * Endow new money in the wallets of worlds whose buildings sold production today, from the worlds step's
- * summaries (`report.worlds`). Runs after the worlds step.
+ * Grow the money supply through the galaxy and pay it to the worlds whose buildings sold production today,
+ * from the worlds step's summaries (`report.worlds`). Runs after the worlds step.
  * @param {Object} context - Daily cycle context.
  * @param {Object} context.game - The game.
  * @param {Object} context.report - The day's report, read from (`worlds`) and added to (`growth`).
@@ -65,7 +65,8 @@ function runMoneyGrowthStep({ game, report }) {
     world: game.findStellarObject(summary.worldId),
     sales: summary.revenue
   }));
-  report.growth = runMoneyGrowth({ money: game.getMoney(), sales, internals: game.getInternals() });
+  report.growth = runMoneyGrowth({ money: game.getMoney(), galaxy: game.getGalaxy(), sales,
+    internals: game.getInternals() });
 }
 
 /**

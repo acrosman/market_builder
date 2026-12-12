@@ -167,9 +167,10 @@ that is `moneyGrowth`.
 
 ## Money growth (`moneyGrowth`)
 
-How the money supply grows with the economy (decisions D-54, D-74). Each day every world whose buildings sold
-production into its market gets new credits in its wallet: `salesShare` × those sales, at most
-`worldDailyCapShare` × its healthy wallet. Profits companies take out of wallets come back where the activity
+How the money supply grows with the economy (decisions D-54, D-74, D-76). Each day the galaxy is given the
+day's new money and pays it straight on to every world whose buildings sold production into its market:
+`salesShare` × those sales, at most `worldDailyCapShare` × its healthy wallet. The galaxy's own balance doesn't
+change, so recirculation is unaffected. Profits companies take out of wallets come back where the activity
 is, so busy worlds become richer markets; a world with no production gets nothing. Both values are
 provisional until the M1.7 tuning pass (D-75); `npm run simulate` shows their effect.
 
