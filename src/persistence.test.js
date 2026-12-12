@@ -138,7 +138,7 @@ describe('persistence', () => {
 
       expect(homeWorldId).not.toBeNull();
       expect(loaded.getPlayer().corporation.getHomeWorldId()).toBe(homeWorldId);
-      expect(loaded.findStellarObject(homeWorldId).buildings).toEqual({ Farm: { count: 1 } });
+      expect(loaded.findStellarObject(homeWorldId).buildings).toEqual({ Farm: { count: 1, product: 'wheat' } });
     });
 
     test('a field added to a class later round-trips without being listed (#39)', () => {

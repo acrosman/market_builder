@@ -145,15 +145,28 @@
   }
 
   /**
-   * Show what happened while an action spent time: each notice (such as construction finishing) in the
-   * console. Day reports carry no events yet; daily and weekly summaries arrive in M1.8.
-   * @param {{notices?: Object[]}} result - An action result from the main process.
+   * Show what happened while an action spent time: each notice (such as construction finishing), then one line
+   * for each day that ended, with what the player's worlds earned and paid (D-52). Days on which the player
+   * has no buildings running print nothing. The weekly summary arrives in M1.8.
+   * @param {{notices?: Object[], days?: Object[]}} result - An action result from the main process.
    * @example
    * _showTimeReport(jumpResult);
    */
   function _showTimeReport(result) {
     (result?.notices || []).forEach((notice) => {
       _addMessage(`message:time.notices.${notice.type}`, notice);
+    });
+    (result?.days || []).forEach((day) => {
+      if (!day?.player || day.player.buildings <= 0) {
+        return;
+      }
+      _addMessage('message:time.day_summary', {
+        dayOfWeek: day.dayOfWeek,
+        week: day.week,
+        revenue: day.player.revenue,
+        upkeep: day.player.upkeep,
+        net: day.player.net
+      });
     });
   }
 
@@ -308,11 +321,15 @@
    * Request construction of a building at current local object.
    * @param {string} buildingType - Building type to construct.
    * @param {string} [buildingLabel=buildingType] - Display name for the request message.
+   * @param {string} [product] - What a production building will make (D-50); the main process picks the
+   *   building's first product when omitted.
+   * @example
+   * navigationHandlers.handleBuild('Farm', 'Farm', 'cotton');
    */
-  function handleBuild(buildingType, buildingLabel = buildingType) {
+  function handleBuild(buildingType, buildingLabel = buildingType, product) {
     _addMessage('message:navigation.build_request', { buildingType: buildingLabel });
     _startAction();
-    _api.send('construct-building', buildingType);
+    _api.send('construct-building', product ? { buildingType, product } : buildingType);
   }
 
   /**

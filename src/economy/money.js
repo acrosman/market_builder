@@ -26,7 +26,15 @@ const REASONS = Object.freeze({
   CONSTRUCTION_IMPORT: 'construction_import',
   LOAN_DRAWN: 'loan_drawn',
   LOAN_REPAYMENT: 'loan_repayment',
-  OWNER_INVESTMENT: 'owner_investment'
+  OWNER_INVESTMENT: 'owner_investment',
+  // M1.4: the daily cycle (src/economy/worldDay.js, src/economy/recirculation.js)
+  PRODUCTION_SALE: 'production_sale',
+  UPKEEP: 'upkeep',
+  UPKEEP_GOODS: 'upkeep_goods',
+  UPKEEP_IMPORT: 'upkeep_import',
+  DRIFT: 'drift',
+  RECIRCULATION: 'recirculation',
+  GALAXY_GROWTH: 'galaxy_growth'
 });
 
 const KNOWN_REASONS = new Set(Object.values(REASONS));

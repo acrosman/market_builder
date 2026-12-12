@@ -19,6 +19,9 @@ The backend game logic runs in Electron's main process. Module-level detail for 
 - **game.js** - `Game` class: the universe, player, NPCs, corporations, the tick clock and the event bus. All
   state is reached through accessor methods. Delegates movement, passengers and save/load to the modules below
 - **navigation.js** - Take off, jump, dock and land. Each action advances game time
+- **construction.js** - Building at the player's current world, and choosing what a Farm or Mine makes
+- **time/** - The calendar (days and weeks from the tick clock), the clock that advances time, and the daily
+  cycle that runs the day's business in a fixed order
 - **passengers.js** - Loading passengers from a world's population and unloading them elsewhere
 - **persistence.js** - Saving and loading games. Saves carry a version, and older saves are refused
 - **serialization.js** - `toJSON()` / `fromJSON()` helpers used by every saved class
@@ -37,9 +40,12 @@ The backend game logic runs in Electron's main process. Module-level detail for 
 - **galaxy.js** - New galaxy defaults and checks on the counts a player enters
 - **startingPackage.js** - What a new company starts with: cash, and a home Farm World with a Farm
 - **stellarObject.js** - `StellarObject`: planets, stations and asteroids, with population, buildings,
-  construction and market stock. Updates itself on every tick
+  construction and market stock. Grows and builds on every tick, and runs its economy once a day
 - **market.js** - `Market`: stocks markets at game start and carries out trades
 - **pricing.js** - Every price in the game, as pure functions. See [Dynamic Pricing System](docs/DYNAMIC_PRICING.md)
+- **economy/** - Closed money (`money.js` is the only code that changes a balance), world wallets, company
+  finance, and the daily economy: production, upkeep, what populations eat, drift and recirculation.
+  Tuning in `data/game_internals.json`, explained in [Tuning the Game](docs/TUNING.md)
 
 **Infrastructure**
 
@@ -188,6 +194,8 @@ The game uses a configurable data directory system to support multiple languages
   - `label` - Name shown to players
   - `buildable` - Whether players can build it. Only Farm, Mine and Factory are buildable for now; the others
     wait until they have an effect
+  - `products` - What a production building can be set to make: a Farm grows wheat, water, yeast, cotton or
+    wood, a Mine makes metal ore. Each makes its product every day and sells it into its world's market
   - `value` - Base value of the building
   - `image` - Path to building image
   - Storage, energy, shields, and weapon capabilities

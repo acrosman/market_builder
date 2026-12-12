@@ -707,8 +707,11 @@ function registerIpcHandlers(dependencies) {
     return currentGame.getBuildableBuildingsForCurrentObject();
   });
 
-  // IPC: Attempt building construction at current location.
-  ipcMain.on('construct-building', (event, buildingType) => {
+  // IPC: Attempt building construction at current location. Takes a building type, or
+  // `{ buildingType, product }` to choose what a production building will make (D-50).
+  ipcMain.on('construct-building', (event, request) => {
+    const buildingType = typeof request === 'string' ? request : request?.buildingType;
+    const product = typeof request === 'string' ? undefined : request?.product;
     const currentGame = getCurrentGame();
     if (!currentGame) {
       event.reply('build-result', {
@@ -724,8 +727,30 @@ function registerIpcHandlers(dependencies) {
       return;
     }
 
-    const result = currentGame.buildBuildingAtCurrentObject(buildingType);
+    const result = currentGame.buildBuildingAtCurrentObject(buildingType, product);
     event.reply('build-result', result);
+  });
+
+  // IPC: Set what a built production building at the current location makes, from the next day (D-50).
+  ipcMain.handle('set-building-product', (event, request = {}) => {
+    const currentGame = getCurrentGame();
+    if (!currentGame) {
+      return { success: false, reason: getMessageText('errors.no_active_game', {}, 'No active game') };
+    }
+    const { buildingType, product } = request || {};
+    if (typeof buildingType !== 'string' || typeof product !== 'string') {
+      return {
+        success: false,
+        reason: getMessageText('construction.reasons.product_invalid_product', { buildingType: String(buildingType) },
+          'That building cannot make that')
+      };
+    }
+    try {
+      return currentGame.setBuildingProductAtCurrentObject(buildingType, product);
+    } catch (error) {
+      logger.error('Error setting building product:', error);
+      return { success: false, reason: getMessageText('construction.product_error', {}, 'Unable to change what it makes') };
+    }
   });
 
   // IPC: Price an order at a stellar object without carrying it out.

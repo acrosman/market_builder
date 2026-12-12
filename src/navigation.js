@@ -177,10 +177,12 @@ function dockAtStation(game, objectId) {
   // Advance game time by 1 tick
   const time = game.advanceTicks(1, 'dock');
 
+  // The object as the location state describes it, with its buildingSummary for the properties panel.
+  const locationState = game.getCurrentLocationState();
   return {
     success: true,
-    locationState: game.getCurrentLocationState(),
-    dockedObject: object,
+    locationState,
+    dockedObject: locationState.objects.find(obj => obj.id === objectId),
     ...timeReport(time)
   };
 }
@@ -229,10 +231,12 @@ function landOnPlanet(game, objectId) {
   // Advance game time by 1 tick
   const time = game.advanceTicks(1, 'land');
 
+  // The object as the location state describes it, with its buildingSummary for the properties panel.
+  const locationState = game.getCurrentLocationState();
   return {
     success: true,
-    locationState: game.getCurrentLocationState(),
-    landedObject: object,
+    locationState,
+    landedObject: locationState.objects.find(obj => obj.id === objectId),
     ...timeReport(time)
   };
 }

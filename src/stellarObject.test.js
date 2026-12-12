@@ -499,7 +499,7 @@ describe('StellarObject', () => {
       const creditsBefore = obj.buildingCredits;
 
       expect(obj.grantBuilding('Farm', realBuildings)).toBe(true);
-      expect(obj.buildings).toEqual({ Farm: { count: 1 } });
+      expect(obj.buildings).toEqual({ Farm: { count: 1, product: 'wheat' } });
       expect(obj.buildingsUnderConstruction).toEqual([]);
       expect(obj.buildingCredits).toBe(creditsBefore);
     });
@@ -517,14 +517,15 @@ describe('StellarObject', () => {
 
       obj.buildingLimit = 2;
       expect(obj.grantBuilding('Factory', realBuildings)).toBe(false);
-      expect(obj.buildings).toEqual({ Farm: { count: 1 } });
+      expect(obj.buildings).toEqual({ Farm: { count: 1, product: 'wheat' } });
     });
 
     test('a granted building counts as built, like one that finished construction', () => {
       const granted = new StellarObject(1, 'Planet', 'Earth-like', 5, mockTypeDetails, 'Granted');
       const constructed = new StellarObject(2, 'Planet', 'Earth-like', 5, mockTypeDetails, 'Constructed');
       granted.grantBuilding('Farm', realBuildings);
-      constructed.buildingsUnderConstruction = [{ type: 'Farm', ticksRemaining: 1 }];
+      // Construction queues the product it was ordered with (D-50); a granted Farm takes the first.
+      constructed.buildingsUnderConstruction = [{ type: 'Farm', ticksRemaining: 1, product: 'wheat' }];
       constructed.onTick({ ticks: 1, delta: 1 });
 
       expect(granted.buildings).toEqual(constructed.buildings);
@@ -584,7 +585,7 @@ describe('StellarObject', () => {
       const result = obj.constructBuilding('Mine', mockBuildingsData, payment, pricing);
 
       expect(result).toEqual({
-        success: true, buildingType: 'Mine', buildingLabel: 'Mine', ticksRemaining: 10, goodsCost: 600, importCost: 0, totalCost: 1100
+        success: true, buildingType: 'Mine', buildingLabel: 'Mine', product: null, ticksRemaining: 10, goodsCost: 600, importCost: 0, totalCost: 1100
       });
       expect(obj.buildingsUnderConstruction).toEqual([{ type: 'Mine', label: 'Mine', ticksRemaining: 10 }]);
       expect(company.getBalance()).toBe(50);

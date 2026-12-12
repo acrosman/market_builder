@@ -24,6 +24,7 @@ const MAX_SELL_RATIO = 0.8;
 
 /** Used when `game_internals.json` has no `pricing` block. Keep in step with that file. */
 const { walletFactor } = require('./economy/wallets');
+const { dailyDemand, getDemandTuning } = require('./economy/demand');
 
 const DEFAULT_PRICING_TUNING = Object.freeze({
   idealStockFloor: 5,
@@ -100,7 +101,9 @@ function productionFactorFor(good, productivityModifier) {
 
 /**
  * Everything about a world and good that a price depends on, apart from the stock level.
- * @param {Object} stellarObject - World with `productivityModifiers`.
+ * Ideal stock is the largest of the productivity term, `demand.idealStockDays` days of the population's
+ * daily demand for the good (basket goods only), and `pricing.idealStockFloor`.
+ * @param {Object} stellarObject - World with `productivityModifiers` and `population`.
  * @param {string} goodName - Good id.
  * @param {Object} goodsData - Parsed goods.json.
  * @param {Object} [internals={}] - Parsed game_internals.json.
@@ -115,10 +118,11 @@ function pricingContext(stellarObject, goodName, goodsData, internals = {}) {
 
   const productivityModifier = stellarObject?.productivityModifiers?.[good.category] || 0;
   const { idealStockFloor } = getPricingTuning(internals);
+  const demandIdealStock = getDemandTuning(internals).idealStockDays * dailyDemand(stellarObject, goodName, internals);
 
   return {
     base: good.value,
-    idealStock: Math.max(productivityIdealStock(good, productivityModifier), idealStockFloor),
+    idealStock: Math.max(productivityIdealStock(good, productivityModifier), demandIdealStock, idealStockFloor),
     productionFactor: productionFactorFor(good, productivityModifier),
     // A thin wallet lowers what the market pays sellers (D-40). Always <= 1, which round trips rely on.
     walletFactor: walletFactor(stellarObject, internals)
@@ -301,7 +305,11 @@ function quotePurchase(stellarObject, goods, goodsData, internals = {}) {
   // Price against a copy of the stock, so each transaction sees what the last one left.
   const inventory = { ...(stellarObject?.marketState?.inventory || {}) };
   const hasMarket = Boolean(stellarObject?.marketState);
-  const scratchWorld = { productivityModifiers: stellarObject?.productivityModifiers, marketState: { inventory } };
+  const scratchWorld = {
+    productivityModifiers: stellarObject?.productivityModifiers,
+    population: stellarObject?.population,
+    marketState: { inventory }
+  };
   const purchases = [];
   let localTotal = 0;
   let importTotal = 0;

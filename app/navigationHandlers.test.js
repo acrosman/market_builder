@@ -254,6 +254,11 @@ describe('navigationHandlers', () => {
       expect(mockContext.addMessage).toHaveBeenCalledWith('message:navigation.build_request', { buildingType: 'Deep Mine' });
       expect(mockApi.send).toHaveBeenCalledWith('construct-building', 'deepMine');
     });
+
+    test('sends the chosen product with the building type (D-50)', () => {
+      navigationHandlers.handleBuild('Farm', 'Farm', 'cotton');
+      expect(mockApi.send).toHaveBeenCalledWith('construct-building', { buildingType: 'Farm', product: 'cotton' });
+    });
   });
 
   describe('offerRouteAndJump', () => {
@@ -938,6 +943,26 @@ describe('navigationHandlers', () => {
       expect(mockContext.addMessage).toHaveBeenCalledWith('message:time.advance_error');
       expect(document.getElementById('advance-until-btn').disabled).toBe(false);
       expect(document.getElementById('game-input').disabled).toBe(false);
+    });
+
+    test('shows one line per day for the player\'s worlds, skipping days with no buildings (D-52)', async () => {
+      mockApi.invoke.mockResolvedValue({
+        ...success,
+        mode: 'days',
+        notices: [],
+        days: [
+          { day: 8, dayOfWeek: 1, week: 2, player: { revenue: 240, upkeep: 35, net: 205, buildings: 1 } },
+          { day: 9, dayOfWeek: 2, week: 2, player: { revenue: 0, upkeep: 0, net: 0, buildings: 0 } },
+          { day: 10, dayOfWeek: 3, week: 2 }
+        ]
+      });
+
+      await navigationHandlers.handleAdvance({ mode: 'days', days: 3 });
+
+      const summaries = mockContext.addMessage.mock.calls.filter(([key]) => key === 'message:time.day_summary');
+      expect(summaries).toEqual([
+        ['message:time.day_summary', { dayOfWeek: 1, week: 2, revenue: 240, upkeep: 35, net: 205 }]
+      ]);
     });
 
     test('the time buttons are command buttons', () => {

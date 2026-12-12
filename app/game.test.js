@@ -689,6 +689,24 @@ describe('game.js coordinator', () => {
       expect(consoleDiv.querySelectorAll('.obj-wallet')[1].textContent).toBe('0');
     });
 
+    test('lists each building with what it makes, or None (D-52)', async () => {
+      await loadGameJs();
+      const ctx = window.navigationHandlers.init.mock.calls[0][0];
+      const consoleDiv = document.getElementById('game-console');
+
+      await ctx.displayStellarObjectProperties(createMockStellarObject({
+        buildingSummary: [
+          { type: 'Farm', label: 'Farm', count: 1, product: 'cotton', productLabel: 'Cotton' },
+          { type: 'Warehouse', label: 'Warehouse', count: 1, product: null, productLabel: null }
+        ]
+      }));
+      const lines = [...consoleDiv.querySelectorAll('.obj-buildings')[0].querySelectorAll('.obj-building')];
+      expect(lines.map(line => line.textContent)).toEqual(['Farm, making Cotton', 'Warehouse']);
+
+      await ctx.displayStellarObjectProperties(createMockStellarObject({ buildingSummary: [] }));
+      expect(consoleDiv.querySelectorAll('.obj-buildings')[1].textContent).toBe('None');
+    });
+
     test('hides population section when no population', async () => {
       await loadGameJs();
       const ctx = window.navigationHandlers.init.mock.calls[0][0];

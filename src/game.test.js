@@ -3,7 +3,7 @@ const path = require('path');
 const { Game } = require('./game');
 const { Player } = require('./player');
 const { NPC } = require('./npc');
-const { createTestPlayerData, createTestSettings, createTestUniverse, giveCredits } = require('./testFixtures');
+const { createTestPlayerData, createTestSettings, createTestUniverse, giveCredits, createTestGame } = require('./testFixtures');
 const { REASONS } = require('./economy/money');
 const { Reserve } = require('./economy/reserve');
 const { Corporation } = require('./corporation');
@@ -190,7 +190,7 @@ describe('Game Module', () => {
       expect(corporation.getHomeWorldId()).toBe(3);
       expect(corporation.stellarObjects).toEqual([3]);
       expect(homeWorld.owner).toBe(corporation.name);
-      expect(homeWorld.buildings).toEqual({ Farm: { count: 1 } });
+      expect(homeWorld.buildings).toEqual({ Farm: { count: 1, product: 'wheat' } });
       expect(homeWorld.buildingsUnderConstruction).toEqual([]);
     });
 
@@ -269,8 +269,21 @@ describe('Game Module', () => {
       const state = game.getCurrentLocationState();
 
       expect(state.system).toBe(mockUniverse.systems[1]);
-      expect(state.objects).toEqual([mockUniverse.stellarObjects[1]]);
+      expect(state.objects).toEqual([{ ...mockUniverse.stellarObjects[1], buildingSummary: [] }]);
       expect(Array.isArray(state.npcs)).toBe(true);
+    });
+
+    test('location state names each building and what it makes (D-52)', () => {
+      const realGame = createTestGame();
+      const homeWorld = realGame.findStellarObject(realGame.getPlayer().corporation.getHomeWorldId());
+      realGame.getPlayer().moveTo(homeWorld.location);
+
+      const listed = realGame.getCurrentLocationState().objects.find(obj => obj.id === homeWorld.id);
+
+      expect(listed.buildingSummary).toEqual([
+        { type: 'Farm', label: 'Farm', count: 1, product: 'wheat', productLabel: 'Wheat' }
+      ]);
+      expect(listed.population).toEqual(homeWorld.population);
     });
 
     test('gets player state', () => {
@@ -396,6 +409,32 @@ describe('Game Module', () => {
         expect(result.success).toBe(true);
         expect(result.landedObject.name).toBe('IceAsteroid');
         expect(game.getPlayer().landedOn).toBe(100);
+      });
+
+      test('landing on the home world returns it with its buildings and what they make (#73 hand test)', () => {
+        const game = createTestGame();
+        const homeWorld = game.findStellarObject(game.getPlayer().corporation.getHomeWorldId());
+        game.getPlayer().location = homeWorld.location;
+
+        const result = game.landOnPlanet(homeWorld.id);
+
+        expect(result.success).toBe(true);
+        expect(result.landedObject.id).toBe(homeWorld.id);
+        expect(result.landedObject.buildingSummary).toEqual([
+          expect.objectContaining({ type: 'Farm', count: 1, product: 'wheat', productLabel: 'Wheat' })
+        ]);
+      });
+
+      test('docking returns the station with a building summary', () => {
+        const game = createTestGame();
+        const station = game.getUniverse().stellarObjects.find(obj => obj.type === 'Space Station');
+        game.getPlayer().location = station.location;
+
+        const result = game.dockAtStation(station.id);
+
+        expect(result.success).toBe(true);
+        expect(result.dockedObject.id).toBe(station.id);
+        expect(result.dockedObject.buildingSummary).toEqual([]);
       });
 
       test('landOnPlanet returns error when planet does not exist', () => {
@@ -710,7 +749,8 @@ describe('Game Module', () => {
           {
             goodsData: expect.objectContaining({ refinedMetal: expect.any(Object) }),
             internals: expect.objectContaining({ pricing: expect.any(Object) })
-          }
+          },
+          {}
         );
         expect(object.constructBuilding.mock.calls[0][1]).toEqual(expect.objectContaining({ Mine: expect.any(Object) }));
       });

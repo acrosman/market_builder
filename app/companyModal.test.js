@@ -548,8 +548,90 @@ describe('companyModal', () => {
       await companyModal.openBuildingsModal({ id: 2, name: 'Factory World' }, [mine]);
       document.querySelector('#buildings-list .building-build-btn').click();
 
-      expect(window.navigationHandlers.handleBuild).toHaveBeenCalledWith('Mine', 'Mine');
+      expect(window.navigationHandlers.handleBuild).toHaveBeenCalledWith('Mine', 'Mine', undefined);
       expect(document.getElementById('game-modal').classList.contains('visible')).toBe(false);
+    });
+
+    describe('product picker (D-50)', () => {
+      const farmProducts = [
+        { goodName: 'wheat', label: 'Wheat' },
+        { goodName: 'water', label: 'Water' },
+        { goodName: 'cotton', label: 'Cotton' }
+      ];
+      const newFarm = { ...farm, isBuilt: false, products: farmProducts, product: null };
+      const builtFarm = { ...farm, isBuilt: true, products: farmProducts, product: 'water' };
+      const queuedFarm = { ...farm, isBuilt: false, isUnderConstruction: true, products: farmProducts, product: 'cotton' };
+      const productMine = { ...mine, products: [{ goodName: 'metalOre', label: 'Metal Ore' }], product: null };
+
+      afterEach(() => {
+        delete window.navigationHandlers;
+      });
+
+      test('building a Farm sends the chosen crop', async () => {
+        window.navigationHandlers = { handleBuild: jest.fn() };
+        await companyModal.openBuildingsModal({ id: 2, name: 'Farm World' }, [newFarm]);
+
+        const select = document.querySelector('#buildings-list .building-product-select');
+        expect(document.querySelector('#buildings-list .building-product').classList.contains('hidden')).toBe(false);
+        expect([...select.options].map(option => option.textContent)).toEqual(['Wheat', 'Water', 'Cotton']);
+        expect(select.value).toBe('wheat');
+        expect(select.disabled).toBe(false);
+        expect(document.querySelector('#buildings-list .building-product-btn').classList.contains('hidden')).toBe(true);
+
+        select.value = 'cotton';
+        document.querySelector('#buildings-list .building-build-btn').click();
+        expect(window.navigationHandlers.handleBuild).toHaveBeenCalledWith('Farm', 'Farm', 'cotton');
+      });
+
+      test('without navigation handlers the crop goes in the construct-building request', async () => {
+        await companyModal.openBuildingsModal({ id: 2, name: 'Farm World' }, [newFarm]);
+        document.querySelector('#buildings-list .building-build-btn').click();
+        expect(mockApi.send).toHaveBeenCalledWith('construct-building', { buildingType: 'Farm', product: 'wheat' });
+      });
+
+      test('a built Farm shows its crop and switches it through set-building-product', async () => {
+        mockApi.invoke.mockResolvedValue({ success: true, message: 'Farm at Farm World will make Cotton from tomorrow.' });
+        await companyModal.openBuildingsModal({ id: 2, name: 'Farm World' }, [builtFarm]);
+
+        const select = document.querySelector('#buildings-list .building-product-select');
+        const switchButton = document.querySelector('#buildings-list .building-product-btn');
+        expect(select.value).toBe('water');
+        expect(switchButton.classList.contains('hidden')).toBe(false);
+        expect(switchButton.textContent).toBe('Switch');
+
+        select.value = 'cotton';
+        switchButton.click();
+        await new Promise(process.nextTick);
+
+        expect(mockApi.invoke).toHaveBeenCalledWith('set-building-product', { buildingType: 'Farm', product: 'cotton' });
+        expect(mockContext.addMessage).toHaveBeenCalledWith('Farm at Farm World will make Cotton from tomorrow.');
+        expect(document.getElementById('game-modal').classList.contains('visible')).toBe(false);
+      });
+
+      test('a refused or failed switch is reported in the console', async () => {
+        mockApi.invoke.mockResolvedValueOnce({ success: false, reason: 'Farm can\'t make that.' });
+        await companyModal.switchBuildingProduct('Farm', 'gold');
+        expect(mockContext.addMessage).toHaveBeenLastCalledWith('Farm can\'t make that.');
+
+        mockApi.invoke.mockRejectedValueOnce(new Error('ipc down'));
+        await companyModal.switchBuildingProduct('Farm', 'cotton');
+        expect(mockContext.addMessage).toHaveBeenLastCalledWith('Unable to change what it makes right now.');
+      });
+
+      test('the crop is fixed while queued, and a one-product building shows what it makes', async () => {
+        await companyModal.openBuildingsModal({ id: 2, name: 'Farm World' }, [queuedFarm, productMine]);
+        const [queuedSelect, mineSelect] = document.querySelectorAll('#buildings-list .building-product-select');
+
+        expect(queuedSelect.value).toBe('cotton');
+        expect(queuedSelect.disabled).toBe(true);
+        expect(mineSelect.value).toBe('metalOre');
+        expect(mineSelect.disabled).toBe(true);
+      });
+
+      test('a building that makes nothing has no picker', async () => {
+        await companyModal.openBuildingsModal({ id: 2, name: 'Factory World' }, [mine]);
+        expect(document.querySelector('#buildings-list .building-product').classList.contains('hidden')).toBe(true);
+      });
     });
 
     test('falls back to construct-building IPC without navigation handlers', async () => {

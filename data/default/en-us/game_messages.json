@@ -122,6 +122,7 @@
     "advanced": "{days} day(s) passed. It is now Day {dayOfWeek}, Week {week}.",
     "advance_failed": "Unable to pass time: {reason}",
     "advance_error": "Unable to pass time right now.",
+    "day_summary": "Day {dayOfWeek} · Week {week}: your worlds earned {revenue} cr in sales and paid {upkeep} cr in upkeep (net {net} cr).",
     "reasons": {
       "invalid_days": "Choose between 1 and {cap} days.",
       "invalid_mode": "That is not a way to pass time."
@@ -237,6 +238,8 @@
     "route_confirm_prompt": "Plot route to System {destinationId} ({jumps} jumps, {cost} ticks) and start jump sequence?"
   },
   "construction": {
+    "product_set": "{buildingType} at {objectName} will make {productLabel} from tomorrow.",
+    "product_error": "Unable to change what it makes right now.",
     "reasons": {
       "unknown_building_type": "Unknown building type",
       "unsupported_building": "{buildingType} is not supported here",
@@ -246,7 +249,10 @@
       "building_limit_reached": "Building limit reached or cannot construct building",
       "not_docked_or_landed": "You must be docked or landed to build",
       "not_controlled": "You do not control this stellar object",
-      "no_active_game": "No active game"
+      "no_active_game": "No active game",
+      "invalid_product": "{buildingType} can't make that.",
+      "product_not_built": "There is no {buildingType} here to change.",
+      "product_invalid_product": "{buildingType} can't make that."
     },
     "menu": {
       "modal_title": "Buildings",
@@ -262,6 +268,8 @@
       "cost_goods_total": "{credits} cr, {goods} (about {goodsTotal} cr here)",
       "cost_goods_imported": "{credits} cr, {goods} (about {goodsTotal} cr, {importTotal} cr of it imported)",
       "cost_goods_unavailable": "{credits} cr, {goods} (price unknown)",
+      "product_label": "Makes:",
+      "change_product": "Switch",
       "no_benefits": "No direct production bonuses",
       "benefits": {
         "storage": "Storage +{amount}",
@@ -371,6 +379,8 @@
     "growth_rate": "Growth Rate:",
     "building_limit": "Building Limit:",
     "buildings": "Buildings:",
+    "building_entry": "{label}",
+    "building_making": "{label}, making {productLabel}",
     "under_construction": "Under Construction:",
     "capabilities": "Capabilities:",
     "fighters": "Fighters:",

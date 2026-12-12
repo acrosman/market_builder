@@ -4,7 +4,7 @@ const { createTestGame } = require('../testFixtures');
 describe('daily cycle', () => {
   test('the steps run in the roadmap order', () => {
     expect(DAILY_STEPS.map((step) => step.name))
-      .toEqual(['worlds', 'interest', 'solvency', 'rivals', 'leaderboard', 'summaries']);
+      .toEqual(['worlds', 'recirculation', 'interest', 'solvency', 'rivals', 'leaderboard', 'summaries']);
   });
 
   test('runs every step once, in order, with the game, the day and the report', () => {
@@ -26,9 +26,9 @@ describe('daily cycle', () => {
 
   test('reports the day, its week and whether the week ended', () => {
     const game = createTestGame();
-    expect(runDailyCycle(game, 6)).toEqual({ day: 6, week: 1, weekEnded: false, events: [] });
-    expect(runDailyCycle(game, 7)).toEqual({ day: 7, week: 1, weekEnded: true, events: [] });
-    expect(runDailyCycle(game, 8)).toEqual({ day: 8, week: 2, weekEnded: false, events: [] });
+    expect(runDailyCycle(game, 6)).toEqual(expect.objectContaining({ day: 6, week: 1, weekEnded: false, events: [] }));
+    expect(runDailyCycle(game, 7)).toEqual(expect.objectContaining({ day: 7, week: 1, weekEnded: true, events: [] }));
+    expect(runDailyCycle(game, 8)).toEqual(expect.objectContaining({ day: 8, week: 2, weekEnded: false, events: [] }));
   });
 
   test('a step that throws stops the cycle and reaches the caller', () => {

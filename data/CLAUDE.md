@@ -19,6 +19,8 @@ To support new languages/variants, copy entire `data/default/en-us/` directory a
     category such as `metal` or `food`. Build-cost goods are whole units, 20 or fewer per good.
   - Every building has a `label` (the name players see) and a `buildable` flag. Only buildings that do
     something are `true`; the rest stay `false` until they have an effect.
+  - `products` lists what a production building can be set to make (D-50): real **raw** good ids. Every
+    buildable building with a `farming` or `mining` rate has at least one (Farm: five crops; Mine: metalOre).
 - Every `image` path in ships.json and buildings.json exists.
 
 ## game_internals.json
@@ -29,6 +31,9 @@ To support new languages/variants, copy entire `data/default/en-us/` directory a
 here.** Older language-independent keys (`starting_credits`, `food_per_person`,
 `population_growth_divisor`, the non-text parts of `starting_system`) still live in
 `game_settings.json` until a PR moves them along with their readers; the TODO is in `src/internals.js`.
+
+The `production`, `demand`, `drift` and `recirculation` blocks drive the daily economy (M1.4); `demand.basket`
+is keyed by good ids from goods.json, like the other content ids below.
 
 The `money` block sets every balance a new game starts with besides the player's `starting_credits` and
 the company's `start.companyCash`. All of them are endowed through `src/economy/money.js`, so the audit

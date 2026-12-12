@@ -83,6 +83,26 @@ describe('pricing', () => {
       expect(ctx).toEqual({ base: goodsData.wheat.value, idealStock: 400, productionFactor: 0.7, walletFactor: 1 });
     });
 
+    test('basket goods hold at least idealStockDays of the population\'s demand (M1.4)', () => {
+      // 10^10.5 people: scale 6.5. Wheat demand 65 a day, so 650 against a productivity term of 400.
+      const world = { ...createWorld({ productivity: { food: 8 } }), population: { current: 10 ** 10.5 } };
+      expect(pricingContext(world, 'wheat', goodsData).idealStock).toBeCloseTo(650);
+      // Water demand is 32.5 a day: 325 is under the productivity term, which wins.
+      expect(pricingContext(world, 'water', goodsData).idealStock).toBe(400);
+      // A good outside the basket keeps its productivity term.
+      expect(pricingContext(world, 'cotton', goodsData).idealStock).toBe(400);
+      // A tuned basket and horizon apply.
+      const tuned = { demand: { basket: { cotton: 2 }, idealStockDays: 40 } };
+      expect(pricingContext(world, 'cotton', goodsData, tuned).idealStock).toBeCloseTo(520);
+    });
+
+    test('quotePurchase prices against the same ideal stock as a single quote', () => {
+      const world = { ...createWorld({ productivity: { food: 8 }, inventory: { wheat: 300 } }), population: { current: 10 ** 10.5 } };
+      const single = quote(world, 'wheat', 10, 'buy', goodsData);
+      const plan = quotePurchase(world, { wheat: 10 }, goodsData);
+      expect(plan.localTotal).toBe(single.total);
+    });
+
     test('general goods use fixed ideal stock and no production factor', () => {
       const generalGood = Object.keys(goodsData).find(name => goodsData[name].category === 'general');
       const ctx = pricingContext(createWorld(), generalGood, goodsData);
