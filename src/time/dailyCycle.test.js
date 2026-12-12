@@ -4,7 +4,7 @@ const { createTestGame } = require('../testFixtures');
 describe('daily cycle', () => {
   test('the steps run in the roadmap order', () => {
     expect(DAILY_STEPS.map((step) => step.name))
-      .toEqual(['worlds', 'recirculation', 'interest', 'solvency', 'rivals', 'leaderboard', 'summaries']);
+      .toEqual(['worlds', 'growth', 'recirculation', 'interest', 'solvency', 'rivals', 'leaderboard', 'summaries']);
   });
 
   test('runs every step once, in order, with the game, the day and the report', () => {

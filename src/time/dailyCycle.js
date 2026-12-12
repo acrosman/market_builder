@@ -11,7 +11,7 @@
  * money do it through `src/economy/money.js`, so `game.auditMoney()` stays balanced.
  */
 const { getCalendarTuning, weekOfDay, dayOfWeek, isLastDayOfWeek } = require('./calendar');
-const { runWorldsStep, runRecirculationStep } = require('../economy/dailyEconomy');
+const { runWorldsStep, runMoneyGrowthStep, runRecirculationStep } = require('../economy/dailyEconomy');
 
 /**
  * The daily steps, in the order they run. Empty steps are placeholders for the milestones named in the
@@ -21,17 +21,19 @@ const { runWorldsStep, runRecirculationStep } = require('../economy/dailyEconomy
 const DAILY_STEPS = Object.freeze([
   // Each world's runDay(ctx): production, sale of output, upkeep, consumption, drift (M1.4).
   { name: 'worlds', run: runWorldsStep },
-  // The galaxy's growth, and recirculation to or from world wallets (M1.4, D-53).
+  // New money where production sold today (M1.6, D-54).
+  { name: 'growth', run: runMoneyGrowthStep },
+  // The galaxy's gap to its target, to or from world wallets (M1.4, D-53).
   { name: 'recirculation', run: runRecirculationStep },
-  // M1.7: weekly interest on bank loans.
+  // M1.9: weekly interest on bank loans.
   { name: 'interest', run: () => {} },
-  // M2: solvency checks and seizure.
+  // M3.2: solvency checks and seizure.
   { name: 'solvency', run: () => {} },
-  // M3: rival companies decide and place orders.
+  // M4.1: rival companies decide and place orders.
   { name: 'rivals', run: () => {} },
-  // M3.2: leaderboard of net worth by company.
+  // M4.2: leaderboard of net worth by company.
   { name: 'leaderboard', run: () => {} },
-  // M1.8: daily and weekly summaries.
+  // M1.10: daily and weekly summaries.
   { name: 'summaries', run: () => {} }
 ]);
 
@@ -41,7 +43,8 @@ const DAILY_STEPS = Object.freeze([
  * @param {number} day - 1-based day that just ended.
  * @param {ReadonlyArray<{name: string, run: Function}>} [steps=DAILY_STEPS] - Steps to run, in order.
  * @returns {{day: number, dayOfWeek: number, week: number, weekEnded: boolean, events: Object[]}} The day's
- *   report, plus whatever the steps add (`worlds`, `player`, `recirculation`; see `src/economy/dailyEconomy.js`).
+ *   report, plus whatever the steps add (`worlds`, `player`, `growth`, `recirculation`; see
+ *   `src/economy/dailyEconomy.js`).
  * @example
  * const report = runDailyCycle(game, 3);
  * // { day: 3, dayOfWeek: 3, week: 1, weekEnded: false, events: [], worlds: [...], player: {...}, ... }

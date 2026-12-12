@@ -25,6 +25,8 @@ When in doubt about the best solution or request details ask. Propose potential 
 - Lint: npm run lint
 - Start app: npm start
 - Check coverage: npm run test:coverage
+- Balance harness: npm run simulate -- --help (N days with no interface; checks conservation and reports
+  payback, income, prices and money by holder; see `src/CLAUDE.md`)
 
 ## Architecture Overview
 

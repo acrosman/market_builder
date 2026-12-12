@@ -23,13 +23,12 @@ function optionsFor(game) {
   };
 }
 
-describe('recirculation (M1.4, D-53)', () => {
+describe('recirculation (M1.4, D-53; growth moved out in M1.6)', () => {
   test('tuning: the shipped file matches the defaults, and bad values fall back key by key', () => {
     expect(getRecirculationTuning(loadInternals())).toEqual(DEFAULT_RECIRCULATION_TUNING);
-    expect(getRecirculationTuning({ recirculation: { rate: 2, galaxyGrowthPerDay: 0 } }))
-      .toEqual({ rate: DEFAULT_RECIRCULATION_TUNING.rate, galaxyGrowthPerDay: 0 });
-    expect(getRecirculationTuning({ recirculation: { rate: 0.5, galaxyGrowthPerDay: 2.5 } }))
-      .toEqual({ rate: 0.5, galaxyGrowthPerDay: DEFAULT_RECIRCULATION_TUNING.galaxyGrowthPerDay });
+    expect(getRecirculationTuning({ recirculation: { rate: 2 } })).toEqual(DEFAULT_RECIRCULATION_TUNING);
+    expect(getRecirculationTuning({})).toEqual(DEFAULT_RECIRCULATION_TUNING);
+    expect(getRecirculationTuning({ recirculation: { rate: 0.5 } })).toEqual({ rate: 0.5 });
   });
 
   test('splitByWeight hands out exactly the amount, leftovers to the largest remainders', () => {
@@ -40,19 +39,19 @@ describe('recirculation (M1.4, D-53)', () => {
     expect(splitByWeight(5, [0, 0])).toEqual([0, 0]);
   });
 
-  test('the galaxy is endowed its daily growth and pays the surplus over its target to worlds', () => {
+  test('the galaxy pays the surplus over its target to worlds, and creates no money', () => {
     const game = createTestGame();
     const money = game.getMoney();
-    const endowedBefore = money.getTotalEndowed();
     const worlds = game.getUniverse().stellarObjects;
+    // Drift-like income: the galaxy is 2,000 over its target; 10% of it is paid out.
+    money.transfer(worlds[0], game.getGalaxy(), 2000, REASONS.DRIFT);
+    const endowedBefore = money.getTotalEndowed();
     const walletsBefore = worlds.map((world) => world.getBalance());
 
-    // The galaxy starts at its target, so only today's 2,000 is surplus: 10% of it is paid out.
     const result = runRecirculation(optionsFor(game));
 
-    expect(result).toEqual({ growth: 2000, paid: 200, collected: 0 });
-    expect(money.getTotalEndowed()).toBe(endowedBefore + 2000);
-    expect(money.endowedByReason[REASONS.GALAXY_GROWTH]).toBe(2000);
+    expect(result).toEqual({ paid: 200, collected: 0 });
+    expect(money.getTotalEndowed()).toBe(endowedBefore);
     const gains = worlds.map((world, index) => world.getBalance() - walletsBefore[index]);
     expect(gains.reduce((sum, gain) => sum + gain, 0)).toBe(200);
     // Split by healthy wallet: the Farm World gets more than Earth-like Terra, and a world with no healthy
@@ -68,7 +67,7 @@ describe('recirculation (M1.4, D-53)', () => {
   });
 
   test('below its target the galaxy collects from worlds, never more than a wallet holds', () => {
-    const game = createTestGame({ recirculation: { rate: 1, galaxyGrowthPerDay: 0 } });
+    const game = createTestGame({ recirculation: { rate: 1 } });
     const money = game.getMoney();
     const terra = game.findStellarObject(1);
     // Move 10,000 of the galaxy's reserves to the bank: the galaxy is 10,000 short.
@@ -77,7 +76,6 @@ describe('recirculation (M1.4, D-53)', () => {
 
     const result = runRecirculation(optionsFor(game));
 
-    expect(result.growth).toBe(0);
     expect(result.paid).toBe(0);
     expect(result.collected).toBeGreaterThan(0);
     expect(result.collected).toBeLessThanOrEqual(10000);
@@ -85,10 +83,11 @@ describe('recirculation (M1.4, D-53)', () => {
     expect(game.auditMoney().balanced).toBe(true);
   });
 
-  test('at its target with no growth, or with no worlds to share with, nothing moves', () => {
-    const game = createTestGame({ recirculation: { rate: 0.1, galaxyGrowthPerDay: 0 } });
-    expect(runRecirculation(optionsFor(game))).toEqual({ growth: 0, paid: 0, collected: 0 });
-    expect(runRecirculation({ ...optionsFor(createTestGame()), worlds: [] }))
-      .toEqual({ growth: 2000, paid: 0, collected: 0 });
+  test('at its target, or with no worlds to share with, nothing moves', () => {
+    const game = createTestGame({ recirculation: { rate: 0.1 } });
+    expect(runRecirculation(optionsFor(game))).toEqual({ paid: 0, collected: 0 });
+    const other = createTestGame();
+    other.getMoney().transfer(other.findStellarObject(1), other.getGalaxy(), 500, REASONS.DRIFT);
+    expect(runRecirculation({ ...optionsFor(other), worlds: [] })).toEqual({ paid: 0, collected: 0 });
   });
 });
