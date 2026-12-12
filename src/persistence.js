@@ -18,7 +18,7 @@ const { getMoneySaveData, restoreGameMoney } = require('./economy/gameMoney');
  * rejection message in `game_messages.json` (`save_load.unsupported_version`).
  * @type {number}
  */
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3; // 3: building instances (M1.5)
 
 const DEFAULT_DATA_DIRECTORY = 'data/default/en-us';
 

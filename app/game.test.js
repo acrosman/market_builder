@@ -3,6 +3,8 @@
  * Tests the DOMContentLoaded initialization and core coordinator functions
  */
 
+const fs = require('fs');
+const path = require('path');
 const gameHelpers = require('./gameHelpers');
 const { getGameMessages } = require('../src/gameMessages');
 const { DEFAULT_DATA_DIR } = require('./testFixtures');
@@ -58,34 +60,8 @@ const SHIP_STATUS_HTML = `
   <p>Energy: <span id="ship-energy"></span>/<span id="ship-max-energy"></span></p>
 `;
 
-const STELLAR_PROPS_HTML = `
-  <div class="stellar-properties">
-    <span class="obj-name"></span>
-    <span class="obj-type"></span>
-    <span class="obj-class"></span>
-    <span class="obj-owner"></span>
-    <span class="obj-value"></span>
-    <span class="obj-wallet"></span>
-    <div class="population-section">
-      <span class="obj-population"></span>
-      <span class="obj-population-limit"></span>
-      <span class="obj-population-percent"></span>
-      <span class="obj-growth-rate"></span>
-    </div>
-    <div class="buildings-section">
-      <span class="obj-building-limit"></span>
-      <span class="obj-buildings"></span>
-      <div class="construction-list"><span class="obj-construction"></span></div>
-    </div>
-    <span class="obj-capabilities"></span>
-    <div class="fighters-section"><span class="obj-fighters"></span></div>
-    <span class="obj-prod-metal"></span>
-    <span class="obj-prod-food"></span>
-    <span class="obj-prod-chemicals"></span>
-    <span class="obj-prod-energy"></span>
-    <div class="market-section"><span class="obj-market"></span></div>
-  </div>
-`;
+// The real template, so the tests follow its markup.
+const STELLAR_PROPS_HTML = fs.readFileSync(path.join(__dirname, 'templates', 'stellar-object-properties.html'), 'utf8');
 
 function createMockApi() {
   return {
@@ -657,8 +633,9 @@ describe('game.js coordinator', () => {
         value: 50000,
         population: { current: 5000, limit: 10000, growthRate: 0.01 },
         capabilities: { market: true, buildings: true, shipyard: false, shields: false, cannons: false, fighters: false, resistance: false },
-        buildings: { Mine: { count: 2 } },
-        buildingsUnderConstruction: [],
+        buildingSummary: [{ type: 'Mine', label: 'Mine', count: 2, product: 'metalOre', productLabel: 'Metal Ore' }],
+        constructionSummary: [],
+        buildingSlots: { used: 2, limit: 10 },
         buildingLimit: 10,
         buildingCredits: 1000,
         productivityModifiers: { metal: 5, food: 7, chemicals: 3, energy: 4 },
@@ -703,8 +680,19 @@ describe('game.js coordinator', () => {
       const lines = [...consoleDiv.querySelectorAll('.obj-buildings')[0].querySelectorAll('.obj-building')];
       expect(lines.map(line => line.textContent)).toEqual(['Farm, making Cotton', 'Warehouse']);
 
+      // Copies of a type making the same thing share a line with their count (D-60).
+      await ctx.displayStellarObjectProperties(createMockStellarObject({
+        buildingSummary: [
+          { type: 'Farm', label: 'Farm', count: 3, product: 'wheat', productLabel: 'Wheat' },
+          { type: 'Warehouse', label: 'Warehouse', count: 2, product: null, productLabel: null }
+        ]
+      }));
+      const counted = [...consoleDiv.querySelectorAll('.obj-buildings')[1].querySelectorAll('.obj-building')];
+      expect(counted.map(line => line.textContent)).toEqual(['3 × Farm, making Wheat', '2 × Warehouse']);
+      expect(consoleDiv.querySelectorAll('.obj-building-slots')[1].textContent).toBe('2 of 10');
+
       await ctx.displayStellarObjectProperties(createMockStellarObject({ buildingSummary: [] }));
-      expect(consoleDiv.querySelectorAll('.obj-buildings')[1].textContent).toBe('None');
+      expect(consoleDiv.querySelectorAll('.obj-buildings')[2].textContent).toBe('None');
     });
 
     test('hides population section when no population', async () => {
@@ -713,7 +701,7 @@ describe('game.js coordinator', () => {
       await ctx.displayStellarObjectProperties(createMockStellarObject({ population: null }));
 
       const popSection = document.getElementById('game-console').querySelector('.population-section');
-      expect(popSection.style.display).toBe('none');
+      expect(popSection.classList.contains('hidden')).toBe(true);
     });
 
     test('hides buildings section when buildings not enabled', async () => {
@@ -725,7 +713,7 @@ describe('game.js coordinator', () => {
       await ctx.displayStellarObjectProperties(obj);
 
       const buildSection = document.getElementById('game-console').querySelector('.buildings-section');
-      expect(buildSection.style.display).toBe('none');
+      expect(buildSection.classList.contains('hidden')).toBe(true);
     });
 
     test('shows fighters when capability enabled and count > 0', async () => {
@@ -748,7 +736,7 @@ describe('game.js coordinator', () => {
       const ctx = window.navigationHandlers.init.mock.calls[0][0];
       await ctx.displayStellarObjectProperties(obj);
 
-      expect(document.getElementById('game-console').querySelector('.fighters-section').style.display).toBe('none');
+      expect(document.getElementById('game-console').querySelector('.fighters-section').classList.contains('hidden')).toBe(true);
     });
 
     test('hides market section when no marketState', async () => {
@@ -756,7 +744,7 @@ describe('game.js coordinator', () => {
       const ctx = window.navigationHandlers.init.mock.calls[0][0];
       await ctx.displayStellarObjectProperties(createMockStellarObject({ marketState: null }));
 
-      expect(document.getElementById('game-console').querySelector('.market-section').style.display).toBe('none');
+      expect(document.getElementById('game-console').querySelector('.market-section').classList.contains('hidden')).toBe(true);
     });
 
     test('shows empty market message when inventory is empty', async () => {
@@ -770,17 +758,23 @@ describe('game.js coordinator', () => {
     test('shows construction list when buildings under construction', async () => {
       await loadGameJs();
       const ctx = window.navigationHandlers.init.mock.calls[0][0];
-      await ctx.displayStellarObjectProperties(createMockStellarObject({ buildingsUnderConstruction: [{ type: 'Mine', ticksRemaining: 5 }] }));
+      await ctx.displayStellarObjectProperties(createMockStellarObject({
+        constructionSummary: [
+          { id: 3, type: 'Mine', label: 'Mine', product: 'metalOre', productLabel: 'Metal Ore', ticksRemaining: 5 },
+          { id: 4, type: 'Factory', label: 'Factory', product: null, productLabel: null, ticksRemaining: 9 }
+        ]
+      }));
 
-      expect(document.getElementById('game-console').querySelector('.obj-construction').textContent).toContain('Mine');
+      const lines = [...document.getElementById('game-console').querySelectorAll('.obj-construction-entry')];
+      expect(lines.map(line => line.textContent)).toEqual(['Mine, making Metal Ore: 5 ticks left', 'Factory: 9 ticks left']);
     });
 
     test('hides construction list when nothing under construction', async () => {
       await loadGameJs();
       const ctx = window.navigationHandlers.init.mock.calls[0][0];
-      await ctx.displayStellarObjectProperties(createMockStellarObject({ buildingsUnderConstruction: [] }));
+      await ctx.displayStellarObjectProperties(createMockStellarObject({ constructionSummary: [] }));
 
-      expect(document.getElementById('game-console').querySelector('.construction-list').style.display).toBe('none');
+      expect(document.getElementById('game-console').querySelector('.construction-list').classList.contains('hidden')).toBe(true);
     });
 
     test('handles fetch error gracefully', async () => {

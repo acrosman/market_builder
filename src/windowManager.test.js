@@ -568,7 +568,7 @@ describe('windowManager IPC registration', () => {
     const context = registerWithMocks();
     const handler = context.handleHandlers['set-building-product'];
 
-    expect(handler({}, { buildingType: 'Farm', product: 'cotton' }))
+    expect(handler({}, { buildingId: 1, product: 'cotton' }))
       .toEqual({ success: false, reason: 'No active game' });
 
     const universe = {
@@ -582,15 +582,16 @@ describe('windowManager IPC registration', () => {
     });
     initializeGame(context, universe, mockGame);
 
-    expect(handler({}, { buildingType: 'Farm' }).success).toBe(false);
+    expect(handler({}, { buildingId: 1 }).success).toBe(false);
+    expect(handler({}, { buildingId: 'Farm', product: 'cotton' }).success).toBe(false);
     expect(handler({}, null).success).toBe(false);
     expect(mockGame.setBuildingProductAtCurrentObject).not.toHaveBeenCalled();
 
-    expect(handler({}, { buildingType: 'Farm', product: 'cotton' })).toEqual({ success: true, message: 'ok' });
-    expect(mockGame.setBuildingProductAtCurrentObject).toHaveBeenCalledWith('Farm', 'cotton');
+    expect(handler({}, { buildingId: 1, product: 'cotton' })).toEqual({ success: true, message: 'ok' });
+    expect(mockGame.setBuildingProductAtCurrentObject).toHaveBeenCalledWith(1, 'cotton');
 
     mockGame.setBuildingProductAtCurrentObject.mockImplementation(() => { throw new Error('boom'); });
-    expect(handler({}, { buildingType: 'Farm', product: 'cotton' }).success).toBe(false);
+    expect(handler({}, { buildingId: 1, product: 'cotton' }).success).toBe(false);
   });
 
   test('saves game and returns success, no-game, and error responses', () => {

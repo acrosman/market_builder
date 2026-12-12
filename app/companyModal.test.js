@@ -488,9 +488,18 @@ describe('companyModal', () => {
       goodsCost: [{ goodName: 'refinedMetal', label: 'Refined Metal', quantity: 10 }],
       goodsTotal: 920,
       data: { mining: 5 },
-      isBuilt: false,
-      isUnderConstruction: false
+      products: [],
+      count: 0,
+      maxPerWorld: 1,
+      canBuild: true,
+      refusal: null,
+      instances: []
     };
+    const farmProducts = [
+      { goodName: 'wheat', label: 'Wheat' },
+      { goodName: 'water', label: 'Water' },
+      { goodName: 'cotton', label: 'Cotton' }
+    ];
     const farm = {
       type: 'Farm',
       label: 'Farm',
@@ -499,30 +508,43 @@ describe('companyModal', () => {
       goodsCost: [],
       goodsTotal: 0,
       data: { farming: 10 },
-      isBuilt: true,
-      isUnderConstruction: false
+      products: farmProducts,
+      count: 2,
+      maxPerWorld: 4,
+      canBuild: true,
+      refusal: null,
+      instances: [
+        { id: 1, number: 1, product: 'water', built: true, ticksRemaining: 0 },
+        { id: 5, number: 2, product: 'cotton', built: false, ticksRemaining: 7 }
+      ]
     };
+    const world = { id: 2, name: 'Farm World', buildingSlots: { used: 3, limit: 36 } };
 
     beforeEach(() => {
       mockApi.getGameSettings.mockResolvedValue({ data_directory: 'data/default/en-us' });
     });
 
-    test('renders building rows with built status and localized text', async () => {
-      await companyModal.openBuildingsModal({ id: 2, name: 'Farm World' }, [mine, farm]);
+    afterEach(() => {
+      delete window.navigationHandlers;
+    });
+
+    test('renders building rows, counts and slots with localized text', async () => {
+      await companyModal.openBuildingsModal(world, [mine, farm]);
 
       const rows = document.querySelectorAll('#buildings-list .building-item');
       expect(rows).toHaveLength(2);
       expect(document.getElementById('modal-title').textContent).toBe('Buildings');
       expect(document.getElementById('buildings-heading').textContent).toBe('Buildings at Farm World');
+      expect(document.getElementById('buildings-slots').textContent).toBe('Buildings here: 3 of 36');
       expect(rows[0].querySelector('.building-cost').textContent).toBe('500 cr, 10 Refined Metal (about 920 cr here)');
       expect(rows[0].querySelector('.building-benefits').textContent).toBe('Mining +5');
+      expect(rows[0].querySelector('.building-count').textContent).toBe('0 of 1 here');
       expect(rows[0].querySelector('.building-image').getAttribute('src')).toBe('../data/default/en-us/images/buildings/mine.jpg');
       expect(rows[0].querySelector('.building-image').alt).toBe('Mine image');
       expect(rows[0].querySelector('.building-build-btn').classList.contains('hidden')).toBe(false);
       expect(rows[0].querySelector('.building-build-btn').textContent).toBe('Build');
-      expect(rows[1].querySelector('.building-built-marker').classList.contains('hidden')).toBe(false);
-      expect(rows[1].querySelector('.building-built-marker').textContent).toBe('✓ Built');
-      expect(rows[1].querySelector('.building-build-btn').classList.contains('hidden')).toBe(true);
+      expect(rows[1].querySelector('.building-count').textContent).toBe('2 of 4 here');
+      expect(rows[1].querySelector('.building-build-btn').classList.contains('hidden')).toBe(false);
       expect(messages.missingKeys).toEqual([]);
     });
 
@@ -533,13 +555,50 @@ describe('companyModal', () => {
       expect(document.querySelector('.building-image').alt).toBe('Deep Mine image');
     });
 
-    test('a building under construction shows that and no Build button (one per type)', async () => {
-      await companyModal.openBuildingsModal({ id: 2, name: 'Rock' }, [{ ...mine, isUnderConstruction: true }]);
+    test('lists each building of a type with its number, crop, or time left (D-72)', async () => {
+      await companyModal.openBuildingsModal(world, [farm]);
 
-      const marker = document.querySelector('.building-built-marker');
-      expect(marker.classList.contains('hidden')).toBe(false);
-      expect(marker.textContent).toBe('Under construction');
-      expect(document.querySelector('.building-build-btn').classList.contains('hidden')).toBe(true);
+      const instances = [...document.querySelectorAll('#buildings-list .building-instance')];
+      expect(instances.map(row => row.querySelector('.building-instance-name').textContent)).toEqual(['Farm 1', 'Farm 2']);
+      expect(instances.map(row => row.dataset.buildingId)).toEqual(['1', '5']);
+
+      const [built, queued] = instances;
+      expect(built.querySelector('.building-instance-select').value).toBe('water');
+      expect(built.querySelector('.building-instance-select').disabled).toBe(false);
+      expect(built.querySelector('.building-instance-switch').classList.contains('hidden')).toBe(false);
+      expect(built.querySelector('.building-instance-switch').textContent).toBe('Switch');
+      expect(built.querySelector('.building-instance-status').classList.contains('hidden')).toBe(true);
+
+      expect(queued.querySelector('.building-instance-status').textContent).toBe('Under construction, 7 ticks left');
+      expect(queued.querySelector('.building-instance-select').value).toBe('cotton');
+      expect(queued.querySelector('.building-instance-select').disabled).toBe(true);
+      expect(queued.querySelector('.building-instance-switch').classList.contains('hidden')).toBe(true);
+      expect(messages.missingKeys).toEqual([]);
+    });
+
+    test('a building\'s Switch sends its own id through set-building-product', async () => {
+      mockApi.invoke.mockResolvedValue({ success: true, message: 'Farm at Farm World will make Cotton from tomorrow.' });
+      await companyModal.openBuildingsModal(world, [farm]);
+
+      const built = document.querySelector('#buildings-list .building-instance');
+      built.querySelector('.building-instance-select').value = 'cotton';
+      built.querySelector('.building-instance-switch').click();
+      await new Promise(process.nextTick);
+
+      expect(mockApi.invoke).toHaveBeenCalledWith('set-building-product', { buildingId: 1, product: 'cotton' });
+      expect(mockContext.addMessage).toHaveBeenCalledWith('Farm at Farm World will make Cotton from tomorrow.');
+      expect(document.getElementById('game-modal').classList.contains('visible')).toBe(false);
+    });
+
+    test('a full type shows why and no Build button or new-crop picker', async () => {
+      const fullFarm = { ...farm, count: 4, canBuild: false, refusal: 'This world already has as many Farm buildings as it can hold (4).' };
+      await companyModal.openBuildingsModal(world, [fullFarm]);
+
+      const refusal = document.querySelector('#buildings-list .building-refusal');
+      expect(refusal.classList.contains('hidden')).toBe(false);
+      expect(refusal.textContent).toBe('This world already has as many Farm buildings as it can hold (4).');
+      expect(document.querySelector('#buildings-list .building-build-btn').classList.contains('hidden')).toBe(true);
+      expect(document.querySelector('#buildings-list .building-product').classList.contains('hidden')).toBe(true);
     });
 
     test('calls navigation build handler when build is clicked', async () => {
@@ -552,31 +611,18 @@ describe('companyModal', () => {
       expect(document.getElementById('game-modal').classList.contains('visible')).toBe(false);
     });
 
-    describe('product picker (D-50)', () => {
-      const farmProducts = [
-        { goodName: 'wheat', label: 'Wheat' },
-        { goodName: 'water', label: 'Water' },
-        { goodName: 'cotton', label: 'Cotton' }
-      ];
-      const newFarm = { ...farm, isBuilt: false, products: farmProducts, product: null };
-      const builtFarm = { ...farm, isBuilt: true, products: farmProducts, product: 'water' };
-      const queuedFarm = { ...farm, isBuilt: false, isUnderConstruction: true, products: farmProducts, product: 'cotton' };
-      const productMine = { ...mine, products: [{ goodName: 'metalOre', label: 'Metal Ore' }], product: null };
-
-      afterEach(() => {
-        delete window.navigationHandlers;
-      });
+    describe('product picker for a new building (D-50)', () => {
+      const productMine = { ...mine, products: [{ goodName: 'metalOre', label: 'Metal Ore' }] };
 
       test('building a Farm sends the chosen crop', async () => {
         window.navigationHandlers = { handleBuild: jest.fn() };
-        await companyModal.openBuildingsModal({ id: 2, name: 'Farm World' }, [newFarm]);
+        await companyModal.openBuildingsModal(world, [farm]);
 
         const select = document.querySelector('#buildings-list .building-product-select');
         expect(document.querySelector('#buildings-list .building-product').classList.contains('hidden')).toBe(false);
         expect([...select.options].map(option => option.textContent)).toEqual(['Wheat', 'Water', 'Cotton']);
         expect(select.value).toBe('wheat');
         expect(select.disabled).toBe(false);
-        expect(document.querySelector('#buildings-list .building-product-btn').classList.contains('hidden')).toBe(true);
 
         select.value = 'cotton';
         document.querySelector('#buildings-list .building-build-btn').click();
@@ -584,54 +630,33 @@ describe('companyModal', () => {
       });
 
       test('without navigation handlers the crop goes in the construct-building request', async () => {
-        await companyModal.openBuildingsModal({ id: 2, name: 'Farm World' }, [newFarm]);
+        await companyModal.openBuildingsModal(world, [farm]);
         document.querySelector('#buildings-list .building-build-btn').click();
         expect(mockApi.send).toHaveBeenCalledWith('construct-building', { buildingType: 'Farm', product: 'wheat' });
       });
 
-      test('a built Farm shows its crop and switches it through set-building-product', async () => {
-        mockApi.invoke.mockResolvedValue({ success: true, message: 'Farm at Farm World will make Cotton from tomorrow.' });
-        await companyModal.openBuildingsModal({ id: 2, name: 'Farm World' }, [builtFarm]);
-
+      test('a one-product building shows what it makes, fixed', async () => {
+        await companyModal.openBuildingsModal(world, [productMine]);
         const select = document.querySelector('#buildings-list .building-product-select');
-        const switchButton = document.querySelector('#buildings-list .building-product-btn');
-        expect(select.value).toBe('water');
-        expect(switchButton.classList.contains('hidden')).toBe(false);
-        expect(switchButton.textContent).toBe('Switch');
 
-        select.value = 'cotton';
-        switchButton.click();
-        await new Promise(process.nextTick);
-
-        expect(mockApi.invoke).toHaveBeenCalledWith('set-building-product', { buildingType: 'Farm', product: 'cotton' });
-        expect(mockContext.addMessage).toHaveBeenCalledWith('Farm at Farm World will make Cotton from tomorrow.');
-        expect(document.getElementById('game-modal').classList.contains('visible')).toBe(false);
-      });
-
-      test('a refused or failed switch is reported in the console', async () => {
-        mockApi.invoke.mockResolvedValueOnce({ success: false, reason: 'Farm can\'t make that.' });
-        await companyModal.switchBuildingProduct('Farm', 'gold');
-        expect(mockContext.addMessage).toHaveBeenLastCalledWith('Farm can\'t make that.');
-
-        mockApi.invoke.mockRejectedValueOnce(new Error('ipc down'));
-        await companyModal.switchBuildingProduct('Farm', 'cotton');
-        expect(mockContext.addMessage).toHaveBeenLastCalledWith('Unable to change what it makes right now.');
-      });
-
-      test('the crop is fixed while queued, and a one-product building shows what it makes', async () => {
-        await companyModal.openBuildingsModal({ id: 2, name: 'Farm World' }, [queuedFarm, productMine]);
-        const [queuedSelect, mineSelect] = document.querySelectorAll('#buildings-list .building-product-select');
-
-        expect(queuedSelect.value).toBe('cotton');
-        expect(queuedSelect.disabled).toBe(true);
-        expect(mineSelect.value).toBe('metalOre');
-        expect(mineSelect.disabled).toBe(true);
+        expect(select.value).toBe('metalOre');
+        expect(select.disabled).toBe(true);
       });
 
       test('a building that makes nothing has no picker', async () => {
         await companyModal.openBuildingsModal({ id: 2, name: 'Factory World' }, [mine]);
         expect(document.querySelector('#buildings-list .building-product').classList.contains('hidden')).toBe(true);
       });
+    });
+
+    test('a refused or failed switch is reported in the console', async () => {
+      mockApi.invoke.mockResolvedValueOnce({ success: false, reason: 'Farm can\'t make that.' });
+      await companyModal.switchBuildingProduct(1, 'gold');
+      expect(mockContext.addMessage).toHaveBeenLastCalledWith('Farm can\'t make that.');
+
+      mockApi.invoke.mockRejectedValueOnce(new Error('ipc down'));
+      await companyModal.switchBuildingProduct(1, 'cotton');
+      expect(mockContext.addMessage).toHaveBeenLastCalledWith('Unable to change what it makes right now.');
     });
 
     test('falls back to construct-building IPC without navigation handlers', async () => {

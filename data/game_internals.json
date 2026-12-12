@@ -39,6 +39,15 @@
       "Farm"
     ]
   },
+  "buildings": {
+    "comment": {
+      "_block": "How many buildings a world may hold (src/buildings.js, D-65). A world's limit is limitPerDecade for each power of ten of its maximum population above 10^limitFloorLog10, built and under construction together: a Farm World (8e10 people) holds 36, an Earth-like world 32, a Metal World 24, a Trading Post 11, a Battle Station 8, an Ice asteroid 3. The limit is set when a world is made and saved with it. Each type's own limit is maxPerWorld in buildings.json (1 when missing). See docs/TUNING.md.",
+      "limitPerDecade": "Buildings per power of ten of maximum population, 0 or more. 4 gives a Farm World 36. Higher lets one world hold a whole industry and makes expansion less necessary; lower forces the company onto more worlds sooner.",
+      "limitFloorLog10": "Power of ten of population below which a world gets no buildings, 0 or more. At 2, a world for 100 people or fewer holds none. Higher shrinks every world by limitPerDecade per step, hitting small stations and asteroids hardest."
+    },
+    "limitPerDecade": 4,
+    "limitFloorLog10": 2
+  },
   "money": {
     "comment": {
       "_block": "Money (src/economy/money.js, src/economy/wallets.js). What the bank, the galaxy and each world's population hold when a game starts. Every credit is endowed, so money.audit() can check that none appear or vanish. The money supply may grow later in a game (decision D-38). See docs/TUNING.md.",

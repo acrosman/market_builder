@@ -244,22 +244,20 @@
       "unknown_building_type": "Unknown building type",
       "unsupported_building": "{buildingType} is not supported here",
       "insufficient_building_credits": "Not enough credits to build here. Need {requiredCredits} cr, have {availableCredits} cr",
-      "already_built": "{buildingType} is already built here",
+      "type_limit_reached": "This world already has as many {buildingType} buildings as it can hold ({max}).",
       "unknown_good": "Unknown building material: {goodName}",
-      "building_limit_reached": "Building limit reached or cannot construct building",
+      "building_limit_reached": "No room for more buildings here ({used} of {limit} used).",
       "not_docked_or_landed": "You must be docked or landed to build",
       "not_controlled": "You do not control this stellar object",
       "no_active_game": "No active game",
       "invalid_product": "{buildingType} can't make that.",
-      "product_not_built": "There is no {buildingType} here to change.",
+      "product_not_built": "There is no such building here to change.",
       "product_invalid_product": "{buildingType} can't make that."
     },
     "menu": {
       "modal_title": "Buildings",
       "heading": "Buildings at {locationName}",
       "none_available": "No buildings available at this location.",
-      "built": "✓ Built",
-      "under_construction": "Under construction",
       "build": "Build",
       "image_alt": "{buildingType} image",
       "cost_credits": "{credits} cr",
@@ -285,7 +283,12 @@
         "recycling": "Recycling +{amount}",
         "water_purification": "Water Purification +{amount}",
         "air_purification": "Air Purification +{amount}"
-      }
+      },
+      "slots": "Buildings here: {used} of {limit}",
+      "type_count": "{count} of {max} here",
+      "instance_name": "{label} {number}",
+      "instance_ticks": "Under construction, {ticksRemaining} ticks left",
+      "new_product_label": "A new one makes:"
     }
   },
   "company_management": {
@@ -304,7 +307,7 @@
       "name": "Name:",
       "description": "Description:",
       "save": "Save Profile",
-    "save_failed": "The company profile could not be saved."
+      "save_failed": "The company profile could not be saved."
     },
     "assets": {
       "none_stellar_objects": "No stellar objects owned.",
@@ -377,10 +380,15 @@
     "credits_unit": "credits",
     "population": "Population:",
     "growth_rate": "Growth Rate:",
-    "building_limit": "Building Limit:",
+    "building_slots": "Buildings Used:",
+    "building_slots_value": "{used} of {limit}",
     "buildings": "Buildings:",
     "building_entry": "{label}",
     "building_making": "{label}, making {productLabel}",
+    "building_entry_count": "{count} × {label}",
+    "building_making_count": "{count} × {label}, making {productLabel}",
+    "construction_entry": "{label}: {ticksRemaining} ticks left",
+    "construction_making": "{label}, making {productLabel}: {ticksRemaining} ticks left",
     "under_construction": "Under Construction:",
     "capabilities": "Capabilities:",
     "fighters": "Fighters:",

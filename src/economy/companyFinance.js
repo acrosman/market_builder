@@ -33,7 +33,7 @@ function isWholeCredits(amount) {
  *   takes. `pay({ world, toWorld, toGalaxy })` returns true when everything was paid.
  * @example
  * const payment = createConstructionPayment({ money, company, player, galaxy, getMessage });
- * world.constructBuilding('Farm', buildingsData, payment, pricing);
+ * constructBuilding(world, 'Farm', buildingsData, payment, pricing); // src/construction.js
  */
 function createConstructionPayment({ money, company, player, galaxy, getMessage }) {
   const companyCash = () => (company ? Math.max(0, company.getBalance()) : 0);

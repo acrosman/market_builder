@@ -201,8 +201,8 @@ The game uses a configurable data directory system to support multiple languages
   - Storage, energy, shields, and weapon capabilities
   - Production capabilities (manufacturing, farming, mining, etc.)
   - Build costs and operational costs. `buildCost.goods` names real goods from goods.json (20 units or fewer
-    each), bought from the local market at its current price when construction starts. Each building type
-    can be built once per world
+    each), bought from the local market at its current price when construction starts. `maxPerWorld` is how
+    many of a type one world may hold (1 when missing); a world's total is limited by its population
 
 - **ships.json** - Ship types including:
   - `value` - Base value of the ship

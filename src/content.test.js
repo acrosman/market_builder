@@ -76,6 +76,22 @@ describe('shipped content', () => {
       }
     });
 
+    test.each(Object.entries(buildingsData))('%s has a whole-number maxPerWorld when it has one (D-71)', (_name, building) => {
+      if (building.maxPerWorld !== undefined) {
+        expect(Number.isInteger(building.maxPerWorld)).toBe(true);
+        expect(building.maxPerWorld).toBeGreaterThanOrEqual(0);
+      }
+    });
+
+    test('stellar object classes carry no buildingLimit: it comes from population (D-65)', () => {
+      const stellarObjectsData = loadContent('stellarObjects', DATA_DIRECTORY);
+      for (const typeDetails of Object.values(stellarObjectsData)) {
+        for (const classDetails of Object.values(typeDetails.classes)) {
+          expect(classDetails.buildingLimit).toBeUndefined();
+        }
+      }
+    });
+
     test.each(Object.entries(buildingsData))('%s has a label and an image that exists', (_name, building) => {
       expect(typeof building.label).toBe('string');
       expect(building.label.length).toBeGreaterThan(0);

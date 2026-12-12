@@ -101,17 +101,21 @@ describe('applyStartingPackage', () => {
     // About 1,500 for a Farm with its goods; the company holds 10,000 and the player 1,000.
     const farmCredits = game.getBuildingsData().Farm.buildCost.credits;
     expect(company.getTotalCashReserves()).toBeGreaterThan(farmCredits * 3);
-    expect(homeWorld.buildings.Farm.count).toBe(1);
+    expect(homeWorld.buildings.countBuilt('Farm')).toBe(1);
   });
 
-  test('skips starting buildings that are unknown or unsupported, and reports what it placed', () => {
+  test('skips starting buildings that are unknown or unsupported, and places copies up to the type limit', () => {
     const internals = { start: { companyCash: 500, homeWorldBuildings: ['Farm', 'Bogus', 'Cannon', 'Farm'] } };
     const game = createGame(internals);
     game.initializeGame(createTestPlayerData());
     const company = game.getPlayer().corporation;
     const homeWorld = game.findStellarObject(company.getHomeWorldId());
 
-    expect(homeWorld.buildings).toEqual({ Farm: { count: 1, product: 'wheat' } });
+    // Two Farms fit under the Farm's limit of 4 (D-60, D-71); the unknown and unsupported types are skipped.
+    expect(homeWorld.buildings.list().map(({ type, product }) => ({ type, product }))).toEqual([
+      { type: 'Farm', product: 'wheat' },
+      { type: 'Farm', product: 'wheat' }
+    ]);
     expect(company.getTotalCashReserves()).toBe(500);
   });
 

@@ -76,8 +76,10 @@ describe('persistence', () => {
       game.advanceTicks(12, 'test');
 
       const world = game.findStellarObject(1);
-      world.buildings = { Mine: { count: 2 } };
-      world.buildingsUnderConstruction = [{ type: 'Farm', ticksRemaining: 4 }];
+      world.buildings.add('Mine', { product: 'metalOre' });
+      world.buildings.add('Mine', { product: 'metalOre' });
+      world.buildings.setCarries(2, { outputCarry: 0.5, upkeepCarry: { bread: 0.25 } });
+      world.buildings.enqueue('Farm', { label: 'Farm', ticks: 4, product: 'cotton' });
       world.fighters = 3;
       world.population.current = 123456;
       world.marketState.inventory.wheat = 77;
@@ -138,7 +140,9 @@ describe('persistence', () => {
 
       expect(homeWorldId).not.toBeNull();
       expect(loaded.getPlayer().corporation.getHomeWorldId()).toBe(homeWorldId);
-      expect(loaded.findStellarObject(homeWorldId).buildings).toEqual({ Farm: { count: 1, product: 'wheat' } });
+      expect(loaded.findStellarObject(homeWorldId).buildings.list()).toEqual([
+        { id: 1, type: 'Farm', product: 'wheat', outputCarry: 0, upkeepCarry: {} }
+      ]);
     });
 
     test('a field added to a class later round-trips without being listed (#39)', () => {
@@ -224,13 +228,13 @@ describe('persistence', () => {
       const game = createSavedGameFixture();
       const oldListener = jest.fn();
       game.getEventBus().on('tick', oldListener);
-      game.findStellarObject(1).buildingsUnderConstruction = [{ type: 'Farm', ticksRemaining: 2 }];
+      game.findStellarObject(1).buildings.enqueue('Farm', { ticks: 2, product: 'wheat' });
 
       const loaded = roundTrip(game);
       loaded.advanceTicks(2, 'test');
 
       expect(oldListener).not.toHaveBeenCalled();
-      expect(loaded.findStellarObject(1).buildings.Farm.count).toBe(1);
+      expect(loaded.findStellarObject(1).buildings.countBuilt('Farm')).toBe(1);
     });
 
     test('lets the player jump after loading', () => {

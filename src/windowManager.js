@@ -737,16 +737,15 @@ function registerIpcHandlers(dependencies) {
     if (!currentGame) {
       return { success: false, reason: getMessageText('errors.no_active_game', {}, 'No active game') };
     }
-    const { buildingType, product } = request || {};
-    if (typeof buildingType !== 'string' || typeof product !== 'string') {
+    const { buildingId, product } = request || {};
+    if (!Number.isInteger(buildingId) || typeof product !== 'string') {
       return {
         success: false,
-        reason: getMessageText('construction.reasons.product_invalid_product', { buildingType: String(buildingType) },
-          'That building cannot make that')
+        reason: getMessageText('construction.reasons.product_not_built', {}, 'There is no such building here to change')
       };
     }
     try {
-      return currentGame.setBuildingProductAtCurrentObject(buildingType, product);
+      return currentGame.setBuildingProductAtCurrentObject(buildingId, product);
     } catch (error) {
       logger.error('Error setting building product:', error);
       return { success: false, reason: getMessageText('construction.product_error', {}, 'Unable to change what it makes') };

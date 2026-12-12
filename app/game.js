@@ -169,8 +169,27 @@ document.addEventListener(
     }
 
     /**
+     * Add one line of text to a list in the properties panel.
+     * @param {HTMLElement} container - The list element.
+     * @param {string} className - Class for the line.
+     * @param {string} text - The line's text.
+     * @returns {void}
+     * @example
+     * appendPropertyLine(buildingsElement, 'obj-building', 'Farm, making Wheat');
+     */
+    function appendPropertyLine(container, className, text) {
+      const line = document.createElement('div');
+      line.className = className;
+      line.textContent = text;
+      container.appendChild(line);
+    }
+
+    /**
      * Display all properties of a stellar object in the console.
      * @param {Object} obj - The stellar object to display.
+     * @returns {Promise<void>}
+     * @example
+     * await displayStellarObjectProperties(locationState.objects[0]);
      */
     async function displayStellarObjectProperties(obj) {
       try {
@@ -193,34 +212,37 @@ document.addEventListener(
           propertiesElement.querySelector('.obj-population-percent').textContent = popPercent;
           propertiesElement.querySelector('.obj-growth-rate').textContent = obj.population.growthRate;
         } else {
-          propertiesElement.querySelector('.population-section').style.display = 'none';
+          propertiesElement.querySelector('.population-section').classList.add('hidden');
         }
 
         if (obj.capabilities.buildings) {
-          propertiesElement.querySelector('.obj-building-limit').textContent = obj.buildingLimit;
+          const slots = obj.buildingSlots || { used: 0, limit: obj.buildingLimit || 0 };
+          propertiesElement.querySelector('.obj-building-slots').textContent =
+            await resolveMessageText('properties.building_slots_value', slots);
 
-          // One line per building, with what it makes (D-52).
+          // One line per building type and product, with how many there are (D-52, D-60).
           const buildingsElement = propertiesElement.querySelector('.obj-buildings');
           const summary = Array.isArray(obj.buildingSummary) ? obj.buildingSummary : [];
           if (summary.length === 0) {
             buildingsElement.textContent = await resolveMessageText('ui.none');
           }
           for (const building of summary) {
-            const line = document.createElement('div');
-            line.className = 'obj-building';
-            line.textContent = building.productLabel
-              ? await resolveMessageText('properties.building_making', building)
-              : await resolveMessageText('properties.building_entry', building);
-            buildingsElement.appendChild(line);
+            const key = `properties.${building.productLabel ? 'building_making' : 'building_entry'}${building.count > 1 ? '_count' : ''}`;
+            appendPropertyLine(buildingsElement, 'obj-building', await resolveMessageText(key, building));
           }
 
-          if (obj.buildingsUnderConstruction.length > 0) {
-            propertiesElement.querySelector('.obj-construction').textContent = JSON.stringify(obj.buildingsUnderConstruction, null, 2);
-          } else {
-            propertiesElement.querySelector('.construction-list').style.display = 'none';
+          // One line per building under construction, with the ticks left.
+          const construction = Array.isArray(obj.constructionSummary) ? obj.constructionSummary : [];
+          const constructionElement = propertiesElement.querySelector('.obj-construction');
+          for (const entry of construction) {
+            const key = entry.productLabel ? 'properties.construction_making' : 'properties.construction_entry';
+            appendPropertyLine(constructionElement, 'obj-construction-entry', await resolveMessageText(key, entry));
+          }
+          if (construction.length === 0) {
+            propertiesElement.querySelector('.construction-list').classList.add('hidden');
           }
         } else {
-          propertiesElement.querySelector('.buildings-section').style.display = 'none';
+          propertiesElement.querySelector('.buildings-section').classList.add('hidden');
         }
 
         const capabilityNames = ['market', 'buildings', 'shipyard', 'shields', 'cannons', 'fighters', 'resistance'];
@@ -237,7 +259,7 @@ document.addEventListener(
         if (obj.capabilities.fighters && obj.fighters > 0) {
           propertiesElement.querySelector('.obj-fighters').textContent = obj.fighters;
         } else {
-          propertiesElement.querySelector('.fighters-section').style.display = 'none';
+          propertiesElement.querySelector('.fighters-section').classList.add('hidden');
         }
 
         if (obj.productivityModifiers) {
@@ -253,7 +275,7 @@ document.addEventListener(
             ? JSON.stringify(obj.marketState.inventory, null, 2)
             : await resolveMessageText('ui.market_empty');
         } else {
-          propertiesElement.querySelector('.market-section').style.display = 'none';
+          propertiesElement.querySelector('.market-section').classList.add('hidden');
         }
 
         await window.gameHelpers.applyMessageLabels(propertiesElement, resolveMessageText);

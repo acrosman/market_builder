@@ -19,7 +19,6 @@
         ],
         "reproductionRate": 5,
         "buildingCredits": 0,
-        "buildingLimit": 150,
         "productivityModifiers": {
           "metal": 5,
           "food": 7,
@@ -37,7 +36,6 @@
         ],
         "reproductionRate": 10,
         "buildingCredits": 0,
-        "buildingLimit": 100,
         "productivityModifiers": {
           "metal": 3,
           "food": 10,
@@ -55,7 +53,6 @@
         ],
         "reproductionRate": -20,
         "buildingCredits": 0,
-        "buildingLimit": 125,
         "productivityModifiers": {
           "metal": 10,
           "food": 1,
@@ -85,7 +82,6 @@
         ],
         "reproductionRate": 2,
         "buildingCredits": 5000,
-        "buildingLimit": 10,
         "productivityModifiers": {
           "metal": 2,
           "food": 3,
@@ -104,7 +100,6 @@
         ],
         "reproductionRate": 1,
         "buildingCredits": 8000,
-        "buildingLimit": 20,
         "productivityModifiers": {
           "metal": 4,
           "food": 2,
@@ -122,7 +117,6 @@
         ],
         "reproductionRate": -100,
         "buildingCredits": 0,
-        "buildingLimit": 0,
         "productivityModifiers": {
           "metal": 0,
           "food": 0,
@@ -152,7 +146,6 @@
         ],
         "reproductionRate": 2,
         "buildingCredits": 0,
-        "buildingLimit": 2,
         "productivityModifiers": {
           "metal": 1,
           "food": 4,

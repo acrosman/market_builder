@@ -21,6 +21,10 @@ To support new languages/variants, copy entire `data/default/en-us/` directory a
     something are `true`; the rest stay `false` until they have an effect.
   - `products` lists what a production building can be set to make (D-50): real **raw** good ids. Every
     buildable building with a `farming` or `mining` rate has at least one (Farm: five crops; Mine: metalOre).
+  - `maxPerWorld` (optional, whole number 0 or more) is how many of the type one world may hold, built and under
+    construction (D-71). Without it the type is limited to 1.
+- **stellarObjects.json:** classes carry no `buildingLimit`. A world's building limit comes from its
+  `populationLimit` and the `buildings` block of game_internals.json (D-65, `src/buildings.js`).
 - Every `image` path in ships.json and buildings.json exists.
 
 ## game_internals.json
@@ -32,7 +36,7 @@ here.** Older language-independent keys (`starting_credits`, `food_per_person`,
 `population_growth_divisor`, the non-text parts of `starting_system`) still live in
 `game_settings.json` until a PR moves them along with their readers; the TODO is in `src/internals.js`.
 
-The `production`, `demand`, `drift` and `recirculation` blocks drive the daily economy (M1.4); `demand.basket`
+The `buildings` block sets each world's building limit (M1.5). The `production`, `demand`, `drift` and `recirculation` blocks drive the daily economy (M1.4); `demand.basket`
 is keyed by good ids from goods.json, like the other content ids below.
 
 The `money` block sets every balance a new game starts with besides the player's `starting_credits` and

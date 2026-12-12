@@ -2,6 +2,7 @@
    "Warehouse": {
       "label": "Warehouse",
       "buildable": false,
+      "maxPerWorld": 2,
       "value": 5000,
       "image": "images/buildings/warehouse.jpg",
       "storage": 10000,
@@ -85,6 +86,7 @@
    "Mine": {
       "label": "Mine",
       "buildable": true,
+      "maxPerWorld": 4,
       "products": ["metalOre"],
       "value": 8000,
       "image": "images/buildings/mine.jpg",
@@ -170,6 +172,7 @@
    "Factory": {
       "label": "Factory",
       "buildable": true,
+      "maxPerWorld": 8,
       "value": 12000,
       "image": "images/buildings/factory.jpg",
       "storage": 50,
@@ -212,6 +215,7 @@
    "Farm": {
       "label": "Farm",
       "buildable": true,
+      "maxPerWorld": 4,
       "products": ["wheat", "water", "yeast", "cotton", "wood"],
       "value": 6000,
       "image": "images/buildings/farm.jpg",

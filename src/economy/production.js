@@ -74,7 +74,7 @@ function isProducer(buildingData) {
 
 /**
  * The product a building makes: the one it was set to if that is still allowed, otherwise its first product
- * (older saves and granted buildings carry none).
+ * (a building whose product is missing or no longer allowed).
  * @param {Object} buildingData - Building definition.
  * @param {string} [chosen] - The product the building was set to.
  * @returns {string|null} Good id, or null for a building that makes nothing.
