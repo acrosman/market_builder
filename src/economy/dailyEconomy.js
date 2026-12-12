@@ -1,14 +1,16 @@
 /**
  * The economy's daily steps, run in order by `src/time/dailyCycle.js`:
  * - `runWorldsStep`: every world's `runDay()` (production and sales, upkeep, consumption, drift)
- * - `runRecirculationStep`: the galaxy's growth and recirculation (`recirculation.js`)
+ * - `runMoneyGrowthStep`: new money for the worlds that sold production today (`moneyGrowth.js`, D-54)
+ * - `runRecirculationStep`: the galaxy's gap to its target, to or from world wallets (`recirculation.js`)
  *
  * Each step takes the daily cycle's context `{ game, day, report, tuning }` and adds what happened to the
  * report: `report.worlds` (summaries of company-owned worlds), `report.player` (the player's companies'
- * totals, shown as one console line a day, D-52) and `report.recirculation`.
+ * totals, shown as one console line a day, D-52), `report.growth` and `report.recirculation`.
  */
 
 const { runRecirculation } = require('./recirculation');
+const { runMoneyGrowth } = require('./moneyGrowth');
 
 /**
  * Run every world's day and record the totals for the player's companies.
@@ -49,7 +51,26 @@ function runWorldsStep({ game, report }) {
 }
 
 /**
- * Grow the galaxy's reserves and recirculate them to or from world wallets.
+ * Grow the money supply through the galaxy and pay it to the worlds whose buildings sold production today,
+ * from the worlds step's summaries (`report.worlds`). Runs after the worlds step.
+ * @param {Object} context - Daily cycle context.
+ * @param {Object} context.game - The game.
+ * @param {Object} context.report - The day's report, read from (`worlds`) and added to (`growth`).
+ * @returns {void}
+ * @example
+ * runMoneyGrowthStep({ game, day: 3, report, tuning });
+ */
+function runMoneyGrowthStep({ game, report }) {
+  const sales = (report.worlds || []).map((summary) => ({
+    world: game.findStellarObject(summary.worldId),
+    sales: summary.revenue
+  }));
+  report.growth = runMoneyGrowth({ money: game.getMoney(), galaxy: game.getGalaxy(), sales,
+    internals: game.getInternals() });
+}
+
+/**
+ * Move a share of the galaxy's gap to its target to or from world wallets.
  * @param {Object} context - Daily cycle context.
  * @param {Object} context.game - The game.
  * @param {Object} context.report - The day's report, added to here.
@@ -68,5 +89,6 @@ function runRecirculationStep({ game, report }) {
 
 module.exports = {
   runWorldsStep,
+  runMoneyGrowthStep,
   runRecirculationStep
 };

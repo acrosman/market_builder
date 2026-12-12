@@ -182,15 +182,22 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
       `quote()`, the galaxy acting as an outside trader (`drift`, D-56). `tradeWithMarket()` is the one
       chunked trading loop both use. Whole units only; fractions carry on each instance. Nothing runs on
       a world no company owns
-    - `recirculation.js`: the galaxy's daily growth (`galaxy_growth`, D-53, the only new money for now) and
-      `rate` × its gap to target moved to or from wallets, split by healthy wallet (`recirculation`)
-    - Tuning: the `production`, `demand`, `drift` and `recirculation` blocks of `data/game_internals.json`
+    - `moneyGrowth.js` (M1.6, D-54, D-74, D-76): the only new money during play. The galaxy is endowed the
+      day's total and pays each world whose buildings sold production today `salesShare` × those sales, at
+      most `worldDailyCapShare` × its healthy wallet a day (`money_growth` for both); credits over the cap are
+      never created. New money passes through the galaxy so it can be routed differently later (D-76); the
+      galaxy's balance ends the step unchanged. It reads the worlds step's `report.worlds`, so it runs right
+      after it
+    - `recirculation.js`: `rate` × the galaxy's gap to its target moved to or from wallets, split by healthy
+      wallet (`recirculation`). It creates no money
+    - Tuning: the `production`, `demand`, `drift`, `recirculation` and `moneyGrowth` blocks of
+      `data/game_internals.json`
   - Tuning is the `money` block of `data/game_internals.json`
 
 - **src/ipc/companyHandlers.js** - `registerCompanyHandlers(deps)`: `transfer-to-company`, `take-company-loan`,
   `make-company-loan-payment` (`payOff: true` pays what remains, read in the main process),
   `set-company-loan-repayment-rate`, with localized `company_management.results.*` messages. The other company
-  handlers move here in M1.8 (#50)
+  handlers move here in M1.10 (#50)
 
 - **src/persistence.js** - Save and load
   - `getSaveData(game)`, `saveGame(game, filename)`, `loadGame(saveDataOrFilename)`
@@ -238,7 +245,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     `isDayBoundary`, `ticksUntilNextDay`, `dayOfWeek`, `describeClock`). Days are 1-based; a day ends at each
     multiple of `ticksPerDay`. The tick clock starts at 0, but players see the day of the week (1-7) and the
     tick of the day (1 to `ticksPerDay`) from `describeClock`; `day` is the running count, for logic (D-49). Tuning is the `calendar` block of `data/game_internals.json`
-  - `clock.js`: `advanceTicks(game, n, action)`, the only code that moves the clock. Per tick: (M1.6 orders),
+  - `clock.js`: `advanceTicks(game, n, action)`, the only code that moves the clock. Per tick: (M1.8 orders),
     `'tick'` `{ ticks, delta, action, notify }`, then on a day boundary `runDailyCycle()` and `'day'`. A
     re-entrant call (from a tick listener or a daily step) throws. Returns the last tick's data plus every
     `notices` entry and day report (`days`) produced
@@ -246,12 +253,28 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     the next day boundary, capped at `advanceCapDays` (checked here, in the main process). "Until" stops at
     the first `STOP_CONDITIONS` entry that matches a day; add a stop condition there, with a
     `time.stop_reasons.*` message (a test checks every reason has one)
-  - `dailyCycle.js`: `DAILY_STEPS`, the day's work in order (worlds, recirculation, interest, solvency,
-    rivals, leaderboard, summaries; the last five are empty placeholders until their milestone). A step gets
-    `{ game, day, report, tuning }`, may add to the report (`events`, and since M1.4 `worlds`, `player`,
-    `recirculation`), and moves money only through `money.js`. A step that throws stops the cycle and reaches
+  - `dailyCycle.js`: `DAILY_STEPS`, the day's work in order (worlds, growth, recirculation, interest,
+    solvency, rivals, leaderboard, summaries; the last five are empty placeholders until their milestone). A
+    step gets `{ game, day, report, tuning }`, may add to the report (`events`, and since M1.4 `worlds`,
+    `player`, `growth`, `recirculation`), and moves money only through `money.js`. A step that throws stops the cycle and reaches
     the caller. Reports carry `dayOfWeek` for display
   - Notice types live in `NOTICE_TYPES`, each with a `time.notices.*` message the renderer shows
+
+- **src/sim/** - The balance harness (M1.6): N days of a real game with no interface. `npm run simulate`
+  (`scripts/simulate.js`, a thin wrapper over `cli.js`) runs it from the terminal; `--help` lists the options
+  - `harness.js`: `runSimulation({ days, seed, galaxy, overrides, builds })` advances the real clock a day at a
+    time and returns `{ ok, failureCount, failures, summary }`. The same options give the same run
+  - `scenario.js`: `createScenario()` builds a started game like the setup screens do: galaxy `default`
+    (internals), `small` (the three-world test universe) or counts; tuning overrides by dotted path
+    (`applyOverrides()`, on a copy); buildings queued on the home world before day 1, paid by the company
+  - `checks.js`: after every day, money conserved, whole balances (only companies below zero), finite
+    non-negative stock, and each company's cash change equal to its worlds' revenue less upkeep. Checks
+    return failures rather than throwing, so a run reports them all
+  - `metrics.js`: payback per building instance and copy number, income per owned world, prices of the basket
+    goods and scenario products, money by kind of holder, the money supply. `report.js` prints it as text
+  - `random.js`: a seeded `Math.random` swapped in for the length of a run (`withRandom()`), because the game
+    draws from `Math.random` directly. Only the harness does this; the game's own seeded RNG comes in M4.1
+  - Add a metric to `metrics.js` and a check to `checks.js` as the economy grows (orders, loans, factories)
 
 - **src/ipc/timeHandlers.js** - `registerTimeHandlers(deps)`: `advance-time` (invoke), returning
   `{ success, stopReason, daysAdvanced, notices, days, clock }` or `{ success: false, reason }`

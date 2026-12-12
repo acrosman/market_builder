@@ -11,7 +11,8 @@ import globals from 'globals';
  */
 export default defineConfig([
   {
-    ignores: ['coverage/**', 'node_modules/**', 'saves/**']
+    // .claude/ is local and gitignored (working notes and scripts), never part of the project.
+    ignores: ['coverage/**', 'node_modules/**', 'saves/**', '.claude/**']
   },
   js.configs.recommended,
   {
@@ -35,7 +36,7 @@ export default defineConfig([
   },
   {
     // Main process, shared helpers, and tooling run in Node.
-    files: ['main.js', 'src/**/*.js', 'shared/**/*.js', 'jest.config.js', 'jest.setup.js', 'app/preload.js'],
+    files: ['main.js', 'src/**/*.js', 'scripts/**/*.js', 'shared/**/*.js', 'jest.config.js', 'jest.setup.js', 'app/preload.js'],
     languageOptions: {
       globals: { ...globals.node }
     }

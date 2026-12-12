@@ -36,7 +36,8 @@ here.** Older language-independent keys (`starting_credits`, `food_per_person`,
 `population_growth_divisor`, the non-text parts of `starting_system`) still live in
 `game_settings.json` until a PR moves them along with their readers; the TODO is in `src/internals.js`.
 
-The `buildings` block sets each world's building limit (M1.5). The `production`, `demand`, `drift` and `recirculation` blocks drive the daily economy (M1.4); `demand.basket`
+The `buildings` block sets each world's building limit (M1.5). The `production`, `demand`, `drift` and `recirculation` blocks drive the daily economy (M1.4), and
+`moneyGrowth` sets how new money follows production sales (M1.6, D-54); `demand.basket`
 is keyed by good ids from goods.json, like the other content ids below.
 
 The `money` block sets every balance a new game starts with besides the player's `starting_credits` and

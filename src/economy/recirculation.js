@@ -1,14 +1,14 @@
 /**
- * Recirculation: keeps the closed economy from stalling (D-53).
+ * Recirculation: keeps the closed economy from stalling (D-53, D-54).
  *
- * Drift pays the galaxy for the goods worlds bring in, so without a way back money would pool there while
- * world wallets drained and their prices fell. Each day the galaxy:
- * 1. is endowed `galaxyGrowthPerDay` new credits, the money supply's only growth for now (D-53, D-38)
- * 2. moves `rate` × the gap between its reserves and its target (`money.galaxyReserves`) to or from world
- *    wallets, split by each world's healthy wallet (`src/economy/wallets.js`)
+ * Drift and imports pay the galaxy, so without a way back money would pool there while world wallets
+ * drained and their prices fell. Each day the galaxy moves `rate` × the gap between its reserves and its
+ * target (`money.galaxyReserves`) to or from world wallets, split by each world's healthy wallet
+ * (`src/economy/wallets.js`). New money is not made here: since M1.6 it lands in the wallets of worlds that
+ * sell production (`moneyGrowth.js`, D-54).
  *
  * The split follows healthy wallets (a log of population) rather than raw population, which would send about
- * 90% to Farm Worlds. The bank's share waits for interest in M1.7.
+ * 90% to Farm Worlds. The bank stays out until credit in M1.9 (D-58).
  */
 
 const { REASONS } = require('./money');
@@ -16,26 +16,20 @@ const { getMoneyTuning, healthyWallet } = require('./wallets');
 
 /** Used when `game_internals.json` has no `recirculation` block. Keep in step with that file. */
 const DEFAULT_RECIRCULATION_TUNING = Object.freeze({
-  rate: 0.1,
-  galaxyGrowthPerDay: 2000
+  rate: 0.1
 });
 
 /**
- * Read the recirculation tuning block, falling back to the defaults key by key.
+ * Read the recirculation tuning block, falling back to the default.
  * @param {Object} [internals={}] - Parsed `game_internals.json`.
- * @returns {{rate: number, galaxyGrowthPerDay: number}} Recirculation tuning.
+ * @returns {{rate: number}} Recirculation tuning.
  * @example
- * getRecirculationTuning(game.getInternals()); // { rate: 0.1, galaxyGrowthPerDay: 2000 }
+ * getRecirculationTuning(game.getInternals()); // { rate: 0.1 }
  */
 function getRecirculationTuning(internals = {}) {
-  const block = internals?.recirculation || {};
+  const rate = internals?.recirculation?.rate;
   return {
-    rate: Number.isFinite(block.rate) && block.rate > 0 && block.rate <= 1
-      ? block.rate
-      : DEFAULT_RECIRCULATION_TUNING.rate,
-    galaxyGrowthPerDay: Number.isSafeInteger(block.galaxyGrowthPerDay) && block.galaxyGrowthPerDay >= 0
-      ? block.galaxyGrowthPerDay
-      : DEFAULT_RECIRCULATION_TUNING.galaxyGrowthPerDay
+    rate: Number.isFinite(rate) && rate > 0 && rate <= 1 ? rate : DEFAULT_RECIRCULATION_TUNING.rate
   };
 }
 
@@ -74,19 +68,13 @@ function splitByWeight(amount, weights) {
  * @param {Object} options.galaxy - The galaxy reserve.
  * @param {Object[]} options.worlds - Every stellar object (each a money holder).
  * @param {Object} [options.internals={}] - Parsed `game_internals.json`.
- * @returns {{growth: number, paid: number, collected: number}} Credits endowed to the galaxy, paid out to
- *   worlds, and collected from them.
+ * @returns {{paid: number, collected: number}} Credits paid out to worlds, and collected from them.
  * @example
  * runRecirculation({ money, galaxy, worlds: universe.stellarObjects, internals });
  */
 function runRecirculation({ money, galaxy, worlds, internals = {} }) {
-  const { rate, galaxyGrowthPerDay } = getRecirculationTuning(internals);
-  const result = { growth: 0, paid: 0, collected: 0 };
-
-  if (galaxyGrowthPerDay > 0) {
-    money.endow(galaxy, galaxyGrowthPerDay, REASONS.GALAXY_GROWTH);
-    result.growth = galaxyGrowthPerDay;
-  }
+  const { rate } = getRecirculationTuning(internals);
+  const result = { paid: 0, collected: 0 };
 
   const recipients = (worlds || []).filter((world) => healthyWallet(world, internals) > 0);
   const gap = galaxy.getBalance() - getMoneyTuning(internals).galaxyReserves;
