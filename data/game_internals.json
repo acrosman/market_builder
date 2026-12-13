@@ -83,6 +83,15 @@
     "wagePerStaff": 0.05,
     "energyUnitCost": 1
   },
+  "recipes": {
+    "comment": {
+      "_block": "Recipes and the values of made goods (src/recipes.js, src/goods.js; D-64, D-90, D-91). goods.json gives raw goods a value; every made good's value is derived from its recipe when content loads: markup × (the inputs' values + the processing cost of one run), split evenly across the recipe's outputs and rounded up to whole credits. A run's processing cost is the recipe building's daily wages and energy (production block) ÷ its runs a day at referenceRating. See docs/TUNING.md.",
+      "markup": "Multiplier, more than 1. At ideal stock a market buys from sellers at 0.65 of a good's price, so a factory that buys its inputs and sells its output through markets earns 0.65 × markup × its costs: at 1.9 that is 1.235 × costs, above the 1.2 × the viability test asks (D-64). Range 1.85-2.5. Below about 1.85 the content test fails; higher makes every stage of every chain dearer and compounds down long chains (consumer goods most).",
+      "referenceRating": "World productivity rating, 1-10. The rating at which a run's processing cost is worked out and the viability test is checked. At 5 a Factory (manufactorUnits 5) runs 5 × 5 ÷ 10 × production.unitsPerRatePoint = 15 times a day. Changing it re-prices every made good: a lower rating means fewer runs, so each run carries more of the Factory's upkeep."
+    },
+    "markup": 1.9,
+    "referenceRating": 5
+  },
   "demand": {
     "comment": {
       "_block": "What populations consume each day (src/economy/demand.js). Each world's daily demand for a good is its basket amount × the world's demand scale, max(0, log10(population) − 4): about 6.5 on a Farm World, 5.5 on an Earth-like world, 0 to 0.25 on a Trading Post. See docs/TUNING.md.",

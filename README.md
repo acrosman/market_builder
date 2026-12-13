@@ -192,10 +192,11 @@ The game uses a configurable data directory system to support multiple languages
 
 - **buildings.json** - Building types with properties:
   - `label` - Name shown to players
-  - `buildable` - Whether players can build it. Only Farm, Mine and Factory are buildable for now; the others
-    wait until they have an effect
-  - `products` - What a production building can be set to make: a Farm grows wheat, water, yeast, cotton or
-    wood, a Mine makes metal ore. Each makes its product every day and sells it into its world's market
+  - `buildable` - Whether players can build it. Only Farm, Ranch, Mine, Well and Factory are buildable for now;
+    the others wait until they have an effect
+  - `products` - What a production building can be set to make: a Farm grows wheat, yeast, cotton or wood, a
+    Ranch raises livestock, a Mine extracts metal ore, silica or rare earths, and a Well pumps water, crude oil
+    or natural gas. Each makes its product every day and sells it into its world's market
   - `value` - Base value of the building
   - `image` - Path to building image
   - Storage, energy, shields, and weapon capabilities
@@ -212,12 +213,19 @@ The game uses a configurable data directory system to support multiple languages
   - Cargo capacity and crew requirements
   - Energy consumption and recharge rates
 
-- **goods.json** - Tradeable goods with manufacturing chains:
-  - `value` - Base market value
-  - `type` - Category (raw, intermediate, finished)
+- **goods.json** - Tradeable goods:
+  - `value` - Base market value, for raw goods (and goods no recipe makes yet) only. A made good's value is
+    derived from its recipe when the game loads (see [Production Chains](#production-chains))
+  - `type` - Stage (raw, intermediate, finished)
   - `category` - Production category matching productivity modifiers (food, metal, chemicals, energy, general, military)
-  - `inputs` - Required materials for production
   - `finishedMass` - Weight/volume of finished product
+
+- **recipes.json** - What factories turn into what, keyed by recipe id:
+  - `label` - Name shown to players
+  - `building` - The building that runs it (Factory)
+  - `category` - Whose world rating sets how many runs a day: food, metal, chemicals, energy, or `general` for
+    the world's average rating
+  - `inputs` / `outputs` - Goods one run uses and makes; a recipe may make several goods
 
 - **stellarObjects.json** - Planet, station, and asteroid class definitions:
   - Type definitions (Planet, Space Station, Asteroid)
@@ -265,7 +273,6 @@ Each good is defined with the following properties:
     "value": 8,
     "type": "raw",
     "category": "food",
-    "inputs": {},
     "finishedMass": {
       "units": "metric tons",
       "mass": 1
@@ -277,7 +284,9 @@ Each good is defined with the following properties:
 **Required Properties:**
 
 - **label** (string) - Human-readable display name for the good. Defaults to title-cased version of the key (e.g., "metalOre" → "Metal Ore"). Used in trading interfaces and player status displays
-- **value** (number) - Base market value in credits. This is modified by local market conditions
+- **value** (number) - Base market value in credits, modified by local market conditions. Give it only to raw
+  goods and goods no recipe makes (smallFighters, for now): every made good's value is derived from its recipe,
+  and a good with both is refused when the game loads
 - **type** (string) - Manufacturing stage in the production chain:
   - `raw` - Raw materials extracted or harvested (wheat, metalOre, crudeOil)
   - `intermediate` - Processed materials used in further production (flour, refinedMetal, plastics)
@@ -289,9 +298,6 @@ Each good is defined with the following properties:
   - `energy` - Energy-related products (future use)
   - `general` - General consumer goods (stocked on all markets)
   - `military` - Military equipment and weapons
-- **inputs** (object) - Materials required to produce one unit of this good:
-  - Empty `{}` for raw materials
-  - Key-value pairs for manufactured goods: `{ "wheat": 1, "water": 0.5 }`
 - **finishedMass** (object) - Physical properties of the good:
   - `units` - Unit of measurement (metric tons, kilograms, etc.)
   - `mass` - Weight/volume per unit (affects cargo capacity)
@@ -336,20 +342,19 @@ To add a new good to the game:
 
 1. **Choose a category** that matches stellar object productivity modifiers
 2. **Define the good** in `goods.json` with all required properties
-3. **Set up production chain** using the `inputs` field if it's a manufactured good
+3. **Give it a source:** a raw good needs a building that lists it in `products` and a recipe that uses it; a
+   made good needs a recipe in `recipes.json` (and no `value`)
 4. **Test market behavior** by creating a game and visiting planets with matching productivity
 
 **Example - Adding a new food product:**
 
+In `goods.json`:
+
 ```json
 "cheese": {
-  "value": 45,
+  "label": "Cheese",
   "type": "finished",
   "category": "food",
-  "inputs": {
-    "milk": 2,
-    "salt": 0.1
-  },
   "finishedMass": {
     "units": "kilograms",
     "mass": 400
@@ -357,34 +362,38 @@ To add a new good to the game:
 }
 ```
 
+and in `recipes.json` (milk would need a source of its own):
+
+```json
+"cheese": {
+  "label": "Make cheese",
+  "building": "Factory",
+  "category": "food",
+  "inputs": { "milk": 4, "yeast": 1 },
+  "outputs": { "cheese": 2 }
+}
+```
+
 This cheese will automatically appear on markets of planets with high food productivity, with quantities and prices based on their food modifier value.
 
 ### Production Chains
 
-Goods can be linked in production chains using the `inputs` field:
+Recipes in `recipes.json` link goods into chains:
 
 ```
-Raw: wheat → Intermediate: flour → Finished: bread
+Raw: wheat → Intermediate: flour → Finished: bread (with yeast and water)
 Raw: metalOre → Intermediate: refinedMetal → Intermediate: metalComponents → Finished: electronics
+Raw: livestock → Intermediate: leather + meat → Finished: jackets, prepared meals
 ```
 
-Complex goods can require multiple inputs:
+When the game loads it checks the recipes (every good exists, every raw good has a source and a use, no recipe
+loop) and derives every made good's value: the recipe's markup × (its inputs' values + the cost of one
+Factory run), split across its outputs. So a factory that buys its inputs and sells its output at ideal prices
+always earns a margin, and changing a recipe re-prices everything downstream. The markup and the reference
+rating are in `data/game_internals.json` (see [Tuning the Game](docs/TUNING.md)).
 
-```json
-"electronics": {
-  "inputs": {
-    "metalComponents": 2,
-    "plastics": 1
-  }
-}
-```
-
-The game will (in future updates) use these production chains to simulate manufacturing, allowing players to:
-
-- Extract raw materials from resource-rich planets
-- Process them into intermediate goods at industrial facilities
-- Manufacture finished goods for sale at consumer markets
-- Profit from the difference in prices at each stage
+Factories that run recipes come in a later update; until then the chains set values, and you can trade every
+good.
 
 ## Starting a Game
 

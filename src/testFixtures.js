@@ -115,11 +115,40 @@ function createTestGame(internalsOverrides = {}) {
   return game;
 }
 
+/**
+ * A small, valid set of goods, buildings and recipes for recipe and catalog tests: wheat and yeast from a
+ * Farm, flour from wheat, bread from flour and yeast, on a Factory whose run costs 100 ÷ 15 credits at
+ * rating 5 (D-91). Fresh, unfrozen objects each call, so a test may break one part.
+ * @returns {{goodsData: Object, buildingsData: Object, recipes: Object}} Content.
+ * @example
+ * const { goodsData, buildingsData, recipes } = createTestRecipeContent();
+ * delete recipes.bread; // bread now has no recipe
+ */
+function createTestRecipeContent() {
+  return {
+    goodsData: {
+      wheat: { label: 'Wheat', value: 8, type: 'raw', category: 'food' },
+      yeast: { label: 'Yeast', value: 20, type: 'raw', category: 'food' },
+      flour: { label: 'Flour', type: 'intermediate', category: 'food' },
+      bread: { label: 'Bread', type: 'finished', category: 'food' }
+    },
+    buildingsData: {
+      Farm: { products: ['wheat', 'yeast'], farming: 10, operationCosts: { staff: 500, energy: 10, goods: {} } },
+      Factory: { manufactorUnits: 5, operationCosts: { staff: 5, energy: 100, goods: {} } }
+    },
+    recipes: {
+      flour: { building: 'Factory', category: 'food', inputs: { wheat: 4 }, outputs: { flour: 4 } },
+      bread: { building: 'Factory', category: 'food', inputs: { flour: 10, yeast: 1 }, outputs: { bread: 10 } }
+    }
+  };
+}
+
 module.exports = {
   TEST_DATA_DIRECTORY,
   giveCredits,
   createTestGame,
   createTestPlayerData,
+  createTestRecipeContent,
   createTestSettings,
   createTestUniverse
 };

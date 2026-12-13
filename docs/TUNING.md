@@ -132,6 +132,20 @@ credits, plus the goods in `operationCosts.goods`, bought from the world's marke
 | `wagePerStaff` | 0.05 | credits per staff per day | 0.02-0.2 | The wage bill: `operationCosts.staff` × this. A Farm (500 staff) pays 25 a day. Higher turns thin margins into losses; 0 makes staff free. |
 | `energyUnitCost` | 1 | credits per energy unit per day | 0.5-3 | The energy bill: `operationCosts.energy` × this. A Farm (10) pays 10 a day, a Mine (50) pays 50, so it weighs most on Mines and Factories. |
 
+## Recipes (`recipes`)
+
+`recipes.json` says what a Factory turns into what. Only raw goods have a value in `goods.json`; when the game
+loads, every made good's value is derived from its recipe: `markup` × (the inputs' values + the cost of one
+run), split evenly across the recipe's outputs and rounded up. A run's cost is the Factory's daily wages and
+energy (the `production` block) ÷ its runs a day at `referenceRating`; a Factory runs `manufactorUnits` ×
+rating ÷ 10 × `unitsPerRatePoint` times a day (15 at rating 5). Changing either key, or `wagePerStaff`,
+`energyUnitCost` or `unitsPerRatePoint`, re-prices every made good, compounding down long chains.
+
+| Key | Default | Units | Range | What changing it does |
+|---|---|---|---|---|
+| `markup` | 1.9 | × a run's costs | 1.85-2.5 | How much each stage adds. At ideal stock a market pays sellers 0.65 of a good's price, so a factory buying inputs and selling output through markets earns 0.65 × this × its costs: 1.235 at 1.9. Below about 1.85 recipes stop clearing 1.2 × their costs and the content test fails. Higher makes long chains dear fast: consumer goods go from about 3,000 at 1.9 to about 5,000 at 2.2. |
+| `referenceRating` | 5 | world rating, 1-10 | 3-7 | The rating a run's cost is worked out at. Lower means fewer runs a day, so each run carries more of the Factory's upkeep and cheap goods (flour, glass) get dearer; higher does the opposite. Deep goods barely notice: their inputs dwarf the run cost. |
+
 ## Demand (`demand`)
 
 Each world's population consumes a daily basket of finished goods from its market (D-59, D-77). Planets feed

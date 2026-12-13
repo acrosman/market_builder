@@ -87,7 +87,7 @@
       "label": "Mine",
       "buildable": true,
       "maxPerWorld": 4,
-      "products": ["metalOre"],
+      "products": ["metalOre", "silica", "rareEarths"],
       "value": 8000,
       "image": "images/buildings/mine.jpg",
       "storage": 0,
@@ -216,7 +216,7 @@
       "label": "Farm",
       "buildable": true,
       "maxPerWorld": 4,
-      "products": ["wheat", "water", "yeast", "cotton", "wood"],
+      "products": ["wheat", "yeast", "cotton", "wood"],
       "value": 6000,
       "image": "images/buildings/farm.jpg",
       "storage": 0,
@@ -255,6 +255,98 @@
          },
          "goods": {
             "chemicals": 0.5
+         }
+      }
+   },
+   "Ranch": {
+      "label": "Ranch",
+      "buildable": true,
+      "maxPerWorld": 4,
+      "products": ["livestock"],
+      "value": 6000,
+      "image": "images/buildings/ranch.jpg",
+      "storage": 0,
+      "energyStorage": 0,
+      "shieldsMaxCharge": 0,
+      "shieldsChargeRate": 0,
+      "shieldsChargeEnergy": 0,
+      "cannonBurstOutput": [
+         0,
+         0
+      ],
+      "cannonBurstEnergy": 0,
+      "bankSavings": 0,
+      "bankLoans": 0,
+      "manufactorUnits": 0,
+      "manufactorGoods": [],
+      "farming": 4,
+      "mining": 0,
+      "recycling": 0,
+      "waterPurification": 0,
+      "airPurification": 0,
+      "buildCost": {
+         "ticks": 3,
+         "credits": 500,
+         "goods": {
+            "refinedMetal": 5,
+            "lumber": 5
+         }
+      },
+      "operationCosts": {
+         "staff": 200,
+         "energy": 10,
+         "pollution": {
+            "water": 1,
+            "air": 0
+         },
+         "goods": {
+            "wheat": 5
+         }
+      }
+   },
+   "Well": {
+      "label": "Well",
+      "buildable": true,
+      "maxPerWorld": 4,
+      "products": ["water", "crudeOil", "naturalGas"],
+      "value": 8000,
+      "image": "images/buildings/well.jpg",
+      "storage": 0,
+      "energyStorage": 0,
+      "shieldsMaxCharge": 0,
+      "shieldsChargeRate": 0,
+      "shieldsChargeEnergy": 0,
+      "cannonBurstOutput": [
+         0,
+         0
+      ],
+      "cannonBurstEnergy": 0,
+      "bankSavings": 0,
+      "bankLoans": 0,
+      "manufactorUnits": 0,
+      "manufactorGoods": [],
+      "farming": 0,
+      "mining": 5,
+      "recycling": 0,
+      "waterPurification": 0,
+      "airPurification": 0,
+      "buildCost": {
+         "ticks": 10,
+         "credits": 500,
+         "goods": {
+            "refinedMetal": 10,
+            "metalComponents": 2
+         }
+      },
+      "operationCosts": {
+         "staff": 100,
+         "energy": 50,
+         "pollution": {
+            "water": 1,
+            "air": 0
+         },
+         "goods": {
+            "metalComponents": 0.5
          }
       }
    },

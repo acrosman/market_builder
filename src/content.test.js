@@ -1,20 +1,33 @@
 const fs = require('fs');
 const path = require('path');
 const { loadContent } = require('./contentCache');
+const { loadInternals } = require('./internals');
+const { loadGoods } = require('./goods');
+const { loadRecipes, validateRecipes, getRecipeTuning, processingCostPerRun } = require('./recipes');
+const { unitPrice, productionFactorFor } = require('./pricing');
 
 const DATA_DIRECTORY = 'data/default/en-us';
 const goodsData = loadContent('goods', DATA_DIRECTORY);
 const buildingsData = loadContent('buildings', DATA_DIRECTORY);
 const shipsData = loadContent('ships', DATA_DIRECTORY);
+const recipes = loadRecipes(DATA_DIRECTORY);
+const internals = loadInternals();
+const catalog = loadGoods(DATA_DIRECTORY, internals);
 
-/** Every manufactured good must be worth at least this multiple of its inputs, so each chain step adds value. */
-const MIN_VALUE_ADDED = 1.25;
+/**
+ * Viability (D-64): at ideal prices on a reference-rating world, a factory buying its inputs and selling its
+ * outputs through markets earns at least this multiple of its costs (inputs + one run's wages and energy).
+ */
+const VIABILITY_MARGIN = 1.2;
+
+/** Any stock level works: viability is checked at a stock equal to ideal stock. */
+const IDEAL_STOCK = 100;
 
 /** Most units of one good a building may name in its build cost. */
 const MAX_BUILD_GOOD_UNITS = 20;
 
 /** The buildings that do something today. Everything else is hidden until it has an effect. */
-const VISIBLE_BUILDINGS = ['Farm', 'Mine', 'Factory'];
+const VISIBLE_BUILDINGS = ['Farm', 'Ranch', 'Mine', 'Well', 'Factory'];
 
 /**
  * Whether an image path from content data exists in the language pack.
@@ -29,16 +42,37 @@ function imageExists(imagePath) {
 
 describe('shipped content', () => {
   describe('goods', () => {
-    test.each(Object.entries(goodsData).filter(([, good]) => Object.keys(good.inputs || {}).length > 0))(
-      '%s is worth at least 1.25x its inputs',
-      (_goodName, good) => {
-        const inputValue = Object.entries(good.inputs).reduce((sum, [inputName, quantity]) => {
-          expect(goodsData[inputName]).toBeDefined();
-          return sum + goodsData[inputName].value * quantity;
-        }, 0);
-        expect(good.value).toBeGreaterThanOrEqual(inputValue * MIN_VALUE_ADDED);
+    test('goods.json carries no recipes: they live in recipes.json (D-64)', () => {
+      for (const good of Object.values(goodsData)) {
+        expect(good.inputs).toBeUndefined();
       }
-    );
+    });
+
+    test.each(Object.entries(catalog))('%s has a positive whole value in the catalog', (_goodName, good) => {
+      expect(Number.isInteger(good.value)).toBe(true);
+      expect(good.value).toBeGreaterThan(0);
+    });
+  });
+
+  describe('recipes (D-64, D-90)', () => {
+    test('recipes.json validates against goods.json and buildings.json', () => {
+      expect(validateRecipes(recipes, goodsData, buildingsData)).toEqual([]);
+    });
+
+    test.each(Object.entries(recipes))('%s pays at ideal prices on a reference-rating world (viability)', (_id, recipe) => {
+      const { referenceRating } = getRecipeTuning(internals);
+      const price = (goodName, side) => unitPrice(IDEAL_STOCK, {
+        base: catalog[goodName].value,
+        idealStock: IDEAL_STOCK,
+        productionFactor: productionFactorFor(catalog[goodName], referenceRating),
+        walletFactor: 1
+      }, side);
+      const total = (quantities, side) => Object.entries(quantities)
+        .reduce((sum, [goodName, quantity]) => sum + (price(goodName, side) * quantity), 0);
+
+      const costs = total(recipe.inputs, 'buy') + processingCostPerRun(buildingsData[recipe.building], internals);
+      expect(total(recipe.outputs, 'sell')).toBeGreaterThanOrEqual(VIABILITY_MARGIN * costs);
+    });
   });
 
   describe('buildings', () => {
@@ -69,7 +103,7 @@ describe('shipped content', () => {
     test('every buildable building with a farming or mining rate has a product to make (D-50)', () => {
       const producers = Object.entries(buildingsData).filter(([, building]) =>
         building.buildable && ((building.farming || 0) + (building.mining || 0)) > 0);
-      expect(producers.map(([name]) => name).sort()).toEqual(['Farm', 'Mine']);
+      expect(producers.map(([name]) => name).sort()).toEqual(['Farm', 'Mine', 'Ranch', 'Well']);
       for (const [, building] of producers) {
         expect(Array.isArray(building.products)).toBe(true);
         expect(building.products.length).toBeGreaterThan(0);

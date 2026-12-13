@@ -96,6 +96,7 @@ function clearContentCache() {
 }
 
 module.exports = {
+  deepFreeze,
   loadContent,
   clearContentCache,
   DEFAULT_DATA_DIRECTORY

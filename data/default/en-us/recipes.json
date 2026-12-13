@@ -1,0 +1,142 @@
+{
+  "flour": {
+    "label": "Mill wheat into flour",
+    "building": "Factory",
+    "category": "food",
+    "inputs": { "wheat": 4 },
+    "outputs": { "flour": 4 }
+  },
+  "lumber": {
+    "label": "Saw wood into lumber",
+    "building": "Factory",
+    "category": "food",
+    "inputs": { "wood": 4 },
+    "outputs": { "lumber": 4 }
+  },
+  "fabric": {
+    "label": "Weave cotton into fabric",
+    "building": "Factory",
+    "category": "general",
+    "inputs": { "cotton": 4 },
+    "outputs": { "fabric": 4 }
+  },
+  "butchery": {
+    "label": "Process livestock into leather and meat",
+    "building": "Factory",
+    "category": "food",
+    "inputs": { "livestock": 2 },
+    "outputs": { "leather": 1, "meat": 2 }
+  },
+  "refinedMetal": {
+    "label": "Smelt metal ore",
+    "building": "Factory",
+    "category": "metal",
+    "inputs": { "metalOre": 4 },
+    "outputs": { "refinedMetal": 2 }
+  },
+  "chemicals": {
+    "label": "Crack crude oil into chemicals",
+    "building": "Factory",
+    "category": "chemicals",
+    "inputs": { "crudeOil": 2 },
+    "outputs": { "chemicals": 2 }
+  },
+  "silicon": {
+    "label": "Purify silica into silicon",
+    "building": "Factory",
+    "category": "chemicals",
+    "inputs": { "silica": 4, "chemicals": 1 },
+    "outputs": { "silicon": 2 }
+  },
+  "glass": {
+    "label": "Melt silica into glass",
+    "building": "Factory",
+    "category": "general",
+    "inputs": { "silica": 4 },
+    "outputs": { "glass": 4 }
+  },
+  "plastics": {
+    "label": "Make plastics from natural gas",
+    "building": "Factory",
+    "category": "chemicals",
+    "inputs": { "naturalGas": 2, "chemicals": 1 },
+    "outputs": { "plastics": 2 }
+  },
+  "metalComponents": {
+    "label": "Machine metal components",
+    "building": "Factory",
+    "category": "metal",
+    "inputs": { "refinedMetal": 2 },
+    "outputs": { "metalComponents": 2 }
+  },
+  "bread": {
+    "label": "Bake bread",
+    "building": "Factory",
+    "category": "food",
+    "inputs": { "flour": 10, "water": 5, "yeast": 1 },
+    "outputs": { "bread": 10 }
+  },
+  "preparedMeals": {
+    "label": "Cook prepared meals",
+    "building": "Factory",
+    "category": "food",
+    "inputs": { "meat": 2, "flour": 2, "water": 2 },
+    "outputs": { "preparedMeals": 2 }
+  },
+  "clothing": {
+    "label": "Sew clothing",
+    "building": "Factory",
+    "category": "general",
+    "inputs": { "fabric": 2 },
+    "outputs": { "clothing": 1 }
+  },
+  "jackets": {
+    "label": "Make jackets",
+    "building": "Factory",
+    "category": "general",
+    "inputs": { "leather": 1, "fabric": 1 },
+    "outputs": { "jackets": 1 }
+  },
+  "furniture": {
+    "label": "Build furniture",
+    "building": "Factory",
+    "category": "general",
+    "inputs": { "lumber": 4, "refinedMetal": 1 },
+    "outputs": { "furniture": 2 }
+  },
+  "glassware": {
+    "label": "Blow glassware",
+    "building": "Factory",
+    "category": "general",
+    "inputs": { "glass": 2 },
+    "outputs": { "glassware": 2 }
+  },
+  "electronics": {
+    "label": "Assemble electronics",
+    "building": "Factory",
+    "category": "metal",
+    "inputs": { "metalComponents": 2, "plastics": 1, "silicon": 1 },
+    "outputs": { "electronics": 1 }
+  },
+  "consumerGoods": {
+    "label": "Assemble consumer goods",
+    "building": "Factory",
+    "category": "general",
+    "inputs": { "plastics": 2, "electronics": 1 },
+    "outputs": { "consumerGoods": 1 }
+  },
+  "jewelry": {
+    "label": "Craft jewelry",
+    "building": "Factory",
+    "category": "general",
+    "inputs": { "rareEarths": 1, "refinedMetal": 1, "glass": 1 },
+    "outputs": { "jewelry": 1 }
+  },
+  "ballbarrings": {
+    "label": "Machine ball bearings",
+    "building": "Factory",
+    "category": "metal",
+    "inputs": { "refinedMetal": 2, "chemicals": 1 },
+    "outputs": { "ballbarrings": 1 }
+  }
+}

@@ -11,9 +11,10 @@ const {
 } = require('./production');
 const { loadInternals } = require('../internals');
 const { loadContent } = require('../contentCache');
+const { loadGoods } = require('../goods');
 
 const buildingsData = loadContent('buildings', 'data/default/en-us');
-const goodsData = loadContent('goods', 'data/default/en-us');
+const goodsData = loadGoods('data/default/en-us');
 
 describe('production (M1.4, D-50)', () => {
   describe('getProductionTuning', () => {
@@ -28,9 +29,11 @@ describe('production (M1.4, D-50)', () => {
     });
   });
 
-  test('Farms grow five crops and Mines make metalOre; other buildings make nothing', () => {
-    expect(buildingProducts(buildingsData.Farm)).toEqual(['wheat', 'water', 'yeast', 'cotton', 'wood']);
-    expect(buildingProducts(buildingsData.Mine)).toEqual(['metalOre']);
+  test('Farms grow four crops, Ranches raise livestock, Mines and Wells extract; other buildings make nothing', () => {
+    expect(buildingProducts(buildingsData.Farm)).toEqual(['wheat', 'yeast', 'cotton', 'wood']);
+    expect(buildingProducts(buildingsData.Ranch)).toEqual(['livestock']);
+    expect(buildingProducts(buildingsData.Mine)).toEqual(['metalOre', 'silica', 'rareEarths']);
+    expect(buildingProducts(buildingsData.Well)).toEqual(['water', 'crudeOil', 'naturalGas']);
     expect(buildingProducts(buildingsData.Factory)).toEqual([]);
     expect(buildingProducts(undefined)).toEqual([]);
 
@@ -38,6 +41,8 @@ describe('production (M1.4, D-50)', () => {
     expect(productionRate(buildingsData.Mine)).toBe(5);
     expect(isProducer(buildingsData.Farm)).toBe(true);
     expect(isProducer(buildingsData.Mine)).toBe(true);
+    expect(isProducer(buildingsData.Ranch)).toBe(true);
+    expect(isProducer(buildingsData.Well)).toBe(true);
     expect(isProducer(buildingsData.Factory)).toBe(false);
     expect(isProducer({ products: ['wheat'], farming: 0 })).toBe(false);
   });
