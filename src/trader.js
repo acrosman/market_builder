@@ -18,6 +18,8 @@ class Trader {
     this.ship = ship;
     this.credits = credits;
     this.cargo = {};
+    // Goods in the hold that belong to the trader's company, not the trader (M2.2, D-96)
+    this.companyCargo = {};
   }
 
   /**
@@ -92,6 +94,49 @@ class Trader {
    */
   getCargoQuantity(goodName) {
     return this.cargo[goodName] || 0;
+  }
+
+  /**
+   * Put the company's goods in the hold (D-96). They stay the company's: they unload into company stock or sell
+   * for the company, never as the trader's own cargo. Hold space is the caller's to check.
+   * @param {string} goodName - Good id.
+   * @param {number} quantity - Whole units, more than 0.
+   * @returns {void}
+   * @example
+   * player.addCompanyCargo('wheat', 60);
+   */
+  addCompanyCargo(goodName, quantity) {
+    this.companyCargo[goodName] = (this.companyCargo[goodName] || 0) + quantity;
+  }
+
+  /**
+   * Take the company's goods out of the hold.
+   * @param {string} goodName - Good id.
+   * @param {number} quantity - Whole units.
+   * @returns {boolean} True if removed, false (nothing changes) when the hold has fewer.
+   * @example
+   * player.removeCompanyCargo('wheat', 20);
+   */
+  removeCompanyCargo(goodName, quantity) {
+    if (this.getCompanyCargoQuantity(goodName) < quantity) {
+      return false;
+    }
+    this.companyCargo[goodName] -= quantity;
+    if (this.companyCargo[goodName] === 0) {
+      delete this.companyCargo[goodName];
+    }
+    return true;
+  }
+
+  /**
+   * Units of the company's goods of one kind in the hold.
+   * @param {string} goodName - Good id.
+   * @returns {number} Units, 0 when none.
+   * @example
+   * const wheat = player.getCompanyCargoQuantity('wheat');
+   */
+  getCompanyCargoQuantity(goodName) {
+    return this.companyCargo[goodName] || 0;
   }
 }
 

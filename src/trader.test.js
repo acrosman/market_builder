@@ -138,4 +138,35 @@ describe('Trader', () => {
       });
     });
   });
+
+  describe('company cargo (M2.2, D-96)', () => {
+    let trader;
+
+    beforeEach(() => {
+      trader = new Trader('test-1', 1, 'Shuttle', 1000);
+    });
+
+    it('starts empty and is kept apart from the trader\'s own cargo', () => {
+      expect(trader.companyCargo).toEqual({});
+      trader.addCompanyCargo('wheat', 10);
+      trader.addCompanyCargo('wheat', 5);
+      expect(trader.getCompanyCargoQuantity('wheat')).toBe(15);
+      expect(trader.getCargoQuantity('wheat')).toBe(0);
+    });
+
+    it('removes company cargo and drops the entry at zero', () => {
+      trader.addCompanyCargo('wheat', 10);
+      expect(trader.removeCompanyCargo('wheat', 4)).toBe(true);
+      expect(trader.getCompanyCargoQuantity('wheat')).toBe(6);
+      expect(trader.removeCompanyCargo('wheat', 6)).toBe(true);
+      expect(trader.companyCargo).toEqual({});
+    });
+
+    it('refuses to remove more than the hold has', () => {
+      trader.addCompanyCargo('wheat', 3);
+      expect(trader.removeCompanyCargo('wheat', 4)).toBe(false);
+      expect(trader.removeCompanyCargo('cotton', 1)).toBe(false);
+      expect(trader.getCompanyCargoQuantity('wheat')).toBe(3);
+    });
+  });
 });

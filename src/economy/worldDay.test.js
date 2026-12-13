@@ -99,8 +99,8 @@ describe('a world\'s day (M1.4)', () => {
       const summary = runWorldDay(world, dayContext(game, world));
 
       expect(summary.production).toEqual([
-        { buildingId: 1, buildingType: 'Farm', product: 'wheat', capacity: 60, made: 60, revenue: expect.any(Number),
-          upkeep: 35, full: false }
+        { buildingId: 1, buildingType: 'Farm', product: 'wheat', capacity: 60, made: 60, stocked: 0,
+          revenue: expect.any(Number), upkeep: 35, full: false }
       ]);
       expect(summary.revenue).toBeGreaterThan(0);
       expect(movedFor(game, REASONS.PRODUCTION_SALE)).toBe(summary.revenue);
@@ -176,17 +176,34 @@ describe('a world\'s day (M1.4)', () => {
       expect(game.auditMoney().balanced).toBe(true);
     });
 
-    test('an owned world without a market makes nothing and uses no upkeep goods', () => {
+    test('an owned world without a market produces into company stock, up to storage (M2.2)', () => {
       const game = createTestGame();
       const world = game.findStellarObject(HOME_WORLD_ID);
+      const company = game.findCorporation(world.owner);
       const marketState = world.marketState;
       world.marketState = null;
 
       const summary = runWorldDay(world, dayContext(game, world));
 
-      expect(summary.production[0]).toEqual(expect.objectContaining({ capacity: 0, made: 0, revenue: 0, upkeep: 35 }));
-      expect(world.buildings.get(1).outputCarry || 0).toBe(0);
-      expect(world.buildings.get(1).upkeepCarry).toEqual({ chemicals: 0 });
+      expect(summary.production[0]).toEqual(expect.objectContaining({ capacity: 60, made: 60, stocked: 60, revenue: 0 }));
+      expect(company.getStock(world.id, 'wheat')).toBe(60);
+      expect(summary.consumed).toEqual({});
+      expect(game.auditMoney().balanced).toBe(true);
+      world.marketState = marketState;
+    });
+
+    test('a world without a market and no room left makes nothing', () => {
+      const game = createTestGame();
+      const world = game.findStellarObject(HOME_WORLD_ID);
+      const company = game.findCorporation(world.owner);
+      company.addStock(world.id, 'cotton', 300);
+      const marketState = world.marketState;
+      world.marketState = null;
+
+      const summary = runWorldDay(world, dayContext(game, world));
+
+      expect(summary.production[0]).toEqual(expect.objectContaining({ capacity: 60, made: 0, stocked: 0 }));
+      expect(company.getStock(world.id, 'wheat')).toBe(0);
       world.marketState = marketState;
     });
 
@@ -280,6 +297,120 @@ describe('a world\'s day (M1.4)', () => {
       expect(summary.revenue).toBe(0);
       expect(summary.upkeep).toBe(0);
       expect(Object.keys(summary.consumed).length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('company stock (M2.2)', () => {
+    test('a held good goes into stock and nothing is sold; money balances (D-95)', () => {
+      const game = createTestGame();
+      const world = game.findStellarObject(HOME_WORLD_ID);
+      const company = game.findCorporation(world.owner);
+      company.setHeld(world.id, 'wheat', true);
+      const cashBefore = company.getBalance();
+
+      const summary = runWorldDay(world, dayContext(game, world));
+
+      expect(summary.production[0]).toEqual(expect.objectContaining({ made: 60, stocked: 60, revenue: 0, upkeep: 35 }));
+      expect(company.getStock(world.id, 'wheat')).toBe(60);
+      expect(summary.stockSold).toEqual({});
+      expect(company.getBalance()).toBe(cashBefore - 35);
+      expect(game.auditMoney().balanced).toBe(true);
+    });
+
+    test('a held good past storage sells the rest to the market (D-97: a Farm stores 300)', () => {
+      const game = createTestGame();
+      const world = game.findStellarObject(HOME_WORLD_ID);
+      const company = game.findCorporation(world.owner);
+      company.setHeld(world.id, 'wheat', true);
+      company.addStock(world.id, 'wheat', 280);
+
+      const summary = runWorldDay(world, dayContext(game, world));
+
+      expect(summary.production[0]).toEqual(expect.objectContaining({ made: 60, stocked: 20 }));
+      expect(summary.production[0].revenue).toBeGreaterThan(0);
+      expect(company.getStock(world.id, 'wheat')).toBe(300);
+      expect(game.auditMoney().balanced).toBe(true);
+    });
+
+    test('a Warehouse adds 2000 units of storage (D-97)', () => {
+      const game = createTestGame();
+      const world = game.findStellarObject(HOME_WORLD_ID);
+      const company = game.findCorporation(world.owner);
+      grantBuilding(world, 'Warehouse', game.getBuildingsData());
+      company.setHeld(world.id, 'wheat', true);
+      company.addStock(world.id, 'wheat', 2280);
+
+      const summary = runWorldDay(world, dayContext(game, world));
+
+      expect(summary.production.find(entry => entry.buildingType === 'Farm').stocked).toBe(20);
+      expect(company.getStock(world.id, 'wheat')).toBe(2300);
+    });
+
+    test('upkeep goods come from own stock first, with no money for them (D-61)', () => {
+      const game = createTestGame();
+      const world = game.findStellarObject(HOME_WORLD_ID);
+      const company = game.findCorporation(world.owner);
+      company.addStock(world.id, 'chemicals', 5);
+      company.setHeld(world.id, 'chemicals', true);
+      world.buildings.setCarries(1, { upkeepCarry: { chemicals: 0.5 } });
+      const marketChemicals = world.getMarketStock('chemicals');
+
+      const summary = runWorldDay(world, dayContext(game, world));
+
+      expect(company.getStock(world.id, 'chemicals')).toBe(4);
+      expect(summary.production[0].upkeep).toBe(35);
+      expect(world.getMarketStock('chemicals')).toBeGreaterThanOrEqual(marketChemicals);
+      expect(game.auditMoney().balanced).toBe(true);
+    });
+
+    test('stock of a good not held sells to the market at the end of the day', () => {
+      const game = createTestGame();
+      const world = game.findStellarObject(HOME_WORLD_ID);
+      const company = game.findCorporation(world.owner);
+      setStock(world, 'cotton', 0);
+      company.addStock(world.id, 'cotton', 40);
+      const cashBefore = company.getBalance();
+
+      const summary = runWorldDay(world, dayContext(game, world));
+
+      expect(summary.stockSold).toEqual({ cotton: 40 });
+      expect(company.getStock(world.id, 'cotton')).toBe(0);
+      expect(company.getBalance()).toBe(cashBefore + summary.revenue - summary.upkeep);
+      expect(game.auditMoney().balanced).toBe(true);
+    });
+
+    test('stock a full market won\'t buy stays for tomorrow (D-79)', () => {
+      const game = createTestGame();
+      const world = game.findStellarObject(HOME_WORLD_ID);
+      const company = game.findCorporation(world.owner);
+      const ctx = dayContext(game, world);
+      const ideal = pricingContext(world, 'cotton', ctx.goodsData, ctx.internals).idealStock;
+      setStock(world, 'cotton', 3 * ideal);
+      company.addStock(world.id, 'cotton', 10);
+
+      const summary = runWorldDay(world, ctx);
+
+      expect(summary.stockSold).toEqual({});
+      expect(company.getStock(world.id, 'cotton')).toBe(10);
+    });
+
+    test('held stock over capacity sells down to capacity; goods not held go first', () => {
+      const game = createTestGame();
+      const world = game.findStellarObject(HOME_WORLD_ID);
+      const company = game.findCorporation(world.owner);
+      setStock(world, 'cotton', 0);
+      setStock(world, 'wood', 0);
+      company.setHeld(world.id, 'wood', true);
+      company.setHeld(world.id, 'wheat', true);
+      company.addStock(world.id, 'wood', 320);
+      company.addStock(world.id, 'cotton', 10);
+
+      const summary = runWorldDay(world, dayContext(game, world));
+
+      expect(summary.production[0].stocked).toBe(0);
+      expect(summary.stockSold).toEqual({ cotton: 10, wood: 20 });
+      expect(company.getStockTotal(world.id)).toBe(300);
+      expect(game.auditMoney().balanced).toBe(true);
     });
   });
 

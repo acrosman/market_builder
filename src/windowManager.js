@@ -6,6 +6,8 @@ const { loadInternals } = require('./internals');
 const { loadGoods } = require('./goods');
 const { registerCompanyHandlers } = require('./ipc/companyHandlers');
 const { registerTimeHandlers } = require('./ipc/timeHandlers');
+const { registerStockHandlers } = require('./ipc/stockHandlers');
+const { sellCompanyCargo } = require('./stockActions');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -57,7 +59,10 @@ function registerIpcHandlers(dependencies) {
       return null;
     }
 
-    return corporation.getCompanyManagementState(getCurrentGame()?.getUniverse());
+    const game = getCurrentGame();
+    // Company stock counts at its world's market price (M2.2)
+    const priceStock = typeof game?.getStockPricer === 'function' ? game.getStockPricer() : undefined;
+    return corporation.getCompanyManagementState(game?.getUniverse(), {}, priceStock);
   }
 
   /**
@@ -403,6 +408,7 @@ function registerIpcHandlers(dependencies) {
 
   // Passing time (advance-time) lives in src/ipc/timeHandlers.js.
   registerTimeHandlers({ ipcMain, getCurrentGame, getMessageText });
+  registerStockHandlers({ ipcMain, getCurrentGame, getMessageText });
 
   // IPC: Return map data, including explored systems, for map rendering.
   ipcMain.handle('get-universe-map-data', () => {
@@ -787,6 +793,11 @@ function registerIpcHandlers(dependencies) {
 
     if (action === 'sell') {
       return currentGame.sellGood(stellarObjectId, goodName, quantity);
+    }
+
+    // The company's goods in the hold, sold for the company (M2.2, D-96)
+    if (action === 'sell_company') {
+      return sellCompanyCargo(currentGame, stellarObjectId, goodName, quantity);
     }
 
     return { success: false, message: getMessageText('market.invalid_side', {}, 'Invalid trade action') };

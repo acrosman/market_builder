@@ -25,14 +25,15 @@ describe('tradeModal', () => {
    * Point the API mocks at a player with the given cargo, and answer the trade/passenger channels.
    * @param {Object} [options={}] - Setup options.
    * @param {Object} [options.cargo={}] - Player cargo, including `passengers` if any.
+   * @param {Object} [options.companyCargo={}] - The company's goods in the hold (M2.2).
    * @param {Object} [options.results={}] - Return values keyed by action channel.
    * @param {Function} [options.quoteFor] - Answer for get-trade-quote, given its payload. Defaults to 55 a unit,
    *   at most 50 per trade.
    * @returns {void}
    */
-  function setupTradeApi({ cargo = {}, results = {}, quoteFor = ({ quantity }) => ({ success: true, unitPrice: 55, tradeLimit: 50, total: 55 * quantity }) } = {}) {
+  function setupTradeApi({ cargo = {}, companyCargo = {}, results = {}, quoteFor = ({ quantity }) => ({ success: true, unitPrice: 55, tradeLimit: 50, total: 55 * quantity }) } = {}) {
     mockApi.getLocationState.mockResolvedValue({
-      playerState: { name: 'Test', credits: 10000, ship: 'Freighter', cargo }
+      playerState: { name: 'Test', credits: 10000, ship: 'Freighter', cargo, companyCargo }
     });
     mockApi.invoke.mockImplementation(async (channel, data) => {
       if (channel === 'get-ships-data') return { Freighter: { cargoCapacity: 100 } };
@@ -122,6 +123,37 @@ describe('tradeModal', () => {
       expect(rows).toHaveLength(1);
       expect(rows[0].querySelector('#good-quantity').textContent).toBe('In Cargo: 5');
       expect(rows[0].querySelector('.trade-btn').textContent).toBe('Sell');
+    });
+
+    test('the company\'s cargo is listed apart and sells for the company (M2.2, D-96)', async () => {
+      setupTradeApi({
+        cargo: { ore: 1 },
+        companyCargo: { ore: 4 },
+        results: { 'trade-goods': { success: true, message: 'Sold for the company' } }
+      });
+
+      await tradeModal.openTradeModal(createStation({ marketState: { inventory: {} } }));
+
+      expect(document.getElementById('company-cargo-section').classList.contains('hidden')).toBe(false);
+      expect(document.getElementById('trade-cargo-space').textContent).toBe('5.00 / 100 tons');
+      const row = document.querySelector('#company-cargo-to-sell .trade-item');
+      expect(row.querySelector('#good-quantity').textContent).toBe('Company\'s, in cargo: 4');
+      expect(row.querySelector('.trade-btn').textContent).toBe('Sell for Company');
+      row.querySelector('.trade-quantity').value = '4';
+      row.querySelector('.trade-btn').click();
+      await flush();
+
+      expect(mockApi.invoke).toHaveBeenCalledWith('trade-goods', {
+        action: 'sell_company', goodName: 'ore', quantity: 4, stellarObjectId: 1
+      });
+      expect(mockApi.invoke).toHaveBeenCalledWith('get-trade-quote', expect.objectContaining({ side: 'sell' }));
+      expect(mockContext.addMessage).toHaveBeenCalledWith('Sold for the company');
+    });
+
+    test('the company cargo section stays hidden when the company has nothing in the hold', async () => {
+      setupTradeApi({ cargo: { ore: 1 } });
+      await tradeModal.openTradeModal(createStation());
+      expect(document.getElementById('company-cargo-section').classList.contains('hidden')).toBe(true);
     });
 
     test('shows no market message when no marketState', async () => {

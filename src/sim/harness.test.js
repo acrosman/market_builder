@@ -13,6 +13,14 @@ describe('balance harness (M1.6)', () => {
     expect(result.summary.supply.growth).toBeGreaterThan(0);
   });
 
+  test('a held good fills the home world\'s storage and the run still passes every check (M2.2)', () => {
+    const result = runSimulation({ days: 10, galaxy: 'small', holds: [{ good: 'wheat' }] });
+    expect(result.ok).toBe(true);
+    expect(result.summary.stock).toEqual([
+      expect.objectContaining({ used: 300, capacity: 300, goods: { wheat: 300 } })
+    ]);
+  });
+
   test('the same seed gives the same run on a generated galaxy, and another seed a different galaxy', () => {
     const first = runSimulation({ days: 3, seed: 7 });
     const again = runSimulation({ days: 3, seed: 7 });

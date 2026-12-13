@@ -17,17 +17,19 @@ describe('harness report (M1.6)', () => {
 
   test('options read as one line', () => {
     expect(describeOptions({ days: 90, seed: 2, galaxy: 'small', overrides: { 'drift.rate': 0.1 },
-      worlds: ['Earth-like'], builds: [{ type: 'Farm', product: 'cotton' }, { type: 'Mine', world: 'Earth-like' }] }))
+      worlds: ['Earth-like'], builds: [{ type: 'Farm', product: 'cotton' }, { type: 'Mine', world: 'Earth-like' }],
+      holds: [{ good: 'wheat' }, { good: 'metalOre', world: 'Earth-like' }] }))
       .toBe('days 90 | seed 2 | galaxy small | extra worlds Earth-like | builds Farm:cotton, Mine@Earth-like | '
-        + 'overrides drift.rate=0.1');
+        + 'holds wheat, metalOre@Earth-like | overrides drift.rate=0.1');
     expect(describeOptions({ days: 1, seed: 1, galaxy: { systemCount: 3 }, overrides: {}, builds: [] }))
-      .toBe('days 1 | seed 1 | galaxy {"systemCount":3} | extra worlds none | builds none | overrides none');
+      .toBe('days 1 | seed 1 | galaxy {"systemCount":3} | extra worlds none | builds none | holds none | overrides none');
   });
 
   test('a passing run reports every section', () => {
     const text = formatReport(runSimulation({ days: 5, galaxy: 'small' }));
     expect(text).toContain('Checks: all passed for 5 days');
     for (const section of ['Buildings', 'Worlds owned by companies', 'Prices', 'Money by kind of holder',
+      'Company stock at the end',
       'Money supply']) {
       expect(text).toContain(section);
     }

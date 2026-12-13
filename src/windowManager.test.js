@@ -419,6 +419,10 @@ describe('windowManager IPC registration', () => {
     // advance-time is registered here and tested in src/ipc/timeHandlers.test.js.
     expect(context.handleHandlers['advance-time']).toEqual(expect.any(Function));
     expect(context.handleHandlers['set-building-product']).toEqual(expect.any(Function));
+    // The company stock channels are registered here and tested in src/ipc/stockHandlers.test.js (M2.2).
+    for (const channel of ['get-company-stock', 'set-stock-hold', 'load-company-stock', 'unload-to-company-stock']) {
+      expect(context.handleHandlers[channel]).toEqual(expect.any(Function));
+    }
 
     expect(context.handleHandlers['update-company-profile']({}, { currentName: 'Missing' }))
       .toEqual({ success: false });
@@ -837,6 +841,20 @@ describe('windowManager IPC registration', () => {
       stellarObjectId: 1
     })).toEqual({ success: true, action: 'sell' });
     expect(mockGame.sellGood).toHaveBeenCalledWith(1, 'ore', 1);
+
+    // The company's cargo sells for the company (M2.2, D-96)
+    const company = { name: 'Acme' };
+    const player = { corporation: company };
+    const sellCompanyCargo = jest.fn(() => ({ success: true, action: 'sell_company' }));
+    mockGame.getPlayer = jest.fn(() => player);
+    mockGame.getMarket = jest.fn(() => ({ sellCompanyCargo }));
+    expect(context.handleHandlers['trade-goods']({}, {
+      action: 'sell_company',
+      goodName: 'ore',
+      quantity: 2,
+      stellarObjectId: 1
+    })).toEqual({ success: true, action: 'sell_company' });
+    expect(sellCompanyCargo).toHaveBeenCalledWith(player, company, 1, 'ore', 2);
 
     expect(context.handleHandlers['trade-goods']({}, {
       action: 'invalid',

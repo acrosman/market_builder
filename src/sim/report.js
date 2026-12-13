@@ -54,12 +54,14 @@ function describeOptions(options) {
     build.world ? `@${build.world}` : ''}`);
   const worlds = options.worlds || [];
   const overrides = Object.entries(options.overrides).map(([key, value]) => `${key}=${value}`);
+  const holds = (options.holds || []).map((hold) => `${hold.good}${hold.world ? `@${hold.world}` : ''}`);
   return [
     `days ${options.days}`,
     `seed ${options.seed}`,
     `galaxy ${galaxy}`,
     `extra worlds ${worlds.length > 0 ? worlds.join(', ') : 'none'}`,
     `builds ${builds.length > 0 ? builds.join(', ') : 'none'}`,
+    `holds ${holds.length > 0 ? holds.join(', ') : 'none'}`,
     `overrides ${overrides.length > 0 ? overrides.join(', ') : 'none'}`
   ].join(' | ');
 }
@@ -75,7 +77,7 @@ function formatReport(result) {
   const { summary } = result;
   const lines = [`Harness run: ${describeOptions(result.options)}`];
   lines.push(result.ok
-    ? `Checks: all passed for ${summary.days} days (conservation, balances, stock, P&L)`
+    ? `Checks: all passed for ${summary.days} days (conservation, balances, stock, company stock, P&L)`
     : `Checks: ${result.failureCount} FAILED`);
   for (const failure of result.failures) {
     lines.push(`  day ${failure.day} ${failure.check}: ${failure.detail}`);
@@ -118,6 +120,15 @@ function formatReport(result) {
   lines.push(`  endowed ${formatNumber(supply.endowedAtStart)} → ${formatNumber(supply.endowedAtEnd)}`);
   lines.push(`  growth paid ${formatNumber(supply.growth)}, held back by caps ${formatNumber(supply.capped)}`);
   lines.push(`  recirculation paid to worlds ${formatNumber(supply.recirculationPaid)}, collected ${formatNumber(supply.recirculationCollected)}`);
+  lines.push('', 'Company stock at the end (M2.2)');
+  const stockRows = (result.summary.stock || []).map((row) => [row.company, row.worldName,
+    `${formatNumber(row.used)} / ${formatNumber(row.capacity)}`,
+    Object.entries(row.goods).map(([goodName, units]) => `${goodName} ${formatNumber(units)}`).join(', ') || '-']);
+  if (stockRows.length > 0) {
+    lines.push(...table(['company', 'world', 'stored', 'goods'], stockRows));
+  } else {
+    lines.push('  none');
+  }
   return `${lines.join('\n')}\n`;
 }
 

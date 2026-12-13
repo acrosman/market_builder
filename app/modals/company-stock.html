@@ -1,0 +1,30 @@
+<div class="stock-modal">
+  <h3 id="stock-heading"></h3>
+  <p id="stock-capacity"></p>
+  <p id="stock-cargo-space"></p>
+  <p class="stock-help" data-message="company_stock.hold_help"></p>
+
+  <!-- Result of the last action -->
+  <div id="stock-action-message" class="company-action-message hidden"></div>
+
+  <div class="stock-table">
+    <div class="stock-row stock-header">
+      <span data-message="company_stock.good_heading"></span>
+      <span data-message="company_stock.stock_heading"></span>
+      <span data-message="company_stock.company_cargo_heading"></span>
+      <span data-message="company_stock.player_cargo_heading"></span>
+      <span data-message="company_stock.hold_heading"></span>
+      <span data-message="company_stock.quantity_label"></span>
+      <span></span>
+    </div>
+    <div id="stock-goods">
+      <!-- One row per good, from templates/stock-item.html -->
+    </div>
+  </div>
+  <p id="stock-empty" class="hidden" data-message="company_stock.empty"></p>
+
+  <h4 data-message="company_stock.buildings_heading"></h4>
+  <ul id="stock-buildings">
+    <!-- Each producing building, flagged when its market is full -->
+  </ul>
+</div>

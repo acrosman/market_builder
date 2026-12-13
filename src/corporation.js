@@ -8,8 +8,14 @@ const { SET_BALANCE } = require('./economy/balance');
 const INDEPENDENT_OWNER = 'Independent';
 
 /**
+ * Default stock pricer: values every unit at 0.
+ * @returns {number} 0.
+ */
+const NO_STOCK_PRICE = () => 0;
+
+/**
  * Represents a Corporation in Universe Market Builder.
- * Corporations own assets (stellar objects, ships, goods) and track their total value.
+ * Corporations own assets (stellar objects, ships, goods held at their worlds) and track their total value.
  */
 class Corporation {
   /**
@@ -25,7 +31,8 @@ class Corporation {
     this.isPlayerOwned = isPlayerOwned;
     this.stellarObjects = []; // Array of stellar object IDs owned by this corporation
     this.ships = []; // Array of ship IDs owned by this corporation
-    this.goods = {}; // Object mapping good names to quantities
+    // Goods held at each world (M2.2): { [worldId]: { goods: { good: units }, holds: { good: true } } }
+    this.stock = {};
     this.cashReserves = Corporation.normalizeCashReserves(cashReserves);
     this.dividendRate = 0;
     this.sharesIssued = 0;
@@ -156,32 +163,144 @@ class Corporation {
   }
 
   /**
-   * Adds goods to the corporation's inventory
-   * @param {string} goodName - The name of the good
-   * @param {number} quantity - The quantity to add
+   * The stock record for one world, created on first use.
+   * @param {number|string} worldId - Stellar object id.
+   * @returns {{goods: Object<string, number>, holds: Object<string, boolean>}} The live record.
+   * @example
+   * this.stockRecord(3).goods.wheat;
    */
-  addGoods(goodName, quantity) {
-    if (!this.goods[goodName]) {
-      this.goods[goodName] = 0;
+  stockRecord(worldId) {
+    const key = String(worldId);
+    if (!this.stock[key]) {
+      this.stock[key] = { goods: {}, holds: {} };
     }
-    this.goods[goodName] += quantity;
+    return this.stock[key];
   }
 
   /**
-   * Removes goods from the corporation's inventory
-   * @param {string} goodName - The name of the good
-   * @param {number} quantity - The quantity to remove
-   * @returns {boolean} True if successful, false if insufficient quantity
+   * Units of a good the company holds at a world (M2.2).
+   * @param {number|string} worldId - Stellar object id.
+   * @param {string} goodName - Good id.
+   * @returns {number} Whole units, 0 when none.
+   * @example
+   * const wheat = company.getStock(3, 'wheat');
    */
-  removeGoods(goodName, quantity) {
-    if (!this.goods[goodName] || this.goods[goodName] < quantity) {
+  getStock(worldId, goodName) {
+    return this.stock[String(worldId)]?.goods[goodName] || 0;
+  }
+
+  /**
+   * Everything the company holds at a world.
+   * @param {number|string} worldId - Stellar object id.
+   * @returns {Object<string, number>} A copy: units by good id.
+   * @example
+   * company.getStockAt(3); // { wheat: 120 }
+   */
+  getStockAt(worldId) {
+    return { ...(this.stock[String(worldId)]?.goods || {}) };
+  }
+
+  /**
+   * Total units the company holds at a world, all goods together (storage is counted in units).
+   * @param {number|string} worldId - Stellar object id.
+   * @returns {number} Whole units.
+   * @example
+   * const used = company.getStockTotal(3);
+   */
+  getStockTotal(worldId) {
+    return Object.values(this.stock[String(worldId)]?.goods || {}).reduce((sum, units) => sum + units, 0);
+  }
+
+  /**
+   * Ids of the worlds where the company holds goods or has hold settings.
+   * @returns {number[]} Stellar object ids.
+   * @example
+   * company.getStockWorldIds(); // [3]
+   */
+  getStockWorldIds() {
+    return Object.keys(this.stock).map(Number);
+  }
+
+  /**
+   * Put goods into the company's stock at a world. Capacity is the caller's to check
+   * (`stockRoom()` in src/economy/companyStock.js).
+   * @param {number|string} worldId - Stellar object id.
+   * @param {string} goodName - Good id.
+   * @param {number} quantity - Whole units, more than 0.
+   * @returns {boolean} True when added; false for a quantity that isn't a positive whole number.
+   * @example
+   * company.addStock(3, 'wheat', 60);
+   */
+  addStock(worldId, goodName, quantity) {
+    if (!Number.isInteger(quantity) || quantity <= 0) {
       return false;
     }
-    this.goods[goodName] -= quantity;
-    if (this.goods[goodName] === 0) {
-      delete this.goods[goodName];
+    const goods = this.stockRecord(worldId).goods;
+    goods[goodName] = (goods[goodName] || 0) + quantity;
+    return true;
+  }
+
+  /**
+   * Take goods out of the company's stock at a world.
+   * @param {number|string} worldId - Stellar object id.
+   * @param {string} goodName - Good id.
+   * @param {number} quantity - Whole units, more than 0.
+   * @returns {boolean} True when removed; false (nothing changes) when the stock is short or the quantity
+   *   isn't a positive whole number.
+   * @example
+   * company.removeStock(3, 'wheat', 20);
+   */
+  removeStock(worldId, goodName, quantity) {
+    if (!Number.isInteger(quantity) || quantity <= 0 || this.getStock(worldId, goodName) < quantity) {
+      return false;
+    }
+    const goods = this.stockRecord(worldId).goods;
+    goods[goodName] -= quantity;
+    if (goods[goodName] === 0) {
+      delete goods[goodName];
     }
     return true;
+  }
+
+  /**
+   * Whether the company holds a good's output at a world instead of selling it (D-95).
+   * @param {number|string} worldId - Stellar object id.
+   * @param {string} goodName - Good id.
+   * @returns {boolean} True when held.
+   * @example
+   * if (company.isHeld(3, 'wheat')) { ... }
+   */
+  isHeld(worldId, goodName) {
+    return this.stock[String(worldId)]?.holds[goodName] === true;
+  }
+
+  /**
+   * Hold a good's output at a world, or stop holding it (D-95).
+   * @param {number|string} worldId - Stellar object id.
+   * @param {string} goodName - Good id.
+   * @param {boolean} held - True to hold.
+   * @returns {void}
+   * @example
+   * company.setHeld(3, 'wheat', true);
+   */
+  setHeld(worldId, goodName, held) {
+    const holds = this.stockRecord(worldId).holds;
+    if (held) {
+      holds[goodName] = true;
+    } else {
+      delete holds[goodName];
+    }
+  }
+
+  /**
+   * The goods the company holds at a world.
+   * @param {number|string} worldId - Stellar object id.
+   * @returns {string[]} Good ids.
+   * @example
+   * company.getHeldGoods(3); // ['wheat']
+   */
+  getHeldGoods(worldId) {
+    return Object.keys(this.stock[String(worldId)]?.holds || {});
   }
 
   /**
@@ -384,16 +503,17 @@ class Corporation {
    * Build a renderer-friendly company management snapshot.
    * @param {Universe} universe - The universe used for valuation calculations.
    * @param {Object} [shipValues={}] - Optional ship valuation map.
-   * @param {Object} [goodPrices={}] - Optional goods pricing map.
+   * @param {Function} [priceStock] - `(worldId, goodName) => credits` per unit of stock held at a world;
+   *   `createStockPricer()` in src/economy/companyStock.js. Stock counts as 0 without it.
    * @returns {Object} Company management state.
    * @example
-   * corporation.getCompanyManagementState(universe);
+   * corporation.getCompanyManagementState(universe, {}, createStockPricer(universe, goodsData, internals));
    */
-  getCompanyManagementState(universe, shipValues = {}, goodPrices = {}) {
+  getCompanyManagementState(universe, shipValues = {}, priceStock = NO_STOCK_PRICE) {
     let value = 0;
     let ownedStellarObjects = [];
     if (universe && Array.isArray(universe.stellarObjects)) {
-      value = this.calculateTotalValue(universe, shipValues, goodPrices);
+      value = this.calculateTotalValue(universe, shipValues, priceStock);
       const stellarObjectById = new Map(universe.stellarObjects.map(stellarObject => [stellarObject.id, stellarObject]));
       const systemById = new Map(
         Array.isArray(universe.systems)
@@ -437,10 +557,14 @@ class Corporation {
    * Calculates the total value of all corporation assets
    * @param {Universe} universe - The universe object to get stellar object values
    * @param {Object} shipValues - Object mapping ship types/IDs to values
-   * @param {Object} goodPrices - Object mapping good names to current prices
+   * @param {Function} [priceStock] - `(worldId, goodName) => credits` per unit of stock held at a world
+   *   (M2.2: the world's market price; `createStockPricer()` in src/economy/companyStock.js). Stock counts
+   *   as 0 without it.
    * @returns {number} Total value of all assets
+   * @example
+   * company.calculateTotalValue(universe, {}, createStockPricer(universe, goodsData, internals));
    */
-  calculateTotalValue(universe, shipValues = {}, goodPrices = {}) {
+  calculateTotalValue(universe, shipValues = {}, priceStock = NO_STOCK_PRICE) {
     let totalValue = 0;
 
     // Add value of stellar objects
@@ -458,10 +582,11 @@ class Corporation {
       totalValue += shipValue;
     });
 
-    // Add value of goods in inventory
-    Object.entries(this.goods).forEach(([goodName, quantity]) => {
-      const price = goodPrices[goodName] || 0;
-      totalValue += price * quantity;
+    // Add value of goods held at each world
+    this.getStockWorldIds().forEach((worldId) => {
+      Object.entries(this.getStockAt(worldId)).forEach(([goodName, quantity]) => {
+        totalValue += (priceStock(worldId, goodName) || 0) * quantity;
+      });
     });
 
     totalValue += this.getTotalCashReserves();
@@ -482,8 +607,7 @@ class Corporation {
       stellarObjects: [...this.stellarObjects],
       shipCount: this.ships.length,
       ships: [...this.ships],
-      goods: { ...this.goods },
-      goodTypes: Object.keys(this.goods).length,
+      stock: Object.fromEntries(this.getStockWorldIds().map(worldId => [worldId, this.getStockAt(worldId)])),
       cashReserves: this.cashReserves,
       totalCashReserves: this.getTotalCashReserves(),
       dividendRate: this.dividendRate,

@@ -109,6 +109,19 @@ world values.
 | `limitPerDecade` | 4 | buildings per power of ten of population | 2-8 | How much one world can hold. Higher lets one world host a whole industry and makes expanding less necessary; lower pushes the company onto more worlds sooner. |
 | `limitFloorLog10` | 2 | power of ten of population | 0-4 | Where worlds stop having room. Each step up takes `limitPerDecade` buildings off every world, which hits small stations and asteroids hardest. |
 
+## Company storage (`storage` in `buildings.json`)
+
+Not a game_internals key: each building's `storage` is content, in `buildings.json`. A company keeps goods at
+a world it owns up to the sum of its buildings' storage there (M2.2, D-97). Held goods (a per-good setting at
+each world, D-95) go into storage instead of the market until it is full; stock of goods not held sells to the
+market at the end of each day.
+
+| Building | Default | Units | Range | What changing it does |
+|---|---|---|---|---|
+| Farm, Ranch, Mine, Well | 300 | units each | 0-1000 | How much an extraction building lets its company hold, about 5 days of a Farm's output. Higher makes holding through a weak market free without a Warehouse; 0 means nothing is held until a Warehouse is built. |
+| Factory | 50 | units each | 0-500 | Storage beside a Factory; M2.3 revisits it with factory inputs. |
+| Warehouse | 2000 | units each | 500-10000 | What a Warehouse adds, about 33 days of a Farm's output, at 500 credits and 20 refinedMetal to build and 2 a day upkeep. Much higher (it was 10000) makes the limit meaningless; lower makes a second Warehouse (at most 2 per world) necessary for a chain's buffers. |
+
 ## Calendar (`calendar`)
 
 Time is counted in ticks. Days and weeks (7 days) are worked out from the tick clock, and the day's
@@ -121,8 +134,8 @@ business (production, upkeep, interest and the rest, as they arrive) runs once a
 
 ## Production (`production`)
 
-Each day every Farm and Mine makes its product, sells it into its own world's market, and its company pays
-the world its upkeep. A building makes its rate (`farming` or `mining` in `buildings.json`) × the world's 0-10
+Each day every Farm and Mine makes its product, puts it into company storage if the good is held (M2.2) or
+sells it into its own world's market, and its company pays the world its upkeep. A building makes its rate (`farming` or `mining` in `buildings.json`) × the world's 0-10
 productivity rating in the product's category ÷ 10 × `unitsPerRatePoint`. Upkeep is wages and energy in
 credits, plus the goods in `operationCosts.goods`, bought from the world's market or imported.
 

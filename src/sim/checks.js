@@ -4,8 +4,10 @@
  * - money is conserved (`game.auditMoney()`)
  * - every balance is a whole number; only companies may be below zero
  * - every market stock is a finite number, 0 or more
+ * - every company's stock at a world is whole units, 0 or more, and within its storage there (M2.2)
  * - each company's cash changed by exactly what the day's world summaries say it earned (its P&L reconciles)
  */
+const { storageCapacity } = require('../economy/companyStock');
 
 /**
  * A failure found by a check.
@@ -86,6 +88,36 @@ function checkStock(game, day) {
 }
 
 /**
+ * Company stock (M2.2) is whole units, 0 or more, and no more than the world's storage holds.
+ * @param {Object} game - The game.
+ * @param {number} day - Day checked.
+ * @returns {SimFailure[]} One failure per bad stock level or overfull world.
+ * @example
+ * checkCompanyStock(game, 3); // []
+ */
+function checkCompanyStock(game, day) {
+  const failures = [];
+  const buildingsData = game.getBuildingsData();
+  for (const company of game.getCorporations()) {
+    for (const worldId of company.getStockWorldIds()) {
+      const world = game.findStellarObject(worldId);
+      const worldName = world?.name || worldId;
+      for (const [goodName, units] of Object.entries(company.getStockAt(worldId))) {
+        if (!Number.isSafeInteger(units) || units < 0) {
+          failures.push({ day, check: 'company-stock', detail: `${company.name} ${goodName} at ${worldName} is ${units}` });
+        }
+      }
+      const capacity = world ? storageCapacity(world, buildingsData) : 0;
+      const used = company.getStockTotal(worldId);
+      if (used > capacity) {
+        failures.push({ day, check: 'company-stock', detail: `${company.name} holds ${used} at ${worldName}, storage ${capacity}` });
+      }
+    }
+  }
+  return failures;
+}
+
+/**
  * Each company's cash changed by its worlds' revenue less upkeep for the day, and the numbers are finite.
  * Construction is paid before day 1, so nothing else moves a company's cash during a run.
  * @param {Object} game - The game.
@@ -134,6 +166,7 @@ function checkDay(game, report, cashBefore) {
     ...checkConservation(game, report.day),
     ...checkBalances(game, report.day),
     ...checkStock(game, report.day),
+    ...checkCompanyStock(game, report.day),
     ...checkProfitAndLoss(game, report, cashBefore)
   ];
 }
@@ -143,6 +176,7 @@ module.exports = {
   checkConservation,
   checkBalances,
   checkStock,
+  checkCompanyStock,
   checkProfitAndLoss,
   checkDay
 };

@@ -192,14 +192,18 @@ The game uses a configurable data directory system to support multiple languages
 
 - **buildings.json** - Building types with properties:
   - `label` - Name shown to players
-  - `buildable` - Whether players can build it. Only Farm, Ranch, Mine, Well and Factory are buildable for now;
-    the others wait until they have an effect
+  - `buildable` - Whether players can build it. Only Farm, Ranch, Mine, Well, Factory and Warehouse are buildable
+    for now; the others wait until they have an effect
   - `products` - What a production building can be set to make: a Farm grows wheat, yeast, cotton or wood, a
     Ranch raises livestock, a Mine extracts metal ore, silica or rare earths, and a Well pumps water, crude oil
-    or natural gas. Each makes its product every day and sells it into its world's market
+    or natural gas. Each makes its product every day and sells it into its world's market, or stores it when the
+    company holds that good there
   - `value` - Base value of the building
   - `image` - Path to building image
-  - Storage, energy, shields, and weapon capabilities
+  - `storage` - Units of goods the building lets its company keep at the world (Farm, Ranch, Mine and Well 300,
+    Factory 50, Warehouse 2000). The player can load the company's stock into the ship's hold and unload it at
+    another company world, or sell it at any market for the company
+  - Energy, shields, and weapon capabilities
   - Production capabilities (manufacturing, farming, mining, etc.)
   - Build costs and operational costs. `buildCost.goods` names real goods from goods.json (20 units or fewer
     each), bought from the local market at its current price when construction starts. `maxPerWorld` is how

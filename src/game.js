@@ -14,6 +14,7 @@ const clock = require('./time/clock');
 const { applyStartingPackage } = require('./startingPackage');
 const { createGameMoney, assertGameMoney, getMoneyHolders, auditMoney } = require('./economy/gameMoney');
 const { openBooks } = require('./economy/openBooks');
+const { createStockPricer } = require('./economy/companyStock');
 
 const logger = createLogger('Game');
 
@@ -705,8 +706,8 @@ class Game {
     // Calculate corporation value if player has a corporation
     let corporationValue = 0;
     if (player.corporation && typeof player.corporation.calculateTotalValue === 'function') {
-      // TODO: Add ship values and good prices when available
-      corporationValue = player.corporation.calculateTotalValue(this.getUniverse(), {}, {});
+      // TODO: Add ship values when available
+      corporationValue = player.corporation.calculateTotalValue(this.getUniverse(), {}, this.getStockPricer());
     }
 
     return {
@@ -717,6 +718,7 @@ class Game {
       shipEnergy: player.shipEnergy,
       shipMaxEnergy: player.shipMaxEnergy,
       cargo: player.cargo,
+      companyCargo: player.companyCargo,
       stats: player.stats,
       dockedAt: player.dockedAt,
       landedOn: player.landedOn,
@@ -884,6 +886,16 @@ class Game {
    */
   calculateCargoUsed() {
     return this.getMarket().calculateCargoUsed(this.getPlayer());
+  }
+
+  /**
+   * Prices company stock for company value (M2.2): each unit at its world's market price.
+   * @returns {Function} `(worldId, goodName) => credits per unit`.
+   * @example
+   * company.calculateTotalValue(game.getUniverse(), {}, game.getStockPricer());
+   */
+  getStockPricer() {
+    return createStockPricer(this.getUniverse(), this.getMarket().getGoodsData(), this.getInternals());
   }
 
   /**

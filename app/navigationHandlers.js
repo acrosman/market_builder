@@ -11,6 +11,7 @@
   let _closeModal;
   let _openTradeModal;
   let _openBuildingsModal;
+  let _openStockModal;
 
   // True while an action (jump, jump sequence, dock, land, take off, build, wait) is in flight. Buttons
   // rendered during it stay disabled, so a re-render mid-sequence can't re-enable them.
@@ -41,6 +42,7 @@
    * @param {Function} context.closeModal - Close the currently open modal.
    * @param {Function} context.openTradeModal - Open the trade modal for an object.
    * @param {Function} context.openBuildingsModal - Open the buildings modal for an object.
+   * @param {Function} [context.openStockModal] - Open the company stock modal for an object (M2.2).
    */
   function init(context) {
     _api = context.api;
@@ -54,6 +56,7 @@
     _closeModal = context.closeModal;
     _openTradeModal = context.openTradeModal;
     _openBuildingsModal = context.openBuildingsModal;
+    _openStockModal = context.openStockModal;
     _busy = false;
     _pendingJumpResolve = null;
 
@@ -545,6 +548,11 @@
       if (Array.isArray(buildableBuildings) && buildableBuildings.length > 0) {
         addActionButton(localButtons, 'buildings', 'navigation.actions.buildings', {},
           () => _openBuildingsModal(currentObject, buildableBuildings));
+        // A build menu means the player's company controls this world, so it has stock here (M2.2, D-98).
+        if (typeof _openStockModal === 'function') {
+          addActionButton(localButtons, 'company-stock', 'navigation.actions.company_stock', {},
+            () => _openStockModal(currentObject));
+        }
       }
 
       addActionButton(localButtons, 'takeoff', 'navigation.actions.take_off', {}, handleTakeOff);

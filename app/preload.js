@@ -94,7 +94,11 @@ contextBridge.exposeInMainWorld('api', {
       'transfer-to-company',
       'set-company-loan-repayment-rate',
       'advance-time',
-      'set-building-product'
+      'set-building-product',
+      'get-company-stock',
+      'set-stock-hold',
+      'load-company-stock',
+      'unload-to-company-stock'
     ];
     if (validChannels.includes(channel)) {
       return ipcRenderer.invoke(channel, data);

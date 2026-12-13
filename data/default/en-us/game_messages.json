@@ -71,7 +71,34 @@
       "game_console": "Game Console",
       "command_placeholder": "Type your command here..."
     },
-    "no_corporation": "None"
+    "no_corporation": "None",
+    "modal_titles": {
+      "player_status": "Player Status",
+      "corporation_status": "Corporation Status",
+      "universe_map": "Universe Map",
+      "jump_planner": "Jump Planner"
+    },
+    "player_status": {
+      "cargo_item": "{label}: {quantity}",
+      "passengers_item": "Passengers: {quantity}",
+      "company_cargo_item": "{label} (company): {quantity}",
+      "cargo_empty": "Empty"
+    },
+    "corporation_status": {
+      "asset_class": "({className})",
+      "asset_location": "System: {systemId}",
+      "ship_location": "Location: System {systemId}",
+      "no_planets": "No planets owned"
+    },
+    "system_details": {
+      "not_found": "System not found",
+      "unexplored": "Unexplored",
+      "explored": "Explored",
+      "owner": "Owner: {owner}",
+      "no_objects": "No stellar objects in this system",
+      "connection": "System {systemId}"
+    },
+    "window_title": "Universe Market Builder - Main Game"
   },
   "navigation": {
     "taking_off": "Taking off...",
@@ -109,7 +136,8 @@
       "buildings": "Buildings",
       "take_off": "Take Off",
       "dock": "Dock at {objectName}",
-      "land": "Land on {objectName}"
+      "land": "Land on {objectName}",
+      "company_stock": "Company Stock"
     }
   },
   "time": {
@@ -185,7 +213,10 @@
     },
     "quote_buy_total": "Total cost: {total} cr",
     "quote_sell_total": "Total paid: {total} cr",
-    "trade_limit": "Max {limit} per trade"
+    "trade_limit": "Max {limit} per trade",
+    "company_cargo_heading": "Company Cargo to Sell",
+    "company_cargo_quantity": "Company's, in cargo: {quantity}",
+    "sell_for_company": "Sell for Company"
   },
   "market": {
     "stellar_object_missing": "Stellar object not found",
@@ -202,7 +233,8 @@
     "market_cannot_afford": "{objectName}'s traders can't pay {total} cr for that. They have {available} cr.",
     "buy_success": "Bought {quantity} units of {goodName} at {unitPrice} cr/unit for {total} credits",
     "sell_success": "Sold {quantity} units of {goodName} at {unitPrice} cr/unit for {total} credits",
-    "exceeds_trade_limit": "This market trades at most {limit} units per transaction"
+    "exceeds_trade_limit": "This market trades at most {limit} units per transaction",
+    "company_sell_success": "Sold {quantity} units of {goodName} for {companyName} at {unitPrice} cr/unit: {total} credits to the company"
   },
   "save_load": {
     "saving": "Saving game...",
@@ -225,7 +257,14 @@
     "sequence_complete": "Jump sequence complete. Arrived at destination: System {destinationId}",
     "sequence_failed": "Jump sequence failed at System {systemId}: {reason}",
     "docked_or_landed": "You cannot plan jumps while docked or landed. Take off first.",
-    "no_systems_data": "Error: Unable to load system data for jump planner."
+    "no_systems_data": "Error: Unable to load system data for jump planner.",
+    "current_system": "System {systemId}",
+    "invalid_system": "Please enter a valid system ID.",
+    "already_here": "You are already at this system.",
+    "unknown_system": "System ID does not exist.",
+    "route_current": "System {systemId} (current)",
+    "route_destination": "System {systemId} (destination)",
+    "route_stop": "System {systemId}"
   },
   "commands": {
     "unknown": "Unknown command: {command}. Try typing a button label, a shortcut like L/D/B/J/S, or a system number.",
@@ -291,6 +330,46 @@
       "instance_ticks": "Under construction, {ticksRemaining} ticks left",
       "new_product_label": "A new one makes:"
     }
+  },
+  "company_stock": {
+    "modal_title": "Company Stock",
+    "heading": "{companyName} stock at {objectName}",
+    "capacity": "Storage: {used} of {capacity} units",
+    "cargo_space": "Hold space free: {free} tons",
+    "good_heading": "Good",
+    "stock_heading": "Stored",
+    "company_cargo_heading": "Company cargo",
+    "player_cargo_heading": "Your cargo",
+    "hold_heading": "Hold output",
+    "quantity_label": "Units",
+    "load_button": "Load",
+    "unload_button": "Unload",
+    "invest_button": "Unload yours",
+    "hold_help": "Held goods are stored instead of sold, until storage is full. Stock of goods not held is sold to the market at the end of each day.",
+    "empty": "Nothing stored here. Hold a good to keep its output.",
+    "buildings_heading": "Buildings",
+    "building_line": "{buildingType} {buildingId}: {productLabel}",
+    "market_full": "{buildingType} {buildingId} ({productLabel}): the market is full, so output that isn't held isn't made",
+    "results": {
+      "loaded": "Loaded {quantity} {goodName} from {companyName} stock at {objectName}",
+      "unloaded": "Unloaded {quantity} {goodName} into {companyName} stock at {objectName}",
+      "invested": "Put {quantity} of your own {goodName} into {companyName} stock at {objectName}",
+      "hold_on": "{companyName} will hold {goodName} output at {objectName}",
+      "hold_off": "{companyName} will sell {goodName} output at {objectName}"
+    },
+    "reasons": {
+      "not_docked_or_landed": "You must be docked or landed at a company world",
+      "not_controlled": "Your company doesn't own this world",
+      "no_company": "You have no company to act for",
+      "invalid_quantity": "Enter a whole number of units greater than 0",
+      "unknown_good": "Unknown good: {goodName}",
+      "insufficient_stock": "The company has only {available} units stored here",
+      "insufficient_cargo": "You have only {available} units in the hold",
+      "insufficient_cargo_space": "Not enough hold space: need {cargoNeeded} tons, {availableSpace} free",
+      "insufficient_storage": "Storage has room for only {room} more units"
+    },
+    "load_error": "Unable to load company stock",
+    "action_error": "Unable to update company stock"
   },
   "company_management": {
     "modal_title": "Company Management",

@@ -27,7 +27,7 @@ const IDEAL_STOCK = 100;
 const MAX_BUILD_GOOD_UNITS = 20;
 
 /** The buildings that do something today. Everything else is hidden until it has an effect. */
-const VISIBLE_BUILDINGS = ['Farm', 'Ranch', 'Mine', 'Well', 'Factory'];
+const VISIBLE_BUILDINGS = ['Farm', 'Ranch', 'Mine', 'Well', 'Factory', 'Warehouse'];
 
 /**
  * Whether an image path from content data exists in the language pack.
@@ -91,6 +91,13 @@ describe('shipped content', () => {
     test('only buildings with an effect are buildable', () => {
       const buildable = Object.keys(buildingsData).filter(name => buildingsData[name].buildable !== false);
       expect(buildable.sort()).toEqual([...VISIBLE_BUILDINGS].sort());
+    });
+
+    test('storage (D-97): extraction buildings hold 300 units, a Warehouse 2000', () => {
+      for (const name of ['Farm', 'Ranch', 'Mine', 'Well']) {
+        expect(buildingsData[name].storage).toBe(300);
+      }
+      expect(buildingsData.Warehouse.storage).toBe(2000);
     });
 
     test.each(Object.entries(buildingsData))('%s lists only real raw goods as products', (_name, building) => {

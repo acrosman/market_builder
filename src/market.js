@@ -246,13 +246,12 @@ class Market {
 
     const good = this.getGoodsData()[goodName];
     const cargoNeeded = this.calculateGoodMass(good, quantity);
-    const currentCargo = this.calculateCargoUsed(player);
-    const cargoCapacity = loadContent('ships', this.getDataDirectory())[player.ship].cargoCapacity;
+    const availableSpace = this.cargoSpaceLeft(player);
 
-    if (currentCargo + cargoNeeded > cargoCapacity) {
+    if (cargoNeeded > availableSpace) {
       return this.describeQuoteFailure({
         reason: 'insufficient_cargo_space',
-        vars: { cargoNeeded: cargoNeeded.toFixed(2), availableSpace: (cargoCapacity - currentCargo).toFixed(2) }
+        vars: { cargoNeeded: cargoNeeded.toFixed(2), availableSpace: availableSpace.toFixed(2) }
       });
     }
 
@@ -272,6 +271,48 @@ class Market {
   }
 
   /**
+   * Sell goods from the hold to the market the trader is docked at or landed on: one transaction, at the current
+   * price, the world's wallet paying the payee. A world that can't afford the goods doesn't buy them (D-40).
+   * @param {Object} trader - The trader whose hold the goods are in.
+   * @param {number} stellarObjectId - Object id.
+   * @param {string} goodName - Good id.
+   * @param {number} quantity - Units (a positive integer).
+   * @param {{available: number, remove: Function, payee: Object, reason: string, successKey: string,
+   *   successVars?: Object}} from - Where the goods come from: units in the hold, how to take them out, who is
+   *   paid and why, and the `market.*` message for success.
+   * @returns {{success: boolean, reason?: string, message: string, total?: number}} Result.
+   */
+  sellFromHold(trader, stellarObjectId, goodName, quantity, from) {
+    const prepared = this.prepareTrade(trader, stellarObjectId, goodName, quantity, 'sell');
+    if (prepared.failure) return prepared.failure;
+    const { stellarObject, quoted } = prepared;
+
+    if (from.available < quantity) {
+      return this.describeQuoteFailure({ reason: 'insufficient_cargo', vars: { available: from.available } });
+    }
+
+    const good = this.getGoodsData()[goodName];
+    const paid = this.getMoney().transfer(stellarObject, from.payee, quoted.total, from.reason);
+    if (!paid.success) {
+      return this.describeQuoteFailure({
+        reason: 'market_cannot_afford',
+        vars: { objectName: stellarObject.name, total: quoted.total, available: paid.available }
+      });
+    }
+    stellarObject.adjustMarketStock(goodName, quantity);
+    from.remove();
+
+    return {
+      success: true,
+      total: quoted.total,
+      message: this.getMessage(from.successKey, {
+        ...(from.successVars || {}),
+        quantity, goodName: good.label || goodName, unitPrice: quoted.unitPrice, total: quoted.total
+      })
+    };
+  }
+
+  /**
    * Sell goods to the market the player is docked at or landed on: one transaction, at the current price.
    * @param {Object} player - The seller.
    * @param {number} stellarObjectId - Object id.
@@ -282,34 +323,36 @@ class Market {
    * const result = market.sellGood(player, 3, 'wheat', 10);
    */
   sellGood(player, stellarObjectId, goodName, quantity) {
-    const prepared = this.prepareTrade(player, stellarObjectId, goodName, quantity, 'sell');
-    if (prepared.failure) return prepared.failure;
-    const { stellarObject, quoted } = prepared;
+    return this.sellFromHold(player, stellarObjectId, goodName, quantity, {
+      available: player.getCargoQuantity(goodName),
+      remove: () => player.removeCargo(goodName, quantity),
+      payee: player,
+      reason: REASONS.TRADE_SALE,
+      successKey: 'sell_success'
+    });
+  }
 
-    const playerQuantity = player.getCargoQuantity(goodName);
-    if (playerQuantity < quantity) {
-      return this.describeQuoteFailure({ reason: 'insufficient_cargo', vars: { available: playerQuantity } });
-    }
-
-    const good = this.getGoodsData()[goodName];
-    // The world's wallet pays; a world that can't afford the goods doesn't buy them (D-40).
-    const paid = this.getMoney().transfer(stellarObject, player, quoted.total, REASONS.TRADE_SALE);
-    if (!paid.success) {
-      return this.describeQuoteFailure({
-        reason: 'market_cannot_afford',
-        vars: { objectName: stellarObject.name, total: quoted.total, available: paid.available }
-      });
-    }
-    stellarObject.adjustMarketStock(goodName, quantity);
-    player.removeCargo(goodName, quantity);
-
-    return {
-      success: true,
-      total: quoted.total,
-      message: this.getMessage('sell_success', {
-        quantity, goodName: good.label || goodName, unitPrice: quoted.unitPrice, total: quoted.total
-      })
-    };
+  /**
+   * Sell the company's goods from the player's hold (D-96) to the market the player is at: one transaction, at the
+   * current price, the world's wallet paying the company (`company_cargo_sale`).
+   * @param {Object} player - The player carrying the goods.
+   * @param {Object} company - The player's company, which owns them and is paid.
+   * @param {number} stellarObjectId - Object id.
+   * @param {string} goodName - Good id.
+   * @param {number} quantity - Units (a positive integer).
+   * @returns {{success: boolean, reason?: string, message: string, total?: number}} Result.
+   * @example
+   * const result = market.sellCompanyCargo(player, company, 1, 'wheat', 60);
+   */
+  sellCompanyCargo(player, company, stellarObjectId, goodName, quantity) {
+    return this.sellFromHold(player, stellarObjectId, goodName, quantity, {
+      available: player.getCompanyCargoQuantity(goodName),
+      remove: () => player.removeCompanyCargo(goodName, quantity),
+      payee: company,
+      reason: REASONS.COMPANY_CARGO_SALE,
+      successKey: 'company_sell_success',
+      successVars: { companyName: company.name }
+    });
   }
 
   /**
@@ -328,9 +371,12 @@ class Market {
   }
 
   /**
-   * Calculate total cargo space used
+   * Calculate total cargo space used: the trader's own cargo, passengers, and the company's goods in the hold
+   * (D-96).
    * @param {Object} player - The player whose cargo to calculate
    * @returns {number} Cargo space used in tons
+   * @example
+   * const used = market.calculateCargoUsed(player);
    */
   calculateCargoUsed(player) {
     let cargoUsed = 0;
@@ -343,8 +389,23 @@ class Market {
         cargoUsed += this.calculateGoodMass(goodsData[goodName], quantity);
       }
     }
+    for (const [goodName, quantity] of Object.entries(player.companyCargo || {})) {
+      cargoUsed += this.calculateGoodMass(goodsData[goodName], quantity);
+    }
 
     return cargoUsed;
+  }
+
+  /**
+   * Tons the trader's hold can still take.
+   * @param {Object} player - Trader with a `ship` from ships.json.
+   * @returns {number} Tons, 0 or more.
+   * @example
+   * if (market.calculateGoodMass(goodsData.wheat, 60) > market.cargoSpaceLeft(player)) { ... }
+   */
+  cargoSpaceLeft(player) {
+    const cargoCapacity = loadContent('ships', this.getDataDirectory())[player.ship]?.cargoCapacity || 0;
+    return Math.max(0, cargoCapacity - this.calculateCargoUsed(player));
   }
 }
 

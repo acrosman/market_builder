@@ -338,17 +338,22 @@ function setBuildingProduct(world, buildingId, product, buildingsData) {
 /**
  * The world the player is docked at or landed on, if they control it; otherwise a localized refusal.
  * @param {Object} game - The game.
+ * @param {{notLocal: string, notControlled: string}} [keys] - Message keys for the two refusals; the build
+ *   wording by default.
  * @returns {{world: Object}|{failure: {success: false, reason: string}}} The world, or why not.
  * @example
  * const { world, failure } = controlledLocalWorld(game);
  */
-function controlledLocalWorld(game) {
+function controlledLocalWorld(game, keys = {
+  notLocal: 'construction.reasons.not_docked_or_landed',
+  notControlled: 'construction.reasons.not_controlled'
+}) {
   const world = game.getCurrentLocalObject();
   if (!world) {
     return {
       failure: {
         success: false,
-        reason: game.getMessage('construction.reasons.not_docked_or_landed', {}, 'You must be docked or landed to build')
+        reason: game.getMessage(keys.notLocal, {}, 'You must be docked or landed to build')
       }
     };
   }
@@ -356,7 +361,7 @@ function controlledLocalWorld(game) {
     return {
       failure: {
         success: false,
-        reason: game.getMessage('construction.reasons.not_controlled', {}, 'You do not control this stellar object')
+        reason: game.getMessage(keys.notControlled, {}, 'You do not control this stellar object')
       }
     };
   }
@@ -463,6 +468,7 @@ module.exports = {
   supportsBuilding,
   buildRefusal,
   findControllingCorporation,
+  controlledLocalWorld,
   constructBuilding,
   grantBuilding,
   getBuildOptions,

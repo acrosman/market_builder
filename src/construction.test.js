@@ -1,4 +1,4 @@
-const { createTestGame } = require('./testFixtures');
+const { createTestGame, landPlayerAt } = require('./testFixtures');
 
 /** The test universe's Farm World, in System 3, owned by the player's company with one Farm (id 1). */
 const HOME_WORLD_ID = 3;
@@ -9,10 +9,7 @@ const HOME_WORLD_ID = 3;
  */
 function landedAtHome() {
   const game = createTestGame();
-  const player = game.getPlayer();
-  player.location = 3;
-  player.landedOn = HOME_WORLD_ID;
-  return { game, world: game.findStellarObject(HOME_WORLD_ID) };
+  return { game, world: landPlayerAt(game, HOME_WORLD_ID) };
 }
 
 describe('construction at the current world (M1.4, D-50; instances M1.5)', () => {

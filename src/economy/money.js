@@ -35,7 +35,9 @@ const REASONS = Object.freeze({
   UPKEEP_IMPORT: 'upkeep_import',
   DRIFT: 'drift',
   RECIRCULATION: 'recirculation',
-  MONEY_GROWTH: 'money_growth'
+  MONEY_GROWTH: 'money_growth',
+  // M2.2: the player sells the company's goods from the hold at a market; the world pays the company (D-96)
+  COMPANY_CARGO_SALE: 'company_cargo_sale'
 });
 
 const KNOWN_REASONS = new Set(Object.values(REASONS));

@@ -7,6 +7,7 @@ const {
   DEFAULT_DATA_DIR,
   setupModalDom,
   createModalTestContext,
+  createMessageResolver,
   listMarkupMessageKeys
 } = require('./testFixtures');
 
@@ -17,6 +18,8 @@ describe('modalManager', () => {
   beforeEach(() => {
     setupModalDom();
     ({ mockApi, mockContext } = createModalTestContext());
+    // Text comes from the real game_messages.json (M2.2 localized this file's own strings).
+    mockContext.resolveMessageText.mockImplementation(createMessageResolver().resolve);
 
     modalManager.init(mockContext);
 
@@ -291,6 +294,30 @@ describe('modalManager', () => {
       await modalManager.openPlayerStatusModal();
 
       expect(document.getElementById('stat-cargo').textContent).toBe('Empty');
+    });
+
+    test('lists the player\'s cargo, passengers, then the company\'s cargo (M2.2)', async () => {
+      global.fetch.mockResolvedValue({
+        ok: true,
+        text: jest.fn().mockResolvedValue(['stat-name', 'stat-credits', 'stat-ship', 'stat-energy', 'stat-cargo',
+          'stat-jumps', 'stat-trades', 'stat-profit', 'stat-corporation-name', 'stat-corporation-description',
+          'stat-corporation-value'].map(id => `<span id="${id}"></span>`).join(''))
+      });
+      mockApi.getLocationState.mockResolvedValue({
+        playerState: {
+          name: 'Test', credits: 0, ship: 'Scout', shipEnergy: 50, shipMaxEnergy: 100,
+          cargo: { ore: 2, passengers: 3 },
+          companyCargo: { ore: 5 },
+          stats: { jumps: 0, trades: 0, profit: 0 },
+          corporation: { name: 'Corp', description: '', value: 0 }
+        }
+      });
+      mockApi.invoke.mockResolvedValue({ ore: { label: 'Iron Ore' } });
+
+      await modalManager.openPlayerStatusModal();
+
+      expect(document.getElementById('stat-cargo').textContent)
+        .toBe('Iron Ore: 2, Passengers: 3, Iron Ore (company): 5');
     });
 
     test('returns early when locationState is null', async () => {

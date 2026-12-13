@@ -32,8 +32,12 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
 
 - **src/trader.js** - Base class for entities that trade and move
   - `Trader` class: Common functionality for Player and NPC
-  - Properties: `id`, `location`, `ship`, `credits`, `cargo`
-  - Methods: `moveTo()`, `addCargo()`, `removeCargo()`, `canAfford()`, `getBalance()`, `getCargoQuantity()`
+  - Properties: `id`, `location`, `ship`, `credits`, `cargo`, `companyCargo`
+  - Methods: `moveTo()`, `addCargo()`, `removeCargo()`, `canAfford()`, `getBalance()`, `getCargoQuantity()`,
+    `addCompanyCargo()`, `removeCompanyCargo()`, `getCompanyCargoQuantity()`
+  - **Company cargo (M2.2, D-96):** goods loaded from company stock stay the company's. They sit in
+    `companyCargo`, apart from the trader's own `cargo`, take hold space like it (`Market.calculateCargoUsed()`),
+    and leave only by unloading into company stock or selling for the company
   - Both Player and NPC extend this class
   - **Usage**: Always use Trader methods instead of direct property manipulation for cargo. Credits change
     only through `money.transfer()` (see Money below); there is no `addCredits()`
@@ -101,10 +105,16 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - **EventBus Integration**: Subscribes to tick events during game initialization for automatic updates (population growth, construction advancement). Finished construction is reported through the tick's `notify()`; queue entries carry the building's `label` for it
 
 - **src/corporation.js** - Economic entities
-  - Tracks owned assets (stellar objects, ships, goods inventory)
+  - Tracks owned assets (stellar objects, ships, goods held at its worlds)
   - Asset valuation methods
   - Player and NPC corporations
   - `getHomeWorldId()` / `setHomeWorldId(id)`: the world the starting package handed out
+  - **Stock at each world (M2.2, D-95):** `stock` is `{ [worldId]: { goods, holds } }`; use the accessors:
+    `getStock(worldId, good)`, `getStockAt(worldId)`, `getStockTotal(worldId)`, `getStockWorldIds()`,
+    `addStock()`, `removeStock()` (whole units; false and no change when short), `isHeld()`, `setHeld()`,
+    `getHeldGoods()`. Capacity is not checked here: use `stockRoom()` (src/economy/companyStock.js)
+  - `calculateTotalValue(universe, shipValues, priceStock)` values stock with a pricer
+    (`game.getStockPricer()`: each unit at its world's market price, the good's value where there is no market)
   - **Ownership is keyed by company name**, so names must be unique and never `INDEPENDENT_OWNER`
     ("Independent", the owner of unowned worlds). `Corporation.checkName(name, otherNames)` is the one rule,
     applied at player creation and on rename (trimmed, compared without case)
@@ -133,7 +143,8 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
 
 - **src/market.js** - Market stocking and trades
   - `Market` class (built by `Game` with its internals): `initializeMarkets()`, `quoteTrade()`,
-    `buyGood()`, `sellGood()`, `calculateCargoUsed()`, `getGoodsData()` (the goods catalog for the game's
+    `buyGood()`, `sellGood()`, `sellCompanyCargo()` (M2.2), `calculateCargoUsed()` (own cargo, passengers and
+    company cargo), `cargoSpaceLeft()`, `getGoodsData()` (the goods catalog for the game's
     internals, `src/goods.js`)
   - Trades require the trader to be docked at or landed on the market, then go through at the quoted total.
     Results carry a localized `message` from `market.*` in `game_messages.json`
@@ -192,11 +203,15 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
       and upkeep, pure
     - `demand.js`: the daily basket populations consume, finished goods only (bread and clothing, provisional;
       D-59, D-77), pure; `pricing.js` uses it for ideal stock's demand term. Say "consume", never "eat"
-    - `worldDay.js`: one world's day, in order, each building instance on its own (D-60): production sold into the local market through `quote()` (the
-      wallet pays the owner, `production_sale`; a building makes only what the wallet buys and the market has
-      room for, D-55, D-79; `full` in its result says the market ended at the cap), upkeep
-      (`upkeep`, `upkeep_goods`, `upkeep_import`, allowed to overdraw the company; upkeep goods scale with the
-      share of output made), consumption (no money), drift from the galaxy at the market's own price through
+    - `worldDay.js`: one world's day, in order, each building instance on its own (D-60): production into the
+      company's stock if the good is held or the world has no market (up to storage; M2.2, D-95, D-97), the rest
+      sold into the local market through `quote()` (the wallet pays the owner, `production_sale`; a building
+      makes only what goes into stock plus what the wallet buys and the market has room for, D-55, D-79; `full` in
+      its result says the market ended at the cap, `stocked` what went into stock), upkeep
+      (`upkeep`, `upkeep_goods`, `upkeep_import`, allowed to overdraw the company; upkeep goods come from own
+      stock first, with no money, then the market, and scale with the share of output made), the sale of stock
+      not held and stock over capacity (`production_sale`, reported as `stockSold` and included in `revenue`),
+      consumption (no money), drift from the galaxy at the market's own price through
       `quote()`, the galaxy acting as an outside trader (`drift`, D-56). **Drift only brings in what a market
       is short of; it never takes a surplus away** (D-78): raw goods leave a world only through trade, a
       factory or retail. `tradeWithMarket()` is the one chunked trading loop both use. Whole units only; fractions carry on each instance. Nothing runs on
@@ -213,6 +228,22 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
       `data/game_internals.json`
   - Tuning is the `money` block of `data/game_internals.json`
 
+- **src/economy/companyStock.js** - Company stock rules (M2.2), pure: `storageCapacity(world, buildingsData)` (sum
+  of the finished buildings' `storage`), `stockRoom(company, world, buildingsData)`, `stockUnitValue()` (the
+  market's sell-side unit price now, or the good's value without a market), `createStockPricer()`
+
+- **src/stockActions.js** - The player's stock actions (M2.2, D-95 to D-98), each taking the game first:
+  `getCompanyStockState()` (the stock panel), `setStockHold()`, `loadCompanyStock()` (stock → company cargo,
+  within hold space), `unloadToCompanyStock(game, good, qty, source)` (`company` cargo, or the player's own as an
+  investment in kind; within storage), `sellCompanyCargo()` (at any market, the world paying the company,
+  `company_cargo_sale`). At-the-world actions need the player docked or landed at a world their company controls
+  (`controlledLocalWorld()` from construction.js with `company_stock.reasons.*` wording). No money moves except the
+  sale (D-67)
+
+- **src/ipc/stockHandlers.js** - `registerStockHandlers(deps)`: `get-company-stock`, `set-stock-hold`,
+  `load-company-stock`, `unload-to-company-stock` (all invoke). Selling company cargo is `trade-goods` with
+  `action: 'sell_company'`
+
 - **src/ipc/companyHandlers.js** - `registerCompanyHandlers(deps)`: `transfer-to-company`, `take-company-loan`,
   `make-company-loan-payment` (`payOff: true` pays what remains, read in the main process),
   `set-company-loan-repayment-rate`, with localized `company_management.results.*` messages. The other company
@@ -220,7 +251,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
 
 - **src/persistence.js** - Save and load
   - `getSaveData(game)`, `saveGame(game, filename)`, `loadGame(saveDataOrFilename)`
-  - Saves carry `saveVersion` (`SAVE_VERSION`). A save without the current version is refused with
+  - Saves carry `saveVersion` (`SAVE_VERSION`, 4 since M2.2's company stock). A save without the current version is refused with
     `UnsupportedSaveError` (`code: 'UNSUPPORTED_SAVE_VERSION'`), which the interface shows as
     `save_load.unsupported_version`. This is not the same as `schemaVersion` in `data/game_internals.json`,
     which versions the shipped tuning file and is never saved
@@ -281,15 +312,18 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
 
 - **src/sim/** - The balance harness (M1.6): N days of a real game with no interface. `npm run simulate`
   (`scripts/simulate.js`, a thin wrapper over `cli.js`) runs it from the terminal; `--help` lists the options
-  - `harness.js`: `runSimulation({ days, seed, galaxy, overrides, worlds, builds })` advances the real clock a day at a
-    time and returns `{ ok, failureCount, failures, summary }`. The same options give the same run
+  - `harness.js`: `runSimulation({ days, seed, galaxy, overrides, worlds, builds, holds })` advances the real
+    clock a day at a time and returns `{ ok, failureCount, failures, summary }`. The same options give the same
+    run. `holds` are goods the company holds from day 1 (`--hold good[@Class]`, M2.2); the summary's `stock` is
+    each company's stock at the end
   - `scenario.js`: `createScenario()` builds a started game like the setup screens do: galaxy `default`
     (internals), `small` (the three-world test universe) or counts; tuning overrides by dotted path
     (`applyOverrides()`, on a copy); extra worlds by class handed to the company (`grantWorld()`, harness
     only, D-81: the game gets more worlds only by acquisition, M3.1); buildings queued on the home world or
     an extra world before day 1, paid by the company
   - `checks.js`: after every day, money conserved, whole balances (only companies below zero), finite
-    non-negative stock, and each company's cash change equal to its worlds' revenue less upkeep. Checks
+    non-negative stock, company stock whole, non-negative and within storage (M2.2), and each company's cash
+    change equal to its worlds' revenue less upkeep. Checks
     return failures rather than throwing, so a run reports them all
   - `metrics.js`: payback per building instance and copy number, days its market was full, income per owned world, prices of the basket
     goods and scenario products, money by kind of holder, the money supply. `report.js` prints it as text

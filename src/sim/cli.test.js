@@ -1,4 +1,4 @@
-const { parseWhole, parseGalaxy, parseOverride, parseBuild, parseCommandLine, main, USAGE } = require('./cli');
+const { parseWhole, parseGalaxy, parseOverride, parseBuild, parseHold, parseCommandLine, main, USAGE } = require('./cli');
 const harness = require('./harness');
 
 /**
@@ -28,6 +28,8 @@ describe('harness command line (M1.6)', () => {
     expect(parseBuild('Mine')).toEqual({ type: 'Mine' });
     expect(parseBuild('Mine@Metal World')).toEqual({ type: 'Mine', world: 'Metal World' });
     expect(parseBuild('Farm:cotton@Earth-like')).toEqual({ type: 'Farm', product: 'cotton', world: 'Earth-like' });
+    expect(parseHold('wheat')).toEqual({ good: 'wheat' });
+    expect(parseHold('metalOre@Metal World')).toEqual({ good: 'metalOre', world: 'Metal World' });
   });
 
   test('parseCommandLine builds harness options, leaving defaults to the harness', () => {
@@ -38,9 +40,11 @@ describe('harness command line (M1.6)', () => {
       json: true,
       options: { days: 30, seed: 4, galaxy: 'small', worlds: ['Earth-like'],
         builds: [{ type: 'Farm', product: 'cotton' }, { type: 'Farm' }, { type: 'Mine', world: 'Earth-like' }],
-        overrides: { 'drift.rate': 0.1 } }
+        holds: [], overrides: { 'drift.rate': 0.1 } }
     });
-    expect(parseCommandLine([])).toEqual({ help: false, json: false, options: { worlds: [], builds: [], overrides: {} } });
+    expect(parseCommandLine([])).toEqual({ help: false, json: false, options: { worlds: [], builds: [], holds: [], overrides: {} } });
+    expect(parseCommandLine(['--hold', 'wheat', '--hold', 'cotton@Earth-like']).options.holds)
+      .toEqual([{ good: 'wheat' }, { good: 'cotton', world: 'Earth-like' }]);
     expect(() => parseCommandLine(['--nope'])).toThrow();
   });
 

@@ -11,6 +11,7 @@
 
 const { quote } = require('../pricing');
 const { getDemandTuning } = require('../economy/demand');
+const { storageCapacity } = require('../economy/companyStock');
 
 /** Days at the end of a run averaged for each building's late daily net, once prices have settled. */
 const LATE_WINDOW_DAYS = 30;
@@ -173,8 +174,25 @@ function createTracker(scenario) {
   };
 
   /**
+   * Each company's stock at each world, where it holds goods or has hold settings.
+   * @returns {{company: string, worldName: string, used: number, capacity: number, goods: Object<string, number>}[]}
+   *   One row per company and world.
+   */
+  const stockAtEnd = () => game.getCorporations().flatMap((company) => company.getStockWorldIds().map((worldId) => {
+    const world = game.findStellarObject(worldId);
+    return {
+      company: company.name,
+      worldName: world?.name || String(worldId),
+      used: company.getStockTotal(worldId),
+      capacity: world ? storageCapacity(world, game.getBuildingsData()) : 0,
+      goods: company.getStockAt(worldId)
+    };
+  }));
+
+  /**
    * The run's summary.
-   * @returns {Object} `{ days, buildings, worlds, prices, money, supply }`.
+   * @returns {Object} `{ days, buildings, worlds, prices, money, supply, stock }`, with `stock` each company's
+   *   goods at each world at the end (M2.2).
    */
   const summarize = () => {
     const copiesSeen = new Map();
@@ -221,7 +239,8 @@ function createTracker(scenario) {
       worlds: worldRows,
       prices: priceRows,
       money,
-      supply: { ...supply, endowedAtEnd: game.getMoney().getTotalEndowed() }
+      supply: { ...supply, endowedAtEnd: game.getMoney().getTotalEndowed() },
+      stock: stockAtEnd()
     };
   };
 
