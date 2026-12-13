@@ -5,6 +5,7 @@
  */
 const { StellarObject } = require('./stellarObject');
 const { loadContent } = require('./contentCache');
+const { loadGoods } = require('./goods');
 const { quotePurchase, pricingContext, unitPrice } = require('./pricing');
 const { Money } = require('./economy/money');
 const { Reserve } = require('./economy/reserve');
@@ -21,7 +22,7 @@ const {
   setBuildingProduct
 } = require('./construction');
 
-const goodsData = loadContent('goods', 'data/default/en-us');
+const goodsData = loadGoods('data/default/en-us');
 const realBuildings = loadContent('buildings', 'data/default/en-us');
 const pricing = { goodsData, internals: {} };
 
@@ -196,7 +197,7 @@ describe('construction rules', () => {
         { id: farm.id, number: 1, product: 'cotton', built: true, ticksRemaining: 0 },
         { id: queued.id, number: 2, product: 'yeast', built: false, ticksRemaining: 7 }
       ]);
-      expect(option.products.map(product => product.label)).toEqual(['Wheat', 'Water', 'Yeast', 'Cotton', 'Wood']);
+      expect(option.products.map(product => product.label)).toEqual(['Wheat', 'Yeast', 'Cotton', 'Wood']);
     });
 
     test('says why a type can\'t be built, through the message resolver', () => {
@@ -224,7 +225,7 @@ describe('construction rules', () => {
       expect(mine).toEqual(expect.objectContaining({
         label: 'Mine',
         goodsCost: [{ goodName: 'refinedMetal', label: 'Refined Metal', quantity: 10 }],
-        goodsTotal: 600,
+        goodsTotal: 680,
         data: buildingsData.Mine
       }));
     });
@@ -236,8 +237,8 @@ describe('construction rules', () => {
       const options = getBuildOptions(world, buildingsData, goodsData);
       const mine = options.find(option => option.type === 'Mine');
 
-      expect(mine.goodsTotal).toBe(10 * 135);
-      expect(mine.goodsImportTotal).toBe(10 * 135);
+      expect(mine.goodsTotal).toBe(10 * 153);
+      expect(mine.goodsImportTotal).toBe(10 * 153);
       expect(options.find(option => option.type === 'Warehouse').goodsTotal).toBe(0);
     });
 
@@ -320,18 +321,18 @@ describe('construction rules', () => {
     test('queues construction, pays the build credits plus the goods to the world, and takes the goods', () => {
       const obj = createBuildSite();
       const goodsCost = mineGoodsCost(obj);
-      expect(goodsCost).toBe(600); // 10 units at 60 (ideal 160, stock 200, made well)
+      expect(goodsCost).toBe(680); // 10 units at 68: refinedMetal 102 (derived) × 0.95 supply × 0.7 made well (ideal 160, stock 200)
       const { money, company, player, galaxy, payment } = createFundedPayment(500 + goodsCost + 50);
 
       const result = constructBuilding(obj, 'Mine', buildingsData, payment, pricing);
 
       expect(result).toEqual({
         success: true, buildingId: 1, buildingType: 'Mine', buildingLabel: 'Mine', product: null, ticksRemaining: 10,
-        goodsCost: 600, importCost: 0, totalCost: 1100
+        goodsCost: 680, importCost: 0, totalCost: 1180
       });
       expect(obj.buildings.queued()).toEqual([{ id: 1, type: 'Mine', label: 'Mine', product: null, ticksRemaining: 10 }]);
       expect(company.getBalance()).toBe(50);
-      expect(obj.getBalance()).toBe(1100);
+      expect(obj.getBalance()).toBe(1180);
       expect(obj.marketState.inventory.refinedMetal).toBe(190);
       expect(money.audit({ all: [company, player, galaxy, obj] }).balanced).toBe(true);
     });
@@ -353,7 +354,7 @@ describe('construction rules', () => {
 
       const result = constructBuilding(obj, 'Mine', buildingsData, createFundedPayment(0).payment, pricing);
 
-      expect(result).toEqual({ success: false, reason: 'Not enough credits to build here. Need 1100 cr, have 0 cr' });
+      expect(result).toEqual({ success: false, reason: 'Not enough credits to build here. Need 1180 cr, have 0 cr' });
       expect(obj.buildingCredits).toBe(100000);
     });
 
@@ -373,14 +374,14 @@ describe('construction rules', () => {
     test('imports what the market lacks from the galaxy at 1.5x base value (D-42)', () => {
       const obj = createBuildSite({ stock: 5 });
       const plan = quotePurchase(obj, { refinedMetal: 10 }, goodsData);
-      expect(plan.importTotal).toBe(5 * 135);
+      expect(plan.importTotal).toBe(5 * 153);
       const { money, company, player, galaxy, payment } = createFundedPayment(100000);
 
       const result = constructBuilding(obj, 'Mine', buildingsData, payment, pricing);
 
-      expect(result).toEqual(expect.objectContaining({ success: true, importCost: 675, totalCost: 500 + plan.total }));
+      expect(result).toEqual(expect.objectContaining({ success: true, importCost: 765, totalCost: 500 + plan.total }));
       expect(obj.marketState.inventory.refinedMetal).toBeUndefined(); // sold out, so removed from the market
-      expect(galaxy.getBalance()).toBe(675);
+      expect(galaxy.getBalance()).toBe(765);
       expect(obj.getBalance()).toBe(500 + plan.localTotal);
       expect(money.audit({ all: [company, player, galaxy, obj] }).balanced).toBe(true);
     });
@@ -391,7 +392,7 @@ describe('construction rules', () => {
       const { galaxy, payment } = createFundedPayment(100000);
 
       expect(constructBuilding(obj, 'Mine', buildingsData, payment, pricing).success).toBe(true);
-      expect(galaxy.getBalance()).toBe(10 * 135);
+      expect(galaxy.getBalance()).toBe(10 * 153);
       expect(obj.getBalance()).toBe(500);
     });
 
@@ -401,8 +402,8 @@ describe('construction rules', () => {
 
       const result = constructBuilding(obj, 'Mine', buildingsData, payment, pricing);
 
-      expect(result).toEqual({ success: false, reason: 'Not enough credits to build here. Need 1100 cr, have 1099 cr' });
-      expect(company.getBalance()).toBe(1099);
+      expect(result).toEqual({ success: false, reason: 'Not enough credits to build here. Need 1180 cr, have 1179 cr' });
+      expect(company.getBalance()).toBe(1179);
       expect(obj.getBalance()).toBe(0);
       expect(obj.marketState.inventory.refinedMetal).toBe(200);
       expect(obj.buildings.queued()).toEqual([]);
@@ -435,14 +436,14 @@ describe('construction rules', () => {
 
     test("tops up the company from the player's credits with an explicit owner investment", () => {
       const obj = createBuildSite();
-      const { money, company, player, galaxy, payment } = createFundedPayment(600, { playerCredits: 1000 });
+      const { money, company, player, galaxy, payment } = createFundedPayment(680, { playerCredits: 1000 });
 
       const result = constructBuilding(obj, 'Mine', buildingsData, payment, pricing);
 
       expect(result.success).toBe(true);
       expect(company.getBalance()).toBe(0);
       expect(player.getBalance()).toBe(500);
-      expect(money.transferredByReason).toEqual({ owner_investment: 500, construction: 1100 });
+      expect(money.transferredByReason).toEqual({ owner_investment: 500, construction: 1180 });
       expect(money.audit({ all: [company, player, galaxy, obj] }).balanced).toBe(true);
     });
 
@@ -501,7 +502,7 @@ describe('construction rules', () => {
         .toBe('localized:construction.reasons.insufficient_building_credits');
       expect(getMessage).toHaveBeenCalledWith(
         'construction.reasons.insufficient_building_credits',
-        { requiredCredits: 1100, availableCredits: 0 },
+        { requiredCredits: 1180, availableCredits: 0 },
         expect.any(String)
       );
     });

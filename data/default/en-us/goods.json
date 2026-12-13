@@ -4,7 +4,6 @@
     "value": 8,
     "type": "raw",
     "category": "food",
-    "inputs": {},
     "finishedMass": {
       "units": "metric tons",
       "mass": 1
@@ -15,7 +14,6 @@
     "value": 5,
     "type": "raw",
     "category": "food",
-    "inputs": {},
     "finishedMass": {
       "units": "metric tons",
       "mass": 1
@@ -26,7 +24,6 @@
     "value": 20,
     "type": "raw",
     "category": "food",
-    "inputs": {},
     "finishedMass": {
       "units": "kilograms",
       "mass": 10
@@ -34,12 +31,8 @@
   },
   "flour": {
     "label": "Flour",
-    "value": 15,
     "type": "intermediate",
     "category": "food",
-    "inputs": {
-      "wheat": 1
-    },
     "finishedMass": {
       "units": "metric tons",
       "mass": 0.8
@@ -47,14 +40,8 @@
   },
   "bread": {
     "label": "Bread",
-    "value": 35,
     "type": "finished",
     "category": "food",
-    "inputs": {
-      "flour": 1,
-      "water": 0.5,
-      "yeast": 0.1
-    },
     "finishedMass": {
       "units": "kilograms",
       "mass": 500
@@ -65,7 +52,6 @@
     "value": 25,
     "type": "raw",
     "category": "metal",
-    "inputs": {},
     "finishedMass": {
       "units": "metric tons",
       "mass": 1
@@ -73,12 +59,8 @@
   },
   "refinedMetal": {
     "label": "Refined Metal",
-    "value": 90,
     "type": "intermediate",
     "category": "metal",
-    "inputs": {
-      "metalOre": 2
-    },
     "finishedMass": {
       "units": "metric tons",
       "mass": 1
@@ -86,12 +68,8 @@
   },
   "metalComponents": {
     "label": "Metal Components",
-    "value": 120,
     "type": "intermediate",
     "category": "metal",
-    "inputs": {
-      "refinedMetal": 1
-    },
     "finishedMass": {
       "units": "kilograms",
       "mass": 800
@@ -99,13 +77,8 @@
   },
   "electronics": {
     "label": "Electronics",
-    "value": 420,
     "type": "finished",
     "category": "metal",
-    "inputs": {
-      "metalComponents": 2,
-      "plastics": 1
-    },
     "finishedMass": {
       "units": "kilograms",
       "mass": 100
@@ -116,7 +89,6 @@
     "value": 15,
     "type": "raw",
     "category": "food",
-    "inputs": {},
     "finishedMass": {
       "units": "metric tons",
       "mass": 1
@@ -124,12 +96,8 @@
   },
   "lumber": {
     "label": "Lumber",
-    "value": 30,
     "type": "intermediate",
     "category": "food",
-    "inputs": {
-      "wood": 1
-    },
     "finishedMass": {
       "units": "metric tons",
       "mass": 0.9
@@ -137,13 +105,8 @@
   },
   "furniture": {
     "label": "Furniture",
-    "value": 140,
     "type": "finished",
     "category": "general",
-    "inputs": {
-      "lumber": 2,
-      "refinedMetal": 0.5
-    },
     "finishedMass": {
       "units": "kilograms",
       "mass": 500
@@ -154,7 +117,6 @@
     "value": 40,
     "type": "raw",
     "category": "chemicals",
-    "inputs": {},
     "finishedMass": {
       "units": "metric tons",
       "mass": 1
@@ -162,12 +124,8 @@
   },
   "plastics": {
     "label": "Plastics",
-    "value": 80,
     "type": "intermediate",
     "category": "chemicals",
-    "inputs": {
-      "crudeOil": 1
-    },
     "finishedMass": {
       "units": "metric tons",
       "mass": 0.7
@@ -175,13 +133,8 @@
   },
   "consumerGoods": {
     "label": "Consumer Goods",
-    "value": 750,
     "type": "finished",
     "category": "general",
-    "inputs": {
-      "plastics": 2,
-      "electronics": 1
-    },
     "finishedMass": {
       "units": "kilograms",
       "mass": 200
@@ -192,7 +145,6 @@
     "value": 12,
     "type": "raw",
     "category": "food",
-    "inputs": {},
     "finishedMass": {
       "units": "metric tons",
       "mass": 1
@@ -200,12 +152,8 @@
   },
   "fabric": {
     "label": "Fabric",
-    "value": 35,
     "type": "intermediate",
     "category": "general",
-    "inputs": {
-      "cotton": 1
-    },
     "finishedMass": {
       "units": "kilograms",
       "mass": 800
@@ -213,12 +161,8 @@
   },
   "clothing": {
     "label": "Clothing",
-    "value": 90,
     "type": "finished",
     "category": "general",
-    "inputs": {
-      "fabric": 2
-    },
     "finishedMass": {
       "units": "kilograms",
       "mass": 100
@@ -226,10 +170,8 @@
   },
   "chemicals": {
     "label": "Chemicals",
-    "value": 75,
-    "type": "raw",
+    "type": "intermediate",
     "category": "chemicals",
-    "inputs": {},
     "finishedMass": {
       "units": "metric tons",
       "mass": 1
@@ -237,13 +179,8 @@
   },
   "ballbarrings": {
     "label": "Ball Bearings",
-    "value": 330,
     "type": "finished",
     "category": "metal",
-    "inputs": {
-      "refinedMetal": 2,
-      "chemicals": 1
-    },
     "finishedMass": {
       "units": "kilograms",
       "mass": 500
@@ -254,14 +191,121 @@
     "value": 35000,
     "type": "finished",
     "category": "military",
-    "inputs": {
-      "refinedMetal": 10,
-      "electronics": 5,
-      "ballbarrings": 2
-    },
     "finishedMass": {
       "units": "metric tons",
       "mass": 5
+    }
+  },
+  "livestock": {
+    "label": "Livestock",
+    "value": 30,
+    "type": "raw",
+    "category": "food",
+    "finishedMass": {
+      "units": "metric tons",
+      "mass": 0.5
+    }
+  },
+  "silica": {
+    "label": "Silica",
+    "value": 10,
+    "type": "raw",
+    "category": "metal",
+    "finishedMass": {
+      "units": "metric tons",
+      "mass": 1
+    }
+  },
+  "rareEarths": {
+    "label": "Rare Earths",
+    "value": 120,
+    "type": "raw",
+    "category": "metal",
+    "finishedMass": {
+      "units": "kilograms",
+      "mass": 100
+    }
+  },
+  "naturalGas": {
+    "label": "Natural Gas",
+    "value": 30,
+    "type": "raw",
+    "category": "chemicals",
+    "finishedMass": {
+      "units": "metric tons",
+      "mass": 1
+    }
+  },
+  "leather": {
+    "label": "Leather",
+    "type": "intermediate",
+    "category": "general",
+    "finishedMass": {
+      "units": "kilograms",
+      "mass": 200
+    }
+  },
+  "meat": {
+    "label": "Meat",
+    "type": "intermediate",
+    "category": "food",
+    "finishedMass": {
+      "units": "kilograms",
+      "mass": 500
+    }
+  },
+  "silicon": {
+    "label": "Silicon",
+    "type": "intermediate",
+    "category": "chemicals",
+    "finishedMass": {
+      "units": "kilograms",
+      "mass": 500
+    }
+  },
+  "glass": {
+    "label": "Glass",
+    "type": "intermediate",
+    "category": "general",
+    "finishedMass": {
+      "units": "metric tons",
+      "mass": 1
+    }
+  },
+  "preparedMeals": {
+    "label": "Prepared Meals",
+    "type": "finished",
+    "category": "food",
+    "finishedMass": {
+      "units": "kilograms",
+      "mass": 500
+    }
+  },
+  "jackets": {
+    "label": "Jackets",
+    "type": "finished",
+    "category": "general",
+    "finishedMass": {
+      "units": "kilograms",
+      "mass": 100
+    }
+  },
+  "glassware": {
+    "label": "Glassware",
+    "type": "finished",
+    "category": "general",
+    "finishedMass": {
+      "units": "kilograms",
+      "mass": 200
+    }
+  },
+  "jewelry": {
+    "label": "Jewelry",
+    "type": "finished",
+    "category": "general",
+    "finishedMass": {
+      "units": "kilograms",
+      "mass": 10
     }
   }
 }

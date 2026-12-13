@@ -3,6 +3,7 @@ const { getGalaxyTuning, normalizeGalaxyParams } = require('./galaxy');
 const { Game } = require('./game');
 const { Corporation } = require('./corporation');
 const { loadInternals } = require('./internals');
+const { loadGoods } = require('./goods');
 const { registerCompanyHandlers } = require('./ipc/companyHandlers');
 const { registerTimeHandlers } = require('./ipc/timeHandlers');
 const fs = require('fs');
@@ -691,11 +692,14 @@ function registerIpcHandlers(dependencies) {
     return shipsData;
   });
 
-  // IPC: Return all goods definitions for market UI and trading.
+  // IPC: Return the goods catalog (made goods' values derived from recipes, D-90) for market UI and trading:
+  // the active game's, which follows its internals, or the shipped one before a game exists.
   ipcMain.handle('get-goods-data', () => {
-    const dataDir = gameSettings.data_directory || 'data/default/en-us';
-    const goodsData = JSON.parse(fs.readFileSync(path.join(baseDir, dataDir, 'goods.json'), 'utf-8'));
-    return goodsData;
+    const currentGame = getCurrentGame();
+    if (currentGame) {
+      return currentGame.getMarket().getGoodsData();
+    }
+    return loadGoods(gameSettings.data_directory || 'data/default/en-us');
   });
 
   // IPC: Return list of buildings available at current location.

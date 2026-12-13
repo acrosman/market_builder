@@ -1,8 +1,9 @@
 /**
  * Production buildings: what they make, how much a day, and what they cost to run (D-50).
  *
- * A building that produces lists its possible products in buildings.json `products` (a Farm: wheat, water,
- * yeast, cotton or wood; a Mine: metalOre) and is set to one of them. Each day it makes its rate (`farming`
+ * A building that produces lists its possible products in buildings.json `products` (a Farm: wheat, yeast,
+ * cotton or wood; a Ranch: livestock; a Mine: metalOre, silica or rareEarths; a Well: water, crudeOil or
+ * naturalGas) and is set to one of them. Each day it makes its rate (`farming`
  * plus `mining`) × the world's productivity rating in the product's category ÷ 10 × `unitsPerRatePoint`.
  * Pure functions: callers pass the content and the internals. `worldDay.js` applies them.
  */
@@ -41,7 +42,7 @@ function getProductionTuning(internals = {}) {
  * @param {Object} buildingData - Building definition.
  * @returns {string[]} Good ids, empty for a building that makes nothing.
  * @example
- * buildingProducts(buildingsData.Farm); // ['wheat', 'water', 'yeast', 'cotton', 'wood']
+ * buildingProducts(buildingsData.Farm); // ['wheat', 'yeast', 'cotton', 'wood']
  */
 function buildingProducts(buildingData) {
   return Array.isArray(buildingData?.products)

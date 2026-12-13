@@ -1,4 +1,5 @@
 const { loadContent } = require('./contentCache');
+const { loadGoods } = require('./goods');
 const {
   MAX_SELL_RATIO,
   DEFAULT_PRICING_TUNING,
@@ -15,7 +16,7 @@ const {
   quotePurchase
 } = require('./pricing');
 
-const goodsData = loadContent('goods', 'data/default/en-us');
+const goodsData = loadGoods('data/default/en-us');
 
 /**
  * Internals with the stock cap (D-79) out of reach, for tests of the price curve itself deep into oversupply.
@@ -432,7 +433,7 @@ describe('pricing', () => {
         localTotal: 0,
         importTotal: 4 * importUnitPrice(goodsData.refinedMetal)
       }));
-      expect(importUnitPrice(goodsData.refinedMetal, { pricing: { importPremium: 2 } })).toBe(180);
+      expect(importUnitPrice(goodsData.refinedMetal, { pricing: { importPremium: 2 } })).toBe(2 * goodsData.refinedMetal.value);
     });
 
     test.each([

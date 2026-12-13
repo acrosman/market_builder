@@ -31,6 +31,10 @@ jest.mock('electron', () => ({
   }
 }));
 
+jest.mock('./goods', () => ({
+  loadGoods: jest.fn(() => [{ id: 'good-1' }])
+}));
+
 jest.mock('fs', () => ({
   readFileSync: (...args) => mockReadFileSync(...args),
   existsSync: (...args) => mockExistsSync(...args),
@@ -763,6 +767,14 @@ describe('windowManager IPC registration', () => {
     expect(event.reply).toHaveBeenCalledWith('load-game-error', {
       reason: 'This save was made by an older version of the game and cannot be loaded'
     });
+  });
+
+  test('get-goods-data serves the active game\'s goods catalog when a game is running', () => {
+    const goods = { wheat: { value: 8 } };
+    const game = { getMarket: () => ({ getGoodsData: () => goods }) };
+    const { handleHandlers } = registerWithMocks({ getCurrentGame: jest.fn(() => game) });
+
+    expect(handleHandlers['get-goods-data']()).toBe(goods);
   });
 
   test('returns data payloads and market/trade/passenger handler results', () => {

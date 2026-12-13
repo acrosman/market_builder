@@ -133,10 +133,22 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
 
 - **src/market.js** - Market stocking and trades
   - `Market` class (built by `Game` with its internals): `initializeMarkets()`, `quoteTrade()`,
-    `buyGood()`, `sellGood()`, `calculateCargoUsed()`
+    `buyGood()`, `sellGood()`, `calculateCargoUsed()`, `getGoodsData()` (the goods catalog for the game's
+    internals, `src/goods.js`)
   - Trades require the trader to be docked at or landed on the market, then go through at the quoted total.
     Results carry a localized `message` from `market.*` in `game_messages.json`
   - Market stock changes go through `StellarObject.adjustMarketStock()`, never direct inventory writes
+
+- **src/recipes.js** - Recipes (M2.1, D-64, D-91, D-92): `loadRecipes()`, `validateRecipes()` (developer-facing
+  problems, empty when valid), `recipeRating(world, recipe)` (`general` = average of the four ratings),
+  `runsPerDay(building, rating)` (manufactorUnits × rating ÷ 10 × unitsPerRatePoint), `processingCostPerRun()`,
+  `recipeStage()`, `getRecipeTuning()`. Factories (M2.3) run on these rules
+
+- **src/goods.js** - The goods catalog (D-90): `loadGoods(dataDirectory, internals)` is goods.json with each made
+  good's `value` derived from its recipe (markup × (inputs + one run), split across outputs, rounded up) and a
+  `stage`, cached per internals and deep-frozen; `deriveGoods()` is the pure core and throws on invalid recipes
+  - **Every reader of goods data uses the catalog** (`Market.getGoodsData()`, `get-goods-data`); goods.json has
+    no value for made goods, so `loadContent('goods')` is only for checking the raw file
 
 - **src/pricing.js** - All pricing. Pure functions, no I/O
   - `pricingContext(world, good, goodsData, internals)`, `unitPrice(stock, ctx, side)` (unrounded),
@@ -176,7 +188,8 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - `companyFinance.js`: construction payment, `transferToCompany`, `takeCompanyLoan` (out of bank
     reserves), `repayCompanyLoan`. `wallets.js`: healthy wallets and the price factor (D-39, D-40)
   - **The daily economy (M1.4)**, run by `src/time/dailyCycle.js` through `dailyEconomy.js`:
-    - `production.js`: products, daily output (rate × rating ÷ 10 × `unitsPerRatePoint`) and upkeep, pure
+    - `production.js`: products (Farm, Ranch, Mine, Well), daily output (rate × rating ÷ 10 × `unitsPerRatePoint`)
+      and upkeep, pure
     - `demand.js`: the daily basket populations consume, finished goods only (bread and clothing, provisional;
       D-59, D-77), pure; `pricing.js` uses it for ideal stock's demand term. Say "consume", never "eat"
     - `worldDay.js`: one world's day, in order, each building instance on its own (D-60): production sold into the local market through `quote()` (the

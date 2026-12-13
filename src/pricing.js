@@ -387,6 +387,7 @@ module.exports = {
   DEFAULT_PRICING_TUNING,
   getPricingTuning,
   pricingContext,
+  productionFactorFor,
   supplyFactor,
   sellRatio,
   unitPrice,

@@ -13,7 +13,7 @@ A unit's price depends on four things about the world and the good, plus the cur
 
 | Factor | Where it comes from | Effect |
 |---|---|---|
-| **Base value** | `value` in `goods.json` | The starting point |
+| **Base value** | the goods catalog (`src/goods.js`): `value` in `goods.json` for raw goods, derived from `recipes.json` for made goods | The starting point |
 | **Ideal stock** | The world's productivity rating for the good's category, or for goods its population consumes, `demand.idealStockDays` (10) days of that demand; never below `pricing.idealStockFloor` (5) | The stock level the market aims for |
 | **Supply factor** | Stock divided by ideal stock | 2.0× when empty, 1.0× at ideal, down to 0.6× when heavily oversupplied |
 | **Production factor** | The world's productivity rating (0-10) | 0.7× where the good is made well, up to 1.5× where it must be imported |

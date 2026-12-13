@@ -1,5 +1,6 @@
 const { createLogger } = require('./logger');
 const { loadContent } = require('./contentCache');
+const { loadGoods } = require('./goods');
 const { loadInternals } = require('./internals');
 const { getLocalizedGameMessage } = require('./gameMessages');
 const { quote } = require('./pricing');
@@ -33,20 +34,21 @@ class Market {
    * Active data directory.
    * @returns {string} Data directory path.
    * @example
-   * loadContent('goods', market.getDataDirectory());
+   * loadGoods(market.getDataDirectory());
    */
   getDataDirectory() {
     return this.settings.data_directory || 'data/default/en-us';
   }
 
   /**
-   * Parsed goods.json (cached, read-only).
+   * The goods catalog for this game (cached, read-only): goods.json with made goods' values derived from
+   * their recipes under this game's internals (`src/goods.js`, D-90).
    * @returns {Object} Goods by id.
    * @example
    * const wheat = market.getGoodsData().wheat;
    */
   getGoodsData() {
-    return loadContent('goods', this.getDataDirectory());
+    return loadGoods(this.getDataDirectory(), this.internals);
   }
 
   /**
