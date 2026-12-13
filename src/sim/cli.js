@@ -18,6 +18,8 @@ const USAGE = `Usage: npm run simulate -- [options]
   --build Type[:good][@Class]
                        queue a building before day 1, on the home world or on the --world of that
                        class; repeat for more
+  --hold good[@Class]  the company holds this good's output (stores it, up to storage) on the home world or
+                       the --world of that class (M2.2); repeat for more
   --set block.key=V    override a game_internals.json value (V read as JSON, else text); repeat for more
   --json               print the result as JSON instead of the report
   --help               show this
@@ -101,6 +103,19 @@ function parseBuild(text) {
 }
 
 /**
+ * Read one `--hold good[@World Class]`.
+ * @param {string} text - The option.
+ * @returns {{good: string, world?: string}} A hold.
+ * @example
+ * parseHold('wheat'); // { good: 'wheat' }
+ * parseHold('metalOre@Metal World'); // { good: 'metalOre', world: 'Metal World' }
+ */
+function parseHold(text) {
+  const at = text.indexOf('@');
+  return at === -1 ? { good: text } : { good: text.slice(0, at), world: text.slice(at + 1) };
+}
+
+/**
  * Turn command-line arguments into harness options.
  * @param {string[]} argv - Arguments after the script name.
  * @returns {{help: boolean, json: boolean, options: Object}} What to do.
@@ -117,6 +132,7 @@ function parseCommandLine(argv) {
       galaxy: { type: 'string' },
       world: { type: 'string', multiple: true },
       build: { type: 'string', multiple: true },
+      hold: { type: 'string', multiple: true },
       set: { type: 'string', multiple: true },
       json: { type: 'boolean' },
       help: { type: 'boolean' }
@@ -132,6 +148,7 @@ function parseCommandLine(argv) {
   if (galaxy !== undefined) options.galaxy = galaxy;
   options.worlds = values.world || [];
   options.builds = (values.build || []).map(parseBuild);
+  options.holds = (values.hold || []).map(parseHold);
   options.overrides = Object.fromEntries((values.set || []).map(parseOverride));
   return { help: Boolean(values.help), json: Boolean(values.json), options };
 }
@@ -174,6 +191,7 @@ module.exports = {
   parseGalaxy,
   parseOverride,
   parseBuild,
+  parseHold,
   parseCommandLine,
   main
 };

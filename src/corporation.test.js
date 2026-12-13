@@ -22,7 +22,7 @@ describe('Corporation', () => {
     test('should initialize empty asset arrays', () => {
       expect(corporation.stellarObjects).toEqual([]);
       expect(corporation.ships).toEqual([]);
-      expect(corporation.goods).toEqual({});
+      expect(corporation.stock).toEqual({});
       expect(corporation.cashReserves).toBe(0);
       expect(corporation.dividendRate).toBe(0);
       expect(corporation.sharesIssued).toBe(0);
@@ -134,41 +134,68 @@ describe('Corporation', () => {
     });
   });
 
-  describe('goods management', () => {
-    test('should add goods', () => {
-      corporation.addGoods('Food', 100);
-      expect(corporation.goods.Food).toBe(100);
+  describe('stock at a world (M2.2)', () => {
+    test('adds and accumulates stock per world and good', () => {
+      expect(corporation.addStock(3, 'wheat', 100)).toBe(true);
+      corporation.addStock(3, 'wheat', 50);
+      corporation.addStock(4, 'wheat', 7);
+      expect(corporation.getStock(3, 'wheat')).toBe(150);
+      expect(corporation.getStock(4, 'wheat')).toBe(7);
+      expect(corporation.getStock(5, 'wheat')).toBe(0);
     });
 
-    test('should accumulate goods of same type', () => {
-      corporation.addGoods('Food', 100);
-      corporation.addGoods('Food', 50);
-      expect(corporation.goods.Food).toBe(150);
+    test('refuses quantities that are not positive whole numbers', () => {
+      expect(corporation.addStock(3, 'wheat', 0)).toBe(false);
+      expect(corporation.addStock(3, 'wheat', 1.5)).toBe(false);
+      expect(corporation.addStock(3, 'wheat', -2)).toBe(false);
+      corporation.addStock(3, 'wheat', 5);
+      expect(corporation.removeStock(3, 'wheat', 0.5)).toBe(false);
+      expect(corporation.getStock(3, 'wheat')).toBe(5);
     });
 
-    test('should remove goods successfully', () => {
-      corporation.addGoods('Food', 100);
-      const result = corporation.removeGoods('Food', 30);
-      expect(result).toBe(true);
-      expect(corporation.goods.Food).toBe(70);
+    test('removes stock and drops the entry at zero', () => {
+      corporation.addStock(3, 'wheat', 100);
+      expect(corporation.removeStock(3, 'wheat', 30)).toBe(true);
+      expect(corporation.getStock(3, 'wheat')).toBe(70);
+      corporation.removeStock(3, 'wheat', 70);
+      expect(corporation.getStockAt(3)).toEqual({});
     });
 
-    test('should remove goods entry when quantity reaches zero', () => {
-      corporation.addGoods('Food', 100);
-      corporation.removeGoods('Food', 100);
-      expect(corporation.goods.Food).toBeUndefined();
+    test('refuses to remove more than it holds, changing nothing', () => {
+      corporation.addStock(3, 'wheat', 50);
+      expect(corporation.removeStock(3, 'wheat', 51)).toBe(false);
+      expect(corporation.removeStock(3, 'cotton', 1)).toBe(false);
+      expect(corporation.getStock(3, 'wheat')).toBe(50);
     });
 
-    test('should fail to remove more goods than available', () => {
-      corporation.addGoods('Food', 50);
-      const result = corporation.removeGoods('Food', 100);
-      expect(result).toBe(false);
-      expect(corporation.goods.Food).toBe(50);
+    test('totals all goods at a world and returns copies', () => {
+      corporation.addStock(3, 'wheat', 40);
+      corporation.addStock(3, 'cotton', 10);
+      expect(corporation.getStockTotal(3)).toBe(50);
+      expect(corporation.getStockTotal(9)).toBe(0);
+      const copy = corporation.getStockAt(3);
+      copy.wheat = 999;
+      expect(corporation.getStock(3, 'wheat')).toBe(40);
+      expect(corporation.getStockWorldIds()).toEqual([3]);
     });
 
-    test('should fail to remove non-existent goods', () => {
-      const result = corporation.removeGoods('Food', 10);
-      expect(result).toBe(false);
+    test('hold settings are per world and good (D-95)', () => {
+      expect(corporation.isHeld(3, 'wheat')).toBe(false);
+      corporation.setHeld(3, 'wheat', true);
+      expect(corporation.isHeld(3, 'wheat')).toBe(true);
+      expect(corporation.isHeld(4, 'wheat')).toBe(false);
+      expect(corporation.getHeldGoods(3)).toEqual(['wheat']);
+      corporation.setHeld(3, 'wheat', false);
+      expect(corporation.isHeld(3, 'wheat')).toBe(false);
+      expect(corporation.getHeldGoods(3)).toEqual([]);
+    });
+
+    test('stock and holds survive a save round trip', () => {
+      corporation.addStock(3, 'wheat', 12);
+      corporation.setHeld(3, 'wheat', true);
+      const restored = Corporation.fromJSON(JSON.parse(JSON.stringify(corporation.toJSON())));
+      expect(restored.getStock(3, 'wheat')).toBe(12);
+      expect(restored.isHeld(3, 'wheat')).toBe(true);
     });
   });
 
@@ -276,23 +303,27 @@ describe('Corporation', () => {
       expect(value).toBe(12000);
     });
 
-    test('should calculate value from goods', () => {
-      corporation.addGoods('Food', 100);
-      corporation.addGoods('Ore', 50);
-      const goodPrices = { Food: 10, Ore: 20 };
-      const value = corporation.calculateTotalValue(universe, {}, goodPrices);
+    test('values stock held at each world with the pricer', () => {
+      corporation.addStock(1, 'wheat', 100);
+      corporation.addStock(2, 'wheat', 50);
+      const priceStock = (worldId, goodName) => (goodName === 'wheat' ? worldId * 10 : 0);
+      const value = corporation.calculateTotalValue(universe, {}, priceStock);
       expect(value).toBe(2000); // (100 * 10) + (50 * 20)
+    });
+
+    test('stock counts as nothing without a pricer', () => {
+      corporation.addStock(1, 'wheat', 100);
+      expect(corporation.calculateTotalValue(universe)).toBe(0);
     });
 
     test('should calculate combined value from all assets', () => {
       corporation.addStellarObject(1);
       corporation.addShip(10);
-      corporation.addGoods('Food', 100);
+      corporation.addStock(1, 'wheat', 100);
       giveCredits(corporation, 500);
 
       const shipValues = { 10: 5000 };
-      const goodPrices = { Food: 10 };
-      const value = corporation.calculateTotalValue(universe, shipValues, goodPrices);
+      const value = corporation.calculateTotalValue(universe, shipValues, () => 10);
 
       expect(value).toBe(16500); // 10000 + 5000 + 1000 + 500
     });
@@ -300,9 +331,9 @@ describe('Corporation', () => {
     test('should handle missing values gracefully', () => {
       corporation.addStellarObject(999); // Non-existent object
       corporation.addShip(999); // Ship without price
-      corporation.addGoods('UnpricedGood', 100);
+      corporation.addStock(1, 'unpricedGood', 100);
 
-      const value = corporation.calculateTotalValue(universe, {}, {});
+      const value = corporation.calculateTotalValue(universe, {}, () => undefined);
       expect(value).toBe(0);
     });
   });
@@ -312,8 +343,8 @@ describe('Corporation', () => {
       corporation.addStellarObject(1);
       corporation.addStellarObject(2);
       corporation.addShip(10);
-      corporation.addGoods('Food', 100);
-      corporation.addGoods('Ore', 50);
+      corporation.addStock(1, 'wheat', 100);
+      corporation.addStock(1, 'metalOre', 50);
 
       const summary = corporation.getAssetSummary();
 
@@ -324,8 +355,7 @@ describe('Corporation', () => {
       expect(summary.stellarObjects).toEqual([1, 2]);
       expect(summary.shipCount).toBe(1);
       expect(summary.ships).toEqual([10]);
-      expect(summary.goods).toEqual({ Food: 100, Ore: 50 });
-      expect(summary.goodTypes).toBe(2);
+      expect(summary.stock).toEqual({ 1: { wheat: 100, metalOre: 50 } });
     });
 
     test('should return summary for empty corporation', () => {
@@ -333,7 +363,7 @@ describe('Corporation', () => {
 
       expect(summary.stellarObjectCount).toBe(0);
       expect(summary.shipCount).toBe(0);
-      expect(summary.goodTypes).toBe(0);
+      expect(summary.stock).toEqual({});
     });
   });
 

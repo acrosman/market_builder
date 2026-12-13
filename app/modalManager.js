@@ -7,6 +7,9 @@
   const tradeModal = typeof window !== 'undefined' && window.tradeModal
     ? window.tradeModal
     : require('./tradeModal');
+  const stockModal = typeof window !== 'undefined' && window.stockModal
+    ? window.stockModal
+    : require('./stockModal');
 
   // Context references set during init()
   let _api;
@@ -42,6 +45,7 @@
     const modalContext = { ...context, loadModal, closeModal };
     companyModal.init(modalContext);
     tradeModal.init(modalContext);
+    stockModal.init(modalContext);
 
     _gameModal = document.getElementById('game-modal');
     _modalTitle = document.getElementById('modal-title');
@@ -135,23 +139,27 @@
    * Open the player status modal and populate it with current player data.
    */
   async function openPlayerStatusModal() {
-    await loadModal('Player Status', './modals/player-status.html', async () => {
+    await loadModal(await _resolveMessageText('ui.modal_titles.player_status'), './modals/player-status.html', async () => {
       const locationState = await _api.getLocationState();
       if (!locationState) return;
 
       const playerState = locationState.playerState;
       const goodsData = await _api.invoke('get-goods-data');
 
-      const cargoDisplay = Object.keys(playerState.cargo).length > 0
-        ? Object.entries(playerState.cargo)
-          .map(([good, quantity]) => {
-            if (good === 'passengers') return `Passengers: ${quantity}`;
-            const goodData = goodsData[good];
-            const displayName = goodData?.label || good;
-            return `${displayName}: ${quantity}`;
-          })
-          .join(', ')
-        : 'Empty';
+      // The player's own cargo, then the company's goods in the hold (M2.2, D-96).
+      const cargoItems = [];
+      for (const [good, quantity] of Object.entries(playerState.cargo || {})) {
+        cargoItems.push(good === 'passengers'
+          ? await _resolveMessageText('ui.player_status.passengers_item', { quantity })
+          : await _resolveMessageText('ui.player_status.cargo_item', { label: goodsData?.[good]?.label || good, quantity }));
+      }
+      for (const [good, quantity] of Object.entries(playerState.companyCargo || {})) {
+        cargoItems.push(await _resolveMessageText('ui.player_status.company_cargo_item',
+          { label: goodsData?.[good]?.label || good, quantity }));
+      }
+      const cargoDisplay = cargoItems.length > 0
+        ? cargoItems.join(', ')
+        : await _resolveMessageText('ui.player_status.cargo_empty');
 
       document.getElementById('stat-name').textContent = playerState.name;
       document.getElementById('stat-credits').textContent = playerState.credits.toLocaleString();
@@ -192,7 +200,7 @@
    * Open the corporation status modal and populate it with corporation assets.
    */
   async function openCorporationStatusModal() {
-    await loadModal('Corporation Status', './modals/corporation-status.html', async () => {
+    await loadModal(await _resolveMessageText('ui.modal_titles.corporation_status'), './modals/corporation-status.html', async () => {
       const locationState = await _api.getLocationState();
       if (!locationState) return;
 
@@ -218,24 +226,26 @@
           .filter(Boolean);
 
         if (items.length > 0) {
-          items.forEach(stellarObj => {
+          for (const stellarObj of items) {
             const div = document.createElement('div');
             div.innerHTML = assetItemTemplate;
             const item = div.firstElementChild;
             item.querySelector('#asset-name').textContent = stellarObj.name;
-            item.querySelector('#asset-class').textContent = `(${stellarObj.className})`;
-            item.querySelector('#asset-location').textContent = `System: ${stellarObj.location}`;
+            item.querySelector('#asset-class').textContent =
+              await _resolveMessageText('ui.corporation_status.asset_class', { className: stellarObj.className });
+            item.querySelector('#asset-location').textContent =
+              await _resolveMessageText('ui.corporation_status.asset_location', { systemId: stellarObj.location });
             item.querySelector('#asset-value').textContent = stellarObj.value.toLocaleString();
             planetsList.appendChild(item);
-          });
+          }
         } else {
           const p = document.createElement('p');
-          p.textContent = 'No planets owned';
+          p.textContent = await _resolveMessageText('ui.corporation_status.no_planets');
           planetsList.appendChild(p);
         }
       } else {
         const p = document.createElement('p');
-        p.textContent = 'No planets owned';
+        p.textContent = await _resolveMessageText('ui.corporation_status.no_planets');
         planetsList.appendChild(p);
       }
 
@@ -246,7 +256,8 @@
       const shipItem = shipDiv.firstElementChild;
       shipItem.querySelector('#asset-name').textContent = playerState.ship;
       shipItem.querySelector('#asset-class').textContent = '';
-      shipItem.querySelector('#asset-location').textContent = `Location: System ${playerState.system}`;
+      shipItem.querySelector('#asset-location').textContent =
+        await _resolveMessageText('ui.corporation_status.ship_location', { systemId: playerState.system });
       shipItem.querySelector('#asset-value').textContent = (await getShipValue(playerState.ship)).toLocaleString();
       shipsList.appendChild(shipItem);
 
@@ -261,7 +272,7 @@
    * Open the universe map modal and display the universe visualization.
    */
   async function openUniverseMapModal() {
-    await loadModal('Universe Map', './modals/universe-map.html', async () => {
+    await loadModal(await _resolveMessageText('ui.modal_titles.universe_map'), './modals/universe-map.html', async () => {
       const modalContent = document.querySelector('.modal-content');
       if (modalContent) {
         modalContent.classList.add('wide');
@@ -331,8 +342,9 @@
       return;
     }
 
-    await loadModal('Jump Planner', './modals/jump-planner.html', async () => {
-      document.getElementById('current-system-display').textContent = `System ${currentSystemId}`;
+    await loadModal(await _resolveMessageText('ui.modal_titles.jump_planner'), './modals/jump-planner.html', async () => {
+      document.getElementById('current-system-display').textContent =
+        await _resolveMessageText('jump_planner.current_system', { systemId: currentSystemId });
 
       document.getElementById('calculate-route-btn').addEventListener('click', async () => {
         const destinationId = parseInt(document.getElementById('destination-system').value);
@@ -341,18 +353,18 @@
         const routeDisplay = document.getElementById('route-display');
 
         if (isNaN(destinationId) || destinationId < 1) {
-          await displayErrorMessage(routeDisplay, 'Please enter a valid system ID.');
+          await displayErrorMessage(routeDisplay, await _resolveMessageText('jump_planner.invalid_system'));
           return;
         }
 
         if (destinationId === currentSystemId) {
-          await displayErrorMessage(routeDisplay, 'You are already at this system.');
+          await displayErrorMessage(routeDisplay, await _resolveMessageText('jump_planner.already_here'));
           return;
         }
 
         const systemExists = allSystems.some(sys => sys.id === destinationId);
         if (!systemExists) {
-          await displayErrorMessage(routeDisplay, 'System ID does not exist.');
+          await displayErrorMessage(routeDisplay, await _resolveMessageText('jump_planner.unknown_system'));
           return;
         }
 
@@ -371,11 +383,13 @@
         document.getElementById('route-display').innerHTML = template;
 
         const route = result.route;
-        const routeText = route.map((id, idx) => {
-          if (idx === 0) return `System ${id} (current)`;
-          if (idx === route.length - 1) return `System ${id} (destination)`;
-          return `System ${id}`;
-        }).join(' → ');
+        const routeStops = await Promise.all(route.map((id, idx) => {
+          let key = 'jump_planner.route_stop';
+          if (idx === 0) key = 'jump_planner.route_current';
+          else if (idx === route.length - 1) key = 'jump_planner.route_destination';
+          return _resolveMessageText(key, { systemId: id });
+        }));
+        const routeText = routeStops.join(' → ');
 
         document.getElementById('route-path').textContent = routeText;
         document.getElementById('route-jumps').textContent = route.length - 1;
@@ -582,7 +596,7 @@
     const system = systems.find(s => s.id === systemNode.id);
 
     if (!system) {
-      detailsDiv.textContent = 'System not found';
+      detailsDiv.textContent = await _resolveMessageText('ui.system_details.not_found');
       return;
     }
 
@@ -592,13 +606,13 @@
     document.getElementById('system-name').textContent = system.name;
 
     if (!exploredSystems.includes(system.id)) {
-      document.getElementById('system-status').textContent = 'Unexplored';
+      document.getElementById('system-status').textContent = await _resolveMessageText('ui.system_details.unexplored');
       document.getElementById('unexplored-message').classList.remove('hidden');
       document.getElementById('explored-content').classList.add('hidden');
       return;
     }
 
-    document.getElementById('system-status').textContent = 'Explored';
+    document.getElementById('system-status').textContent = await _resolveMessageText('ui.system_details.explored');
     document.getElementById('unexplored-message').classList.add('hidden');
     document.getElementById('explored-content').classList.remove('hidden');
 
@@ -608,7 +622,7 @@
 
     if (systemObjects.length > 0) {
       const itemTemplate = await window.gameHelpers.loadTemplate('./templates/stellar-object-item.html');
-      systemObjects.forEach(obj => {
+      for (const obj of systemObjects) {
         const itemDiv = document.createElement('div');
         itemDiv.innerHTML = itemTemplate;
         const item = itemDiv.firstElementChild;
@@ -616,20 +630,23 @@
         item.querySelector('#object-name').textContent = obj.name;
         item.querySelector('#object-type').textContent = obj.type;
         item.querySelector('#object-class').textContent = obj.className;
-        item.querySelector('#object-owner').textContent = obj.owner ? `Owner: ${obj.owner}` : 'Independent';
+        item.querySelector('#object-owner').textContent = obj.owner
+          ? await _resolveMessageText('ui.system_details.owner', { owner: obj.owner })
+          : await _resolveMessageText('ui.independent_owner');
 
         objectsList.appendChild(item);
-      });
+      }
     } else {
       const noObjects = document.createElement('p');
-      noObjects.textContent = 'No stellar objects in this system';
+      noObjects.textContent = await _resolveMessageText('ui.system_details.no_objects');
       objectsList.appendChild(noObjects);
     }
 
-    const connections = Object.keys(system.connections)
-      .map(id => `System ${id}`)
-      .join(', ');
-    document.getElementById('system-connections').textContent = connections || 'None';
+    const connections = await Promise.all(Object.keys(system.connections)
+      .map(id => _resolveMessageText('ui.system_details.connection', { systemId: id })));
+    document.getElementById('system-connections').textContent = connections.length > 0
+      ? connections.join(', ')
+      : await _resolveMessageText('ui.none');
   }
 
   const api = {
@@ -641,6 +658,7 @@
     openCorporationStatusModal,
     openCompanyManagementModal: (companyName) => companyModal.openCompanyManagementModal(companyName),
     openTradeModal: (stellarObject) => tradeModal.openTradeModal(stellarObject),
+    openStockModal: (stellarObject) => stockModal.openStockModal(stellarObject),
     openBuildingsModal: (stellarObject, buildableBuildings) =>
       companyModal.openBuildingsModal(stellarObject, buildableBuildings),
     openUniverseMapModal,

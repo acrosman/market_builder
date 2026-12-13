@@ -156,6 +156,24 @@ describe('persistence', () => {
       expect(loaded.findStellarObject(2).futureField).toEqual(['note']);
     });
 
+    test('company stock, hold settings and the company\'s cargo round-trip (M2.2, SAVE_VERSION 4)', () => {
+      const game = createSavedGameFixture();
+      const company = game.getPlayer().corporation;
+      const worldId = company.getHomeWorldId();
+      company.addStock(worldId, 'wheat', 120);
+      company.setHeld(worldId, 'wheat', true);
+      game.getPlayer().addCompanyCargo('cotton', 15);
+
+      const loaded = roundTrip(game);
+      const loadedCompany = loaded.getPlayer().corporation;
+
+      expect(SAVE_VERSION).toBe(4);
+      expect(loadedCompany.getStock(worldId, 'wheat')).toBe(120);
+      expect(loadedCompany.isHeld(worldId, 'wheat')).toBe(true);
+      expect(loaded.getPlayer().getCompanyCargoQuantity('cotton')).toBe(15);
+      expect(getSaveData(loaded)).toEqual(getSaveData(game));
+    });
+
     test('building credits a world has spent stay spent after a load', () => {
       const game = createSavedGameFixture();
       const station = game.findStellarObject(2);

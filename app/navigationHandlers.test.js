@@ -43,7 +43,8 @@ describe('navigationHandlers', () => {
       displayStellarObjectProperties: jest.fn().mockResolvedValue(undefined),
       closeModal: jest.fn(),
       openTradeModal: jest.fn(),
-      openBuildingsModal: jest.fn()
+      openBuildingsModal: jest.fn(),
+      openStockModal: jest.fn()
     };
 
     navigationHandlers.init(mockContext);
@@ -475,6 +476,22 @@ describe('navigationHandlers', () => {
       expect(buildingsButton.textContent).toBe('Buildings');
       buildingsButton.click();
       expect(mockContext.openBuildingsModal).toHaveBeenCalledWith(state.objects[0], buildableBuildings);
+
+      // A world the company controls also gets the company stock button (M2.2, D-98)
+      const stockButton = document.querySelector('#local-buttons [data-action="company-stock"]');
+      expect(stockButton.textContent).toBe('Company Stock');
+      stockButton.click();
+      expect(mockContext.openStockModal).toHaveBeenCalledWith(state.objects[0]);
+    });
+
+    test('no company stock button at a world the company doesn\'t control', async () => {
+      const state = {
+        ...baseLocationState,
+        playerState: { dockedAt: null, landedOn: 10 },
+        objects: [{ id: 10, type: 'Planet', name: 'Market World', capabilities: { market: true } }]
+      };
+      await navigationHandlers.updateAvailableActions(state, []);
+      expect(document.querySelector('#local-buttons [data-action="company-stock"]')).toBeNull();
     });
 
     test('clears previous buttons before rendering new ones', async () => {

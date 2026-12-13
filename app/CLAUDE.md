@@ -11,7 +11,7 @@ All interface code lives in this directory tree.
   - Static labels in `game.html` use `data-message`, filled at startup; the clock shows the day of the
     week, the week and the tick of the day, counted from 1
   - Console for messages (uses template system)
-  - Modals: player status, corporation status, jump planner, universe map (in `modalManager.js`); company management and build menu (`companyModal.js`); trade (`tradeModal.js`)
+  - Modals: player status, corporation status, jump planner, universe map (in `modalManager.js`); company management and build menu (`companyModal.js`); trade (`tradeModal.js`); company stock (`stockModal.js`, M2.2)
 - **images** - This is for universal game images, like the logo. These images cannot be overridden by the data directory content.
 
 ## Shared patterns
@@ -33,6 +33,14 @@ All interface code lives in this directory tree.
   `{ buildingId, product }`. A type that can't be built shows the main process's `refusal` instead of Build.
   World properties list `buildingSummary` (grouped by type and product, with a count), `constructionSummary`
   and `buildingSlots`
+- **Company stock** (M2.2, D-95 to D-98): a Company Stock button sits next to Buildings at a world the company
+  controls and opens `stockModal.js` (`modals/company-stock.html`, one `templates/stock-item.html` row per good).
+  It shows what `get-company-stock` returns (storage, each good's stock, hold setting, company and own cargo, and
+  each producing building with `marketFull`), and invokes `set-stock-hold`, `load-company-stock` and
+  `unload-to-company-stock` (`source: 'company'` or `'player'`); results go to `#stock-action-message` and the
+  console, and the panel re-renders from the main process. The trade window lists the company's cargo in
+  `#company-cargo-section` and sells it with `trade-goods` `action: 'sell_company'`; hold space counts company
+  cargo (`playerState.companyCargo`)
 
 - Load HTML templates from `app/templates/` or `app/modals/` via shared helpers (`window.gameHelpers.loadTemplate()` in renderer modules)
 - Use available shared helpers in `app/gameHelpers.js`: `resolveMessageText(messageKey, vars, fallback)`, `loadTemplate(templatePath)`, `calculateCargoMass(cargo, goodsData)`, `replaceMessageVariables(message, vars)`, `applyMessageLabels(root, resolveMessageText)`, `logClientError(message, error)`. A page outside the game window loads `../shared/messageUtils.js` and `gameHelpers.js` before its own script (see `new_game.html`)

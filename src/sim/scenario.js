@@ -175,13 +175,15 @@ function placeBuilds(game, company, homeWorld, builds, extraWorlds = new Map()) 
  * @param {string[]} [options.worlds=[]] - Classes of extra worlds handed to the company (D-81), one each.
  * @param {{type: string, product?: string, world?: string}[]} [options.builds=[]] - Buildings to queue, on the
  *   home world or on the extra world of the class named in `world`.
+ * @param {{good: string, world?: string}[]} [options.holds=[]] - Goods the company holds from day 1 (M2.2,
+ *   D-95), on the home world or on the extra world of the class named in `world`.
  * @returns {{game: Game, company: Object, homeWorld: Object, extraWorlds: Object[], buildings: Object[]}} The
  *   scenario, where `buildings` lists every building's `{ worldId, buildingId, type, product, cost, granted }`.
  * @example
  * const { game, homeWorld } = createScenario({ galaxy: 'small', builds: [{ type: 'Farm', product: 'cotton' }] });
  * createScenario({ worlds: ['Metal World'], builds: [{ type: 'Mine', world: 'Metal World' }] });
  */
-function createScenario({ galaxy = 'default', overrides = {}, worlds = [], builds = [] } = {}) {
+function createScenario({ galaxy = 'default', overrides = {}, worlds = [], builds = [], holds = [] } = {}) {
   const internals = applyOverrides(loadInternals(), overrides);
   const settings = loadContent('game_settings', SETTINGS_DIRECTORY);
   const universe = buildUniverse(galaxy, internals, settings);
@@ -201,6 +203,13 @@ function createScenario({ galaxy = 'default', overrides = {}, worlds = [], build
   const extraWorlds = new Map([...new Set(worlds)].map((className) => [className, grantWorld(game, company, className)]));
   const placed = placeBuilds(game, company, homeWorld, builds, extraWorlds)
     .map((entry) => ({ ...entry, granted: false }));
+  for (const { good, world: className } of holds) {
+    const world = className ? extraWorlds.get(className) : homeWorld;
+    if (!world || !game.getMarket().getGoodsData()[good]) {
+      throw new Error(`Can't hold ${good}${className ? ` on a ${className}` : ''}: unknown good, or add the world with --world first`);
+    }
+    company.setHeld(world.id, good, true);
+  }
   return { game, company, homeWorld, extraWorlds: [...extraWorlds.values()], buildings: [...granted, ...placed] };
 }
 

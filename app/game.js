@@ -134,6 +134,7 @@ document.addEventListener(
      */
     async function applyPageLabels() {
       await window.gameHelpers.applyMessageLabels(document, resolveMessageText);
+      document.title = await resolveMessageText('ui.window_title', {}, document.title);
       const input = document.getElementById('game-input');
       if (input) {
         input.placeholder = await resolveMessageText('ui.layout.command_placeholder');
@@ -478,7 +479,8 @@ document.addEventListener(
       displayStellarObjectProperties,
       closeModal: () => window.modalManager.closeModal(),
       openTradeModal: (obj) => window.modalManager.openTradeModal(obj),
-      openBuildingsModal: (obj, buildableBuildings) => window.modalManager.openBuildingsModal(obj, buildableBuildings)
+      openBuildingsModal: (obj, buildableBuildings) => window.modalManager.openBuildingsModal(obj, buildableBuildings),
+      openStockModal: (obj) => window.modalManager.openStockModal(obj)
     });
 
     window.modalManager.init({

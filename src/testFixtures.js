@@ -116,6 +116,28 @@ function createTestGame(internalsOverrides = {}) {
 }
 
 /**
+ * Put a game's player on a world of `createTestUniverse()`, landed (or docked at a station), in its system.
+ * @param {Game} game - A game on the test universe.
+ * @param {number} [worldId=3] - Stellar object id; the company's Farm World by default.
+ * @returns {Object} The world.
+ * @example
+ * const world = landPlayerAt(createTestGame());
+ */
+function landPlayerAt(game, worldId = 3) {
+  const world = game.findStellarObject(worldId);
+  const player = game.getPlayer();
+  player.location = world.location;
+  if (world.type === 'Space Station') {
+    player.dockedAt = worldId;
+    player.landedOn = null;
+  } else {
+    player.landedOn = worldId;
+    player.dockedAt = null;
+  }
+  return world;
+}
+
+/**
  * A small, valid set of goods, buildings and recipes for recipe and catalog tests: wheat and yeast from a
  * Farm, flour from wheat, bread from flour and yeast, on a Factory whose run costs 100 ÷ 15 credits at
  * rating 5 (D-91). Fresh, unfrozen objects each call, so a test may break one part.
@@ -150,5 +172,6 @@ module.exports = {
   createTestPlayerData,
   createTestRecipeContent,
   createTestSettings,
-  createTestUniverse
+  createTestUniverse,
+  landPlayerAt
 };

@@ -36,6 +36,9 @@ To support new languages/variants, copy entire `data/default/en-us/` directory a
     Mine: metalOre, silica, rareEarths; Well: water, crudeOil, naturalGas).
   - `maxPerWorld` (optional, whole number 0 or more) is how many of the type one world may hold, built and under
     construction (D-71). Without it the type is limited to 1.
+  - `storage` is how many units of goods (any goods, counted alike) the building lets its company keep at the
+    world (M2.2, D-97): Farm, Ranch, Mine and Well 300, Factory 50, Warehouse 2000. A company's capacity at a world
+    is the sum over its finished buildings there (`storageCapacity()` in src/economy/companyStock.js).
 - **stellarObjects.json:** classes carry no `buildingLimit`. A world's building limit comes from its
   `populationLimit` and the `buildings` block of game_internals.json (D-65, `src/buildings.js`).
 - Every `image` path in ships.json and buildings.json exists.

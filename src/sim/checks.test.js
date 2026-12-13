@@ -1,4 +1,6 @@
-const { snapshotCash, checkConservation, checkBalances, checkStock, checkProfitAndLoss, checkDay } = require('./checks');
+const {
+  snapshotCash, checkConservation, checkBalances, checkStock, checkCompanyStock, checkProfitAndLoss, checkDay
+} = require('./checks');
 const { createTestGame } = require('../testFixtures');
 const { SET_BALANCE } = require('../economy/balance');
 
@@ -46,6 +48,23 @@ describe('harness checks (M1.6)', () => {
     expect(checkStock(game, 5).map((failure) => failure.detail)).toEqual([
       expect.stringContaining('wheat stock is -2'),
       expect.stringContaining('water stock is NaN')
+    ]);
+  });
+
+  test('company stock that is not whole, negative or over storage fails (M2.2)', () => {
+    const { game } = oneDay();
+    const company = game.getPlayer().corporation;
+    const worldId = company.getHomeWorldId();
+    company.setHeld(worldId, 'wheat', true);
+    company.addStock(worldId, 'wheat', 300);
+    expect(checkCompanyStock(game, 5)).toEqual([]);
+
+    company.stockRecord(worldId).goods.cotton = 1.5;
+    company.stockRecord(worldId).goods.wood = -1;
+    expect(checkCompanyStock(game, 5).map((failure) => failure.detail)).toEqual([
+      expect.stringContaining('cotton at'),
+      expect.stringContaining('wood at'),
+      expect.stringContaining('storage 300')
     ]);
   });
 

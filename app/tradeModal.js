@@ -116,15 +116,20 @@
        * @param {string} row.goodName - Good id.
        * @param {string} row.displayName - Good label.
        * @param {number} row.quantity - Units available or held.
-       * @param {'buy'|'sell'} row.action - Trade direction.
+       * @param {'buy'|'sell'} row.action - Trade direction, for the quote.
+       * @param {boolean} [row.forCompany=false] - The company's goods in the hold (M2.2, D-96): sold with the
+       *   `sell_company` action, the credits going to the company.
        * @returns {Promise<HTMLElement>} Populated row element.
        */
-      async function buildTradeRow(template, { goodName, displayName, quantity, action }) {
+      async function buildTradeRow(template, { goodName, displayName, quantity, action, forCompany = false }) {
         const goodDiv = document.createElement('div');
         goodDiv.innerHTML = template;
         const container = goodDiv.firstElementChild;
 
-        const quantityKey = action === 'buy' ? 'trade.available_quantity' : 'trade.cargo_quantity';
+        let quantityKey = action === 'buy' ? 'trade.available_quantity' : 'trade.cargo_quantity';
+        if (forCompany) {
+          quantityKey = 'trade.company_cargo_quantity';
+        }
         container.querySelector('#good-name').textContent = displayName;
         container.querySelector('#good-quantity').textContent = await resolveMessageText(quantityKey, { quantity });
 
@@ -163,9 +168,13 @@
         });
 
         const btn = container.querySelector('#trade-btn');
-        btn.textContent = await resolveMessageText(action === 'buy' ? 'trade.buy' : 'trade.sell');
+        let buttonKey = action === 'buy' ? 'trade.buy' : 'trade.sell';
+        if (forCompany) {
+          buttonKey = 'trade.sell_for_company';
+        }
+        btn.textContent = await resolveMessageText(buttonKey);
         btn.setAttribute('data-good', goodName);
-        btn.setAttribute('data-action', action);
+        btn.setAttribute('data-action', forCompany ? 'sell_company' : action);
 
         return container;
       }
@@ -196,7 +205,10 @@
       });
 
       const cargo = playerState.cargo || {};
-      const cargoUsed = window.gameHelpers.calculateCargoMass(cargo, goodsData);
+      const companyCargo = playerState.companyCargo || {};
+      // The company's goods take hold space too (D-96).
+      const cargoUsed = window.gameHelpers.calculateCargoMass(cargo, goodsData) +
+        window.gameHelpers.calculateCargoMass(companyCargo, goodsData);
       const cargoCapacity = shipData.cargoCapacity;
 
       document.getElementById('trade-cargo-space').textContent = await resolveMessageText('trade.cargo_space_value', {
@@ -249,6 +261,26 @@
             });
             goodsToSellDiv.appendChild(row);
           }
+        }
+      }
+
+      // The company's goods in the hold sell for the company (M2.2, D-96).
+      const companyCargoSection = document.getElementById('company-cargo-section');
+      const companyCargoDiv = document.getElementById('company-cargo-to-sell');
+      const companyGoods = Object.entries(companyCargo).filter(([, quantity]) => quantity > 0);
+      if (companyGoods.length > 0 && companyCargoSection && companyCargoDiv) {
+        companyCargoSection.classList.remove('hidden');
+        companyCargoDiv.innerHTML = '';
+        const tradeItemTemplate = await window.gameHelpers.loadTemplate('./templates/trade-item.html');
+        for (const [goodName, quantity] of companyGoods) {
+          const row = await buildTradeRow(tradeItemTemplate, {
+            goodName,
+            displayName: goodsData[goodName]?.label || goodName,
+            quantity,
+            action: 'sell',
+            forCompany: true
+          });
+          companyCargoDiv.appendChild(row);
         }
       }
 
