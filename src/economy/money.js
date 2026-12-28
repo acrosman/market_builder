@@ -43,7 +43,11 @@ const REASONS = Object.freeze({
   // M2.4: a Retail Center sells finished goods to its world's population, the wallet paying the company; and buys
   // goods it lacks from the world's market to resell (src/economy/retail.js, D-63, D-68)
   RETAIL_SALE: 'retail_sale',
-  RETAIL_STOCK: 'retail_stock'
+  RETAIL_STOCK: 'retail_stock',
+  // M1.8: a remote build order's cost waits in escrow until it lands, or goes back if it can't be carried out
+  // (src/orders.js, D-131)
+  ORDER_ESCROW: 'order_escrow',
+  ORDER_REFUND: 'order_refund'
 });
 
 const KNOWN_REASONS = new Set(Object.values(REASONS));

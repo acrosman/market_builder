@@ -109,7 +109,6 @@
     "takeoff_failed": "Takeoff failed: {reason}",
     "docking_request": "Requesting docking permission at {objectName}...",
     "landing_request": "Preparing for landing on {objectName}...",
-    "build_request": "Starting construction of {buildingType}...",
     "dock_success": "Welcome to {objectName}. Docking sequence complete.",
     "dock_failed": "Docking failed: {reason}",
     "land_success": "Welcome to {objectName}. Landing sequence complete.",
@@ -159,10 +158,15 @@
       "days_elapsed": "Done waiting.",
       "cap": "Nothing happened before the waiting limit.",
       "construction_complete": "Stopped: construction finished.",
+      "order_landed": "Stopped: an order arrived.",
       "week_end": "Stopped: the week is over."
     },
     "notices": {
-      "construction_complete": "Construction of {buildingLabel} finished at {objectName}."
+      "construction_complete": "Construction of {buildingLabel} finished at {objectName}.",
+      "order_build_landed": "Your order reached {objectName}: construction of {buildingLabel} has started ({ticks} ticks).",
+      "order_switch_landed": "Your order reached {objectName}: {message}",
+      "order_refused": "Your order to {objectName} could not be carried out: {reason}",
+      "order_refunded": "Your order to {objectName} could not be carried out: {reason} The company got back {refund} cr."
     },
     "day_summary_factories": "Day {dayOfWeek} · Week {week}: your worlds earned {revenue} cr in sales, paid {inputs} cr for factory inputs and goods to resell, and {upkeep} cr in upkeep (net {net} cr)."
   },
@@ -342,6 +346,51 @@
     "recipe_set": "{buildingType} at {objectName} will run “{recipeLabel}” from tomorrow.",
     "recipe_set_experience": "{buildingType} at {objectName} will run “{recipeLabel}” from tomorrow. Its experience drops from stage {stageBefore} to stage {stage}; switching back before it runs restores it."
   },
+  "orders": {
+    "build_sent": "Order sent to {objectName}: build {buildingType} for {totalCost} cr. It arrives Day {dayOfWeek}, Week {week} ({ticks} ticks).",
+    "switch_sent": "Order sent to {objectName}: switch {buildingType} to {productLabel}. It arrives Day {dayOfWeek}, Week {week} ({ticks} ticks).",
+    "load_error": "Unable to load that right now.",
+    "action_error": "The order could not be placed right now.",
+    "heading": "Orders on their way",
+    "line": "{action}. Arrives Day {dayOfWeek}, Week {week} ({ticks} ticks).",
+    "line_cost": "{action}, {totalCost} cr held. Arrives Day {dayOfWeek}, Week {week} ({ticks} ticks).",
+    "travel": "Orders from here take {ticks} ticks and arrive Day {dayOfWeek}, Week {week}.",
+    "travel_none": "In this system: orders take effect at once.",
+    "travel_unreachable": "No route reaches this world, so it can't take orders.",
+    "actions": {
+      "build": "Build {buildingType}",
+      "build_making": "Build {buildingType} ({productLabel})",
+      "switch": "Switch {buildingType} {number} to {productLabel}"
+    },
+    "reasons": {
+      "no_route": "No route reaches that world.",
+      "not_confirmed": "Confirm the cost before building.",
+      "price_risen": "The price rose from {agreedTotal} cr to {total} cr. Nothing was paid; check the new price.",
+      "world_lost": "The world no longer belongs to you."
+    },
+    "confirm": {
+      "modal_title": "Confirm Construction",
+      "heading": "Build {buildingType} at {objectName}?",
+      "heading_making": "Build {buildingType} ({productLabel}) at {objectName}?",
+      "good_heading": "Item",
+      "local_heading": "Local market",
+      "import_heading": "Imported",
+      "cost_heading": "Cost",
+      "good_name": "{quantity} {goodName}",
+      "part": "{units} for {cost} cr",
+      "none": "None",
+      "build_credits": "Construction",
+      "total": "Total",
+      "amount": "{amount} cr",
+      "company_pays": "{companyName} pays {amount} cr.",
+      "player_pays": "You add {amount} cr of your own credits, because {companyName} is short.",
+      "player_pays_all": "You pay {amount} cr of your own credits.",
+      "ready_local": "Construction starts at once and takes {buildTicks} ticks.",
+      "ready_remote": "The order takes {ticks} ticks to arrive (Day {dayOfWeek}, Week {week}), then construction takes {buildTicks} ticks. It can't be cancelled.",
+      "confirm": "Confirm",
+      "cancel": "Cancel"
+    }
+  },
   "company_stock": {
     "modal_title": "Owner Stockpile",
     "heading": "{companyName} stock at {objectName}",
@@ -412,12 +461,11 @@
       "profile": "Profile",
       "finance": "Finance",
       "loans": "Loans",
-      "trade_routes": "Trade Routes"
+      "worlds": "Worlds"
     },
     "profile": {
       "heading": "Company Profile",
       "overview_heading": "Corporate Overview",
-      "owned_stellar_objects": "Owned Stellar Objects",
       "fleet": "Fleet",
       "name": "Name:",
       "description": "Description:",
@@ -425,9 +473,7 @@
       "save_failed": "The company profile could not be saved."
     },
     "assets": {
-      "none_stellar_objects": "No stellar objects owned.",
       "none_ships": "No ships owned.",
-      "stellar_object_line": "{name} ({className}) | System: {location} | Value: {value}",
       "ship_line": "{shipName}"
     },
     "finance": {
@@ -482,9 +528,12 @@
       "loan_option": "Loan #{loanId} ({balance})",
       "loan_line": "Loan #{loanId} | Principal: {principal} | Remaining: {remaining} | Interest: {interestRate}% | Repayment: {repaymentRate}%"
     },
-    "trade_routes": {
-      "heading": "Trade Routes",
-      "placeholder": "This tab will be implemented in issue #9."
+    "worlds": {
+      "heading": "Your Worlds",
+      "none": "This company owns no worlds.",
+      "name": "{name} ({className})",
+      "details": "System: {systemName} | Value: {value} cr | Buildings: {used} of {limit}",
+      "manage": "Manage Buildings"
     }
   },
   "settings": {

@@ -154,6 +154,20 @@ function checkProfitAndLoss(game, report, cashBefore) {
 }
 
 /**
+ * Escrow holds exactly what the remote orders on their way will pay (M1.8).
+ * @param {Object} game - The game.
+ * @param {number} day - Day checked.
+ * @returns {SimFailure[]} One failure when they differ.
+ * @example
+ * checkEscrow(game, 3); // []
+ */
+function checkEscrow(game, day) {
+  const held = game.getEscrow().getBalance();
+  const owed = game.getOrders().escrowTotal();
+  return held === owed ? [] : [{ day, check: 'escrow', detail: `escrow holds ${held}, orders on their way need ${owed}` }];
+}
+
+/**
  * Every daily check, in order.
  * @param {Object} game - The game, after the day.
  * @param {Object} report - The day's report.
@@ -168,6 +182,7 @@ function checkDay(game, report, cashBefore) {
     ...checkBalances(game, report.day),
     ...checkStock(game, report.day),
     ...checkCompanyStock(game, report.day),
+    ...checkEscrow(game, report.day),
     ...checkProfitAndLoss(game, report, cashBefore)
   ];
 }
@@ -178,6 +193,7 @@ module.exports = {
   checkBalances,
   checkStock,
   checkCompanyStock,
+  checkEscrow,
   checkProfitAndLoss,
   checkDay
 };

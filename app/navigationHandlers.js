@@ -13,7 +13,7 @@
   let _openBuildingsModal;
   let _openStockModal;
 
-  // True while an action (jump, jump sequence, dock, land, take off, build, wait) is in flight. Buttons
+  // True while an action (jump, jump sequence, dock, land, take off, wait) is in flight. Buttons
   // rendered during it stay disabled, so a re-render mid-sequence can't re-enable them.
   let _busy = false;
 
@@ -124,22 +124,6 @@
       _finishAction();
     });
 
-    _api.receive('build-result', async (result) => {
-      if (result.success) {
-        _addMessage('message:navigation.build_success', {
-          buildingType: result.buildingLabel || result.buildingType,
-          ticks: result.ticksRemaining,
-          totalCost: Number(result.totalCost || 0).toLocaleString()
-        });
-        await _updateLocationDisplay();
-        // Construction may be paid from the player's own credits.
-        await _updateShipStatus();
-      } else {
-        _addMessage('message:navigation.build_failed', { reason: result.reason });
-      }
-      _finishAction();
-    });
-
     ADVANCE_BUTTONS.forEach(([buttonId, request]) => {
       const button = document.getElementById(buttonId);
       if (button) {
@@ -151,7 +135,7 @@
   /**
    * Show what happened while an action spent time: each notice (such as construction finishing), then one line
    * for each day that ended, with what the player's worlds earned and paid (D-52). Days on which the player
-   * has no buildings running print nothing. The weekly summary arrives in M1.8.
+   * has no buildings running print nothing. The weekly summary arrives in M1.10.
    * @param {{notices?: Object[], days?: Object[]}} result - An action result from the main process.
    * @example
    * _showTimeReport(jumpResult);
@@ -325,21 +309,6 @@
   }
 
   /**
-   * Request construction of a building at current local object.
-   * @param {string} buildingType - Building type to construct.
-   * @param {string} [buildingLabel=buildingType] - Display name for the request message.
-   * @param {string} [product] - What a production building will make (D-50); the main process picks the
-   *   building's first product when omitted.
-   * @example
-   * navigationHandlers.handleBuild('Farm', 'Farm', 'cotton');
-   */
-  function handleBuild(buildingType, buildingLabel = buildingType, product) {
-    _addMessage('message:navigation.build_request', { buildingType: buildingLabel });
-    _startAction();
-    _api.send('construct-building', product ? { buildingType, product } : buildingType);
-  }
-
-  /**
    * Pass time: a number of days, or until something happens. The advance controls (like every action
    * button) stay disabled until the main process answers.
    * @param {{mode: string, days?: number}} request - Sent to `advance-time`; the main process validates it.
@@ -490,7 +459,8 @@
    * The buttons exist as soon as this is called; their localized labels are filled in before the
    * returned promise resolves. Typed commands match button labels, so await it before relying on them.
    * @param {Object} locationState - Current location state from the game.
-   * @param {Object[]} buildableBuildings - Build options for the current local object.
+   * @param {Object[]} buildableBuildings - Build options for the current local object; when there are any, the
+   *   Buildings button shows.
    * @returns {Promise<void>} Resolves once every label is set.
    * @example
    * await window.navigationHandlers.updateAvailableActions(locationState, buildableBuildings);
@@ -551,7 +521,7 @@
 
       if (Array.isArray(buildableBuildings) && buildableBuildings.length > 0) {
         addActionButton(localButtons, 'buildings', 'navigation.actions.buildings', {},
-          () => _openBuildingsModal(currentObject, buildableBuildings));
+          () => _openBuildingsModal(currentObject));
         // A build menu means the player's company controls this world, so it has stock here (M2.2, D-98).
         if (typeof _openStockModal === 'function') {
           addActionButton(localButtons, 'company-stock', 'navigation.actions.company_stock', {},
@@ -661,7 +631,6 @@
     handleDock,
     handleLand,
     handleTakeOff,
-    handleBuild,
     handleAdvance,
     offerRouteAndJump,
     executeJumpSequence,

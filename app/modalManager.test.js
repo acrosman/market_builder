@@ -1,5 +1,6 @@
 const modalManager = require('./modalManager');
 const gameHelpers = require('./gameHelpers');
+const buildingsModal = require('./buildingsModal');
 const companyModal = require('./companyModal');
 const tradeModal = require('./tradeModal');
 const { getGameMessages } = require('../src/gameMessages');
@@ -24,9 +25,7 @@ describe('modalManager', () => {
     modalManager.init(mockContext);
 
     global.fetch = jest.fn();
-    window.navigationHandlers = {
-      handleBuild: jest.fn()
-    };
+    window.navigationHandlers = {};
     window.gameHelpers = gameHelpers;
   });
 
@@ -939,12 +938,11 @@ describe('modalManager', () => {
       spy.mockRestore();
     });
 
-    test('openBuildingsModal delegates to companyModal', async () => {
-      const spy = jest.spyOn(companyModal, 'openBuildingsModal').mockResolvedValue(undefined);
+    test('openBuildingsModal delegates to buildingsModal', async () => {
+      const spy = jest.spyOn(buildingsModal, 'openBuildingsModal').mockResolvedValue(undefined);
       const obj = { id: 2 };
-      const buildings = [{ type: 'Mine' }];
-      await modalManager.openBuildingsModal(obj, buildings);
-      expect(spy).toHaveBeenCalledWith(obj, buildings);
+      await modalManager.openBuildingsModal(obj);
+      expect(spy).toHaveBeenCalledWith(obj);
       spy.mockRestore();
     });
 

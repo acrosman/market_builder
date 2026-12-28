@@ -223,9 +223,8 @@ describe('game.js coordinator', () => {
       await loadGameJs();
       const ctx = window.navigationHandlers.init.mock.calls[0][0];
       const mockObj = { id: 1, name: 'Test Planet' };
-      const buildableBuildings = [{ type: 'Mine' }];
-      ctx.openBuildingsModal(mockObj, buildableBuildings);
-      expect(window.modalManager.openBuildingsModal).toHaveBeenCalledWith(mockObj, buildableBuildings);
+      ctx.openBuildingsModal(mockObj);
+      expect(window.modalManager.openBuildingsModal).toHaveBeenCalledWith(mockObj);
     });
 
     test('context.executeJumpSequence delegates to navigationHandlers.executeJumpSequence', async () => {

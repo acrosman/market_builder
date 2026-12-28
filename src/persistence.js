@@ -8,6 +8,7 @@ const { Universe, System } = require('./universe');
 const { StellarObject } = require('./stellarObject');
 const { loadContent } = require('./contentCache');
 const { getMoneySaveData, restoreGameMoney } = require('./economy/gameMoney');
+const { OrderQueue } = require('./orderQueue');
 
 /**
  * Version of the save-file format.
@@ -68,6 +69,7 @@ function getSaveData(game) {
     ticks: game.getTicks(),
     settings: game.getSettings(),
     exploredSystems: game.getExploredSystems(),
+    orders: game.getOrders().toJSON(),
     ...getMoneySaveData(game)
   };
 }
@@ -157,6 +159,7 @@ function loadGame(saveData) {
   game.setTicks(saveData.ticks ?? 0);
   game.setExploredSystems(saveData.exploredSystems || []);
   game.restoreMoney(restoreGameMoney(saveData));
+  game.restoreOrders(OrderQueue.fromJSON(saveData.orders)); // none in saves from before M1.8
 
   // EventBus subscriptions are not saved; re-register them on the new game.
   game.subscribeStellarObjectsToTicks();

@@ -16,6 +16,7 @@ const { applyStartingPackage } = require('./startingPackage');
 const { createGameMoney, assertGameMoney, getMoneyHolders, auditMoney } = require('./economy/gameMoney');
 const { openBooks } = require('./economy/openBooks');
 const { createStockPricer } = require('./economy/companyStock');
+const { OrderQueue } = require('./orderQueue');
 
 const logger = createLogger('Game');
 
@@ -104,7 +105,8 @@ class Game {
     this.exploredSystems = []; // List of system ids the player has explored
     this.eventBus = new EventBus(); // Event system for tick events
     this.market = new Market(universe, settings, internals, () => this.getMoney()); // Market management
-    this.economy = createGameMoney(); // Money totals, bank and galaxy (src/economy/gameMoney.js)
+    this.economy = createGameMoney(); // Money totals, bank, galaxy and escrow (src/economy/gameMoney.js)
+    this.orders = new OrderQueue(); // Remote orders on their way (src/orders.js, M1.8)
   }
 
   /**
@@ -138,8 +140,43 @@ class Game {
   }
 
   /**
+   * The escrow reserve: what remote orders on their way will pay when they land (M1.8, D-131).
+   * @returns {Reserve} Escrow reserve.
+   * @example
+   * const held = game.getEscrow().getBalance();
+   */
+  getEscrow() {
+    return this.economy.escrow;
+  }
+
+  /**
+   * The remote orders on their way. Place and land them through `src/orders.js`.
+   * @returns {OrderQueue} The queue.
+   * @example
+   * const incoming = game.getOrders().list(worldId);
+   */
+  getOrders() {
+    return this.orders;
+  }
+
+  /**
+   * Adopt a saved order queue. Only `loadGame()` calls this.
+   * @param {OrderQueue} orders - From `OrderQueue.fromJSON()`.
+   * @returns {void}
+   * @throws {TypeError} When it isn't an OrderQueue.
+   * @example
+   * game.restoreOrders(OrderQueue.fromJSON(saveData.orders));
+   */
+  restoreOrders(orders) {
+    if (!(orders instanceof OrderQueue)) {
+      throw new TypeError('orders must be an OrderQueue');
+    }
+    this.orders = orders;
+  }
+
+  /**
    * Adopt a saved money state. Only `loadGame()` calls this. See `src/economy/gameMoney.js`.
-   * @param {{money: Money, bank: Reserve, galaxy: Reserve}} state - From `restoreGameMoney()`.
+   * @param {{money: Money, bank: Reserve, galaxy: Reserve, escrow: Reserve}} state - From `restoreGameMoney()`.
    * @returns {void}
    * @throws {TypeError} When any part is the wrong type.
    * @example
@@ -682,30 +719,6 @@ class Game {
   }
 
   /**
-   * Queue construction of a building at the player's current object.
-   * @param {string} buildingType - Building type from buildings.json.
-   * @param {string} [product] - What a production building will make (D-50).
-   * @returns {Object} Build result.
-   * @example
-   * const result = game.buildBuildingAtCurrentObject('Farm', 'cotton');
-   */
-  buildBuildingAtCurrentObject(buildingType, product) {
-    return construction.buildBuildingAtCurrentObject(this, buildingType, product);
-  }
-
-  /**
-   * Set what one finished building at the player's current object makes, from the next day (D-50, D-72).
-   * @param {number} buildingId - The building's instance id at this world.
-   * @param {string} product - Good id, one of the building's `products`.
-   * @returns {Object} `{ success, message }` or `{ success: false, reason }`, localized.
-   * @example
-   * const result = game.setBuildingProductAtCurrentObject(1, 'cotton');
-   */
-  setBuildingProductAtCurrentObject(buildingId, product) {
-    return construction.setBuildingProductAtCurrentObject(this, buildingId, product);
-  }
-
-  /**
    * Get the current state of the player.
    * @returns {Object} Player state information.
    * @example
@@ -718,7 +731,8 @@ class Game {
     let corporationValue = 0;
     if (player.corporation && typeof player.corporation.calculateTotalValue === 'function') {
       // TODO: Add ship values when available
-      corporationValue = player.corporation.calculateTotalValue(this.getUniverse(), {}, this.getStockPricer());
+      corporationValue = player.corporation.calculateTotalValue(this.getUniverse(), {}, this.getStockPricer(),
+        this.getOrders().escrowTotal(player.corporation.name));
     }
 
     return {

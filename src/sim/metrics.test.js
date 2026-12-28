@@ -81,7 +81,7 @@ describe('harness metrics (M1.6)', () => {
     expect(home.growth).toBe(summary.supply.growth);
     expect(Object.keys(summary.prices)).toEqual(expect.arrayContaining(['bread', 'clothing', 'wheat']));
     expect(summary.prices.wheat.home.start).toBeGreaterThan(0);
-    expect(Object.keys(summary.money)).toEqual(['player', 'npcs', 'companies', 'worlds', 'bank', 'galaxy']);
+    expect(Object.keys(summary.money)).toEqual(['player', 'npcs', 'companies', 'worlds', 'bank', 'galaxy', 'escrow']);
     expect(summary.supply.endowedAtEnd - summary.supply.endowedAtStart).toBe(summary.supply.growth);
   });
 

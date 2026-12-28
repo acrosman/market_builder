@@ -2,9 +2,11 @@
  * The game clock: the only code that advances time, and the advance-time controls built on it.
  *
  * `advanceTicks(game, n, action)` is behind `Game.advanceTicks`. For each tick it:
- * 1. (M1.6) executes remote orders now due
- * 2. emits `'tick'` `{ ticks, delta, action, notify }`. Subscribers advance by `delta`; `notify(notice)`
+ * 1. emits `'tick'` `{ ticks, delta, action, notify }`. Subscribers advance by `delta`; `notify(notice)`
  *    reports something the player should hear about, such as construction finishing
+ * 2. lands the remote orders now due (`src/orders.js`, M1.8). After the tick event, so a building ordered to
+ *    arrive at this tick takes its full construction time from here; before the day ends, so a switch counts
+ *    for the day it arrives in
  * 3. on a day boundary, calls `runDailyCycle(game, day)` explicitly, then emits `'day'` with the day's
  *    report for observers only
  *
@@ -21,6 +23,7 @@ const {
 } = require('./calendar');
 // Called through the module object so tests can observe the cycle with jest.spyOn.
 const dailyCycle = require('./dailyCycle');
+const { ORDER_NOTICE_TYPES, landDueOrders } = require('../orders');
 
 /**
  * Games whose clock is advancing right now; the re-entrancy guard.
@@ -29,11 +32,12 @@ const dailyCycle = require('./dailyCycle');
 const advancing = new WeakSet();
 
 /**
- * Notice types a tick subscriber may report through `notify()`.
- * @type {Readonly<{CONSTRUCTION_COMPLETE: string}>}
+ * Notice types a tick subscriber may report through `notify()`, and those of landing orders.
+ * @type {Readonly<Object<string, string>>}
  */
 const NOTICE_TYPES = Object.freeze({
-  CONSTRUCTION_COMPLETE: 'construction_complete'
+  CONSTRUCTION_COMPLETE: 'construction_complete',
+  ...ORDER_NOTICE_TYPES
 });
 
 /**
@@ -47,7 +51,7 @@ const ADVANCE_MODES = Object.freeze({
 
 /**
  * What stops "until something happens", checked in order after each day. Later milestones add theirs:
- * an order landing (M1.6), cash below 7 days of upkeep (M1.4), a seizure (M2), a rival acquisition (M3).
+ * a seizure (M3.2), a rival acquisition (M4.1).
  * Each `test` receives that day's `{ notices, days }`.
  * @type {ReadonlyArray<{reason: string, test: Function}>}
  */
@@ -55,6 +59,10 @@ const STOP_CONDITIONS = Object.freeze([
   {
     reason: 'construction_complete',
     test: (step) => step.notices.some((notice) => notice.type === NOTICE_TYPES.CONSTRUCTION_COMPLETE)
+  },
+  {
+    reason: 'order_landed',
+    test: (step) => step.notices.some((notice) => Object.values(ORDER_NOTICE_TYPES).includes(notice.type))
   },
   {
     reason: 'week_end',
@@ -102,8 +110,8 @@ function advanceTicks(game, numTicks = 1, action = 'unknown') {
       game.setTicks(game.getTicks() + 1);
       lastTickData = { ticks: game.getTicks(), delta: 1, action };
 
-      // TODO(M1.6): execute remote orders that are now due, before the tick event.
       eventBus.emit('tick', { ...lastTickData, notify });
+      landDueOrders(game).forEach(notify);
 
       if (isDayBoundary(lastTickData.ticks, ticksPerDay)) {
         const endedDay = dayOfTick(lastTickData.ticks, ticksPerDay) - 1;

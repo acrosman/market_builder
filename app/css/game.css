@@ -863,6 +863,54 @@
   color: #a0aec0;
 }
 
+/* Travel time and incoming orders, in the build menu and the company window's Worlds tab (M1.8) */
+.world-travel,
+.company-world-details {
+  color: #a0aec0;
+  font-size: 0.9em;
+  margin: 4px 0;
+}
+
+.world-orders-list {
+  margin: 0 0 10px;
+  padding-left: 20px;
+}
+
+.company-world {
+  padding: 12px;
+  margin-bottom: 10px;
+  background: #2d3748;
+  border: 1px solid #4a5568;
+  border-radius: 8px;
+}
+
+.company-world-name {
+  font-weight: bold;
+  color: #e2e8f0;
+}
+
+/* Build confirmation modal (M1.8, #70) */
+.build-confirm-modal {
+  padding: 20px;
+}
+
+.build-confirm-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 15px;
+}
+
+.build-confirm-table th,
+.build-confirm-table td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid #4a5568;
+}
+
+.build-confirm-actions {
+  display: flex;
+  gap: 8px;
+}
 
 /* Company stock modal (M2.2) */
 .stock-modal {

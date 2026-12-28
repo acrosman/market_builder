@@ -6,7 +6,8 @@ const {
   logClientError,
   applyMessageLabels,
   resolveMessageText,
-  selectTab
+  selectTab,
+  showTravelAndOrders
 } = require('./gameHelpers');
 
 describe('gameHelpers', () => {
@@ -242,6 +243,31 @@ describe('gameHelpers', () => {
       expect(stockPanel.classList.contains('hidden')).toBe(true);
       expect(retailPanel.classList.contains('hidden')).toBe(false);
       expect(() => selectTab(null, 'retail')).not.toThrow();
+    });
+  });
+
+  describe('showTravelAndOrders', () => {
+    const resolve = async (key, vars) => `${key}:${vars.ticks}`;
+
+    test.each([
+      [17, 'orders.travel:17'],
+      [0, 'orders.travel_none:0'],
+      [null, 'orders.travel_unreachable:null']
+    ])('says how long an order takes (%s ticks)', async (delayTicks, expected) => {
+      document.body.innerHTML = '<p class="world-travel"></p><div class="world-orders"><ul class="world-orders-list"></ul></div>';
+      await showTravelAndOrders(document.body, { delayTicks, arrival: null }, resolve);
+      expect(document.querySelector('.world-travel').textContent).toBe(expected);
+      expect(document.querySelector('.world-orders').classList.contains('hidden')).toBe(true);
+    });
+
+    test('lists the orders on their way as text, replacing the last ones shown', async () => {
+      document.body.innerHTML =
+        '<p class="world-travel"></p><div class="world-orders hidden"><ul class="world-orders-list"><li>old</li></ul></div>';
+      await showTravelAndOrders(document.body,
+        { delayTicks: 5, arrival: { dayOfWeek: 1, week: 1 }, orders: [{ id: 1, text: '<b>Build</b>' }] }, resolve);
+      expect(document.querySelector('.world-orders').classList.contains('hidden')).toBe(false);
+      expect(document.querySelector('.world-orders-list').children).toHaveLength(1);
+      expect(document.querySelector('.world-orders-list').textContent).toBe('<b>Build</b>');
     });
   });
 

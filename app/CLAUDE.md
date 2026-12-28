@@ -11,7 +11,7 @@ All interface code lives in this directory tree.
   - Static labels in `game.html` use `data-message`, filled at startup; the clock shows the day of the
     week, the week and the tick of the day, counted from 1
   - Console for messages (uses template system)
-  - Modals: player status, corporation status, jump planner, universe map (in `modalManager.js`); company management and build menu (`companyModal.js`); trade (`tradeModal.js`); company stock (`stockModal.js`, M2.2)
+  - Modals: player status, corporation status, jump planner, universe map (in `modalManager.js`); company management (`companyModal.js`); build menu (`buildingsModal.js`) and its confirmation (`buildConfirmModal.js`, M1.8); trade (`tradeModal.js`); company stock (`stockModal.js`, M2.2)
 - **images** - This is for universal game images, like the logo. These images cannot be overridden by the data directory content.
 
 ## Shared patterns
@@ -26,14 +26,21 @@ All interface code lives in this directory tree.
 - **Time reports**: an action result's `notices` are shown with `message:time.notices.<type>`, then one
   `time.day_summary` line for each day in `days` on which the player has buildings running (D-52); see
   `_showTimeReport()` in `navigationHandlers.js`
-- **Build menu** (D-50, D-60, D-72): the modal shows the world's `buildingSlots`; each type its count against
+- **Build menu** (D-50, D-60, D-72), `buildingsModal.js`: `openBuildingsModal(world)` works for any world of the player's and
+  fetches `get-build-menu` with its id (M1.8). It shows the world's `slots`, how long an order takes and the orders on
+  their way; each type its count against
   `maxPerWorld`, one row per building of the type (`createInstanceRow()`, `templates/building-instance.html`)
-  with its own crop picker, and `fillProductPicker()` for what a new one makes. Build sends
-  `construct-building` with `{ buildingType, product }`; a building's Switch invokes `set-building-product` with
-  `{ buildingId, product }`, then calls `updateLocationDisplay()`: the Buildings button holds the list fetched when
-  the location was last drawn, so anything that changes buildings must redraw it. A type that can't be built shows the main process's `refusal` instead of Build.
+  with its own crop picker, and `fillProductPicker()` for what a new one makes. Build opens the
+  confirmation; a building's Switch invokes `set-building-product` with `{ worldId, buildingId, product }`, then calls
+  `updateLocationDisplay()`, since the location display lists the buildings of the world the player is at. A type that can't be built shows the main process's `refusal` instead of Build.
   World properties list `buildingSummary` (grouped by type and product, with a count), `constructionSummary`
   and `buildingSlots`
+  - **Confirming a build (M1.8, D-132, #70):** `buildConfirmModal.js` shows `get-build-quote` (each good's local and
+    imported cost, total, who pays, arrival). Confirm invokes `place-build-order` with that total as `agreedTotal`;
+    when the price has risen the window shows the new quote and waits for another Confirm. Nothing else may build
+  - **Worlds tab (M1.8, D-134):** the company window's list of its worlds (`get-company-worlds`,
+    `templates/company-world.html`), each with travel time, orders on their way and Manage Buildings, which opens the
+    build menu for it. It took the place of the Trade Routes placeholder; P1 marks routes on these worlds
   - **Recipes (M2.3):** a Factory's `products` are its recipes, each with a `recipe` description (`inputs`,
     `outputs`, `runsPerDay`, `perDay`). `isRecipePicker()` spots them; the pickers are relabelled Recipe and
     `showRecipeDetails()` writes `construction.menu.recipe_details` into `.building-recipe-details` (new) or
@@ -67,7 +74,7 @@ All interface code lives in this directory tree.
 
 - Load HTML templates from `app/templates/` or `app/modals/` via shared helpers (`window.gameHelpers.loadTemplate()` in renderer modules)
 - Use available shared helpers in `app/gameHelpers.js`: `selectTab(root, tabName)` (tabs marked `role="tab"
-  data-tab`, panels `role="tabpanel" data-tab-panel`; `companyModal.js` still has its own, see debt), `resolveMessageText(messageKey, vars, fallback)`, `loadTemplate(templatePath)`, `calculateCargoMass(cargo, goodsData)`, `calculateHoldMass(playerState, goodsData)` (own plus company cargo), `replaceMessageVariables(message, vars)`, `applyMessageLabels(root, resolveMessageText)`, `logClientError(message, error)`. A page outside the game window loads `../shared/messageUtils.js` and `gameHelpers.js` before its own script (see `new_game.html`)
+  data-tab`, panels `role="tabpanel" data-tab-panel`; `companyModal.js` still has its own, see debt), `showTravelAndOrders(root, world, resolveMessageText)` (order time and incoming orders of a world, M1.8), `resolveMessageText(messageKey, vars, fallback)`, `loadTemplate(templatePath)`, `calculateCargoMass(cargo, goodsData)`, `calculateHoldMass(playerState, goodsData)` (own plus company cargo), `replaceMessageVariables(message, vars)`, `applyMessageLabels(root, resolveMessageText)`, `logClientError(message, error)`. A page outside the game window loads `../shared/messageUtils.js` and `gameHelpers.js` before its own script (see `new_game.html`)
 - For new cross-module utility logic, add it to `app/gameHelpers.js` and export it via `window.gameHelpers` instead of duplicating per file
 - See Code Style: No HTML in JS rule
 - CSS files in `app/css/` (one per page + shared)

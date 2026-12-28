@@ -274,7 +274,7 @@ describe('clock', () => {
       const messages = getGameMessages(TEST_DATA_DIRECTORY, 'time');
       STOP_REASONS.forEach((reason) => expect(typeof messages.stop_reasons[reason]).toBe('string'));
       Object.values(NOTICE_TYPES).forEach((type) => expect(typeof messages.notices[type]).toBe('string'));
-      expect(STOP_CONDITIONS.map((condition) => condition.reason)).toEqual(['construction_complete', 'week_end']);
+      expect(STOP_CONDITIONS.map((condition) => condition.reason)).toEqual(['construction_complete', 'order_landed', 'week_end']);
     });
   });
 

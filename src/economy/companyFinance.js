@@ -29,8 +29,10 @@ function isWholeCredits(amount) {
  * @param {Object} options.player - The player, whose credits top up the company.
  * @param {Object} options.galaxy - The galaxy reserve, paid for imports.
  * @param {Function} [options.getMessage] - `(key, vars, fallback) => string`, for construction messages.
- * @returns {{availableCredits: number, pay: Function, getMessage: Function}} The payment `constructBuilding()`
- *   takes. `pay({ world, toWorld, toGalaxy })` returns true when everything was paid.
+ * @returns {{availableCredits: number, split: Function, pay: Function, hold: Function, getMessage: Function}} The
+ *   payment `constructBuilding()` takes. `pay({ world, toWorld, toGalaxy })` returns true when everything was paid.
+ *   `hold(escrow, total)` puts the cost of a remote order into escrow instead (M1.8, D-131), and `split(total)` is
+ *   `{ companyPays, playerPays }`, moving nothing.
  * @example
  * const payment = createConstructionPayment({ money, company, player, galaxy, getMessage });
  * constructBuilding(world, 'Farm', buildingsData, payment, pricing); // src/construction.js
@@ -38,6 +40,18 @@ function isWholeCredits(amount) {
 function createConstructionPayment({ money, company, player, galaxy, getMessage }) {
   const companyCash = () => (company ? Math.max(0, company.getBalance()) : 0);
   const playerCredits = () => Math.max(0, player?.getBalance?.() || 0);
+  const payer = company || player;
+
+  /**
+   * Make sure the payer holds the whole cost, the player covering what the company lacks.
+   * @param {number} total - Whole credits needed.
+   * @returns {boolean} False, with nothing moved, when the two together can't cover it.
+   */
+  const gather = (total) => {
+    if (companyCash() + playerCredits() < total) return false;
+    const gap = company ? total - companyCash() : 0;
+    return gap <= 0 || money.transfer(player, company, gap, REASONS.OWNER_INVESTMENT).success;
+  };
 
   return {
     getMessage: (messageKey, vars = {}, fallback = '') =>
@@ -47,19 +61,23 @@ function createConstructionPayment({ money, company, player, galaxy, getMessage 
       return companyCash() + playerCredits();
     },
 
+    split(total) {
+      const companyPays = Math.min(companyCash(), total);
+      return { companyPays, playerPays: total - companyPays };
+    },
+
     pay({ world, toWorld = 0, toGalaxy = 0 }) {
       const total = toWorld + toGalaxy;
       if (total <= 0) return true;
-      if (companyCash() + playerCredits() < total) return false;
-
-      const payer = company || player;
-      if (company) {
-        const gap = total - companyCash();
-        if (gap > 0 && !money.transfer(player, company, gap, REASONS.OWNER_INVESTMENT).success) return false;
-      }
+      if (!gather(total)) return false;
       if (toWorld > 0 && !money.transfer(payer, world, toWorld, REASONS.CONSTRUCTION).success) return false;
       if (toGalaxy > 0 && !money.transfer(payer, galaxy, toGalaxy, REASONS.CONSTRUCTION_IMPORT).success) return false;
       return true;
+    },
+
+    hold(escrow, total) {
+      if (total <= 0) return true;
+      return gather(total) && money.transfer(payer, escrow, total, REASONS.ORDER_ESCROW).success;
     }
   };
 }

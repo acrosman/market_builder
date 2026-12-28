@@ -7,6 +7,7 @@ const { loadGoods } = require('./goods');
 const { registerCompanyHandlers } = require('./ipc/companyHandlers');
 const { registerTimeHandlers } = require('./ipc/timeHandlers');
 const { registerStockHandlers } = require('./ipc/stockHandlers');
+const { registerOrderHandlers } = require('./ipc/orderHandlers');
 const { sellCompanyCargo } = require('./stockActions');
 const { companyCashReserve } = require('./economy/factoryTuning');
 const fs = require('fs');
@@ -64,7 +65,9 @@ function registerIpcHandlers(dependencies) {
     // Company stock counts at its world's market price (M2.2)
     const priceStock = typeof game?.getStockPricer === 'function' ? game.getStockPricer() : undefined;
     return {
-      ...corporation.getCompanyManagementState(game?.getUniverse(), {}, priceStock),
+      // Credits its remote orders hold still count as the company's (M1.8)
+      ...corporation.getCompanyManagementState(game?.getUniverse(), {}, priceStock,
+        game?.getOrders?.().escrowTotal(corporation.name)),
       // What factories keep back from buying inputs, the tuning default until the player sets one (D-110)
       factoryCashReserve: companyCashReserve(corporation, game?.getInternals?.())
     };
@@ -359,7 +362,7 @@ function registerIpcHandlers(dependencies) {
       if (!nameCheck.valid) {
         return { success: false, reason: nameCheck.reason, message: getCompanyNameError(nameCheck) };
       }
-      // TODO(M1.8): use a Corporation accessor for renames when the company IPC cluster moves (#50).
+      // TODO(M1.10): use a Corporation accessor for renames when the company IPC cluster moves (#50).
       corporation.name = nameCheck.name;
     }
 
@@ -373,6 +376,8 @@ function registerIpcHandlers(dependencies) {
           stellarObject.setOwner(corporation.name);
         }
       });
+      // Orders on their way know their company by name too (M1.8).
+      currentGame.getOrders().renameIssuer(previousName, corporation.name);
     }
 
     return { success: true, company: getCompanyManagementState(corporation) };
@@ -414,6 +419,8 @@ function registerIpcHandlers(dependencies) {
   // Passing time (advance-time) lives in src/ipc/timeHandlers.js.
   registerTimeHandlers({ ipcMain, getCurrentGame, getMessageText });
   registerStockHandlers({ ipcMain, getCurrentGame, getMessageText });
+  // Building and switching at the player's worlds, near or far, live in src/ipc/orderHandlers.js.
+  registerOrderHandlers({ ipcMain, getCurrentGame, findPlayerControlledCorporation, getMessageText });
 
   // IPC: Return map data, including explored systems, for map rendering.
   ipcMain.handle('get-universe-map-data', () => {
@@ -720,51 +727,6 @@ function registerIpcHandlers(dependencies) {
       return [];
     }
     return currentGame.getBuildableBuildingsForCurrentObject();
-  });
-
-  // IPC: Attempt building construction at current location. Takes a building type, or
-  // `{ buildingType, product }` to choose what a production building will make (D-50).
-  ipcMain.on('construct-building', (event, request) => {
-    const buildingType = typeof request === 'string' ? request : request?.buildingType;
-    const product = typeof request === 'string' ? undefined : request?.product;
-    const currentGame = getCurrentGame();
-    if (!currentGame) {
-      event.reply('build-result', {
-        success: false,
-        reason: getLocalizedGameMessage(
-          gameSettings.data_directory || 'data/default/en-us',
-          'construction.reasons.no_active_game',
-          {},
-          'No active game',
-          { baseDir, logger }
-        )
-      });
-      return;
-    }
-
-    const result = currentGame.buildBuildingAtCurrentObject(buildingType, product);
-    event.reply('build-result', result);
-  });
-
-  // IPC: Set what a built production building at the current location makes, from the next day (D-50).
-  ipcMain.handle('set-building-product', (event, request = {}) => {
-    const currentGame = getCurrentGame();
-    if (!currentGame) {
-      return { success: false, reason: getMessageText('errors.no_active_game', {}, 'No active game') };
-    }
-    const { buildingId, product } = request || {};
-    if (!Number.isInteger(buildingId) || typeof product !== 'string') {
-      return {
-        success: false,
-        reason: getMessageText('construction.reasons.product_not_built', {}, 'There is no such building here to change')
-      };
-    }
-    try {
-      return currentGame.setBuildingProductAtCurrentObject(buildingId, product);
-    } catch (error) {
-      logger.error('Error setting building product:', error);
-      return { success: false, reason: getMessageText('construction.product_error', {}, 'Unable to change what it makes') };
-    }
   });
 
   // IPC: Price an order at a stellar object without carrying it out.

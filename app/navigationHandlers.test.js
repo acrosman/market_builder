@@ -239,29 +239,6 @@ describe('navigationHandlers', () => {
     });
   });
 
-  describe('handleBuild', () => {
-    test('sends construct-building IPC message', () => {
-      navigationHandlers.handleBuild('Mine');
-      expect(mockApi.send).toHaveBeenCalledWith('construct-building', 'Mine');
-    });
-
-    test('displays build request message', () => {
-      navigationHandlers.handleBuild('Mine');
-      expect(mockContext.addMessage).toHaveBeenCalledWith('message:navigation.build_request', { buildingType: 'Mine' });
-    });
-
-    test('names the building by its label when given one, but sends its id', () => {
-      navigationHandlers.handleBuild('deepMine', 'Deep Mine');
-      expect(mockContext.addMessage).toHaveBeenCalledWith('message:navigation.build_request', { buildingType: 'Deep Mine' });
-      expect(mockApi.send).toHaveBeenCalledWith('construct-building', 'deepMine');
-    });
-
-    test('sends the chosen product with the building type (D-50)', () => {
-      navigationHandlers.handleBuild('Farm', 'Farm', 'cotton');
-      expect(mockApi.send).toHaveBeenCalledWith('construct-building', { buildingType: 'Farm', product: 'cotton' });
-    });
-  });
-
   describe('offerRouteAndJump', () => {
     test('shows takeoff_required when player is docked', async () => {
       mockApi.getLocationState.mockResolvedValue({
@@ -475,7 +452,7 @@ describe('navigationHandlers', () => {
       expect(buildingsButton).not.toBeNull();
       expect(buildingsButton.textContent).toBe('Buildings');
       buildingsButton.click();
-      expect(mockContext.openBuildingsModal).toHaveBeenCalledWith(state.objects[0], buildableBuildings);
+      expect(mockContext.openBuildingsModal).toHaveBeenCalledWith(state.objects[0]);
 
       // A world the company controls also gets the company stock button (M2.2, D-98)
       const stockButton = document.querySelector('#local-buttons [data-action="company-stock"]');
@@ -690,20 +667,6 @@ describe('navigationHandlers', () => {
       const handler = getReceiveHandler('takeoff-result');
       await handler({ success: false, reason: 'Blocked' });
       expect(mockContext.addMessage).toHaveBeenCalledWith('message:navigation.takeoff_failed', { reason: 'Blocked' });
-    });
-
-    test('build-result success shows build_success message', async () => {
-      const handler = getReceiveHandler('build-result');
-      await handler({ success: true, buildingType: 'Mine', buildingLabel: 'Mine', ticksRemaining: 10, totalCost: 1100 });
-      expect(mockContext.addMessage).toHaveBeenCalledWith('message:navigation.build_success', { buildingType: 'Mine', ticks: 10, totalCost: '1,100' });
-      expect(mockContext.updateLocationDisplay).toHaveBeenCalled();
-      expect(mockContext.updateShipStatus).toHaveBeenCalled();
-    });
-
-    test('build-result failure shows build_failed message', async () => {
-      const handler = getReceiveHandler('build-result');
-      await handler({ success: false, reason: 'Insufficient metal at this location' });
-      expect(mockContext.addMessage).toHaveBeenCalledWith('message:navigation.build_failed', { reason: 'Insufficient metal at this location' });
     });
 
     test('dock-result success with description shows description message', async () => {

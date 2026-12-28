@@ -3,10 +3,11 @@ const path = require('path');
 const { Game } = require('./game');
 const { Player } = require('./player');
 const { NPC } = require('./npc');
-const { createTestPlayerData, createTestSettings, createTestUniverse, giveCredits, createTestGame } = require('./testFixtures');
+const { createTestPlayerData, createTestSettings, createTestUniverse, giveCredits, createTestGame, buildHere } = require('./testFixtures');
 const { REASONS } = require('./economy/money');
 const { Corporation } = require('./corporation');
 const { StellarObject } = require('./stellarObject');
+const { Universe } = require('./universe');
 const { loadContent } = require('./contentCache');
 
 /**
@@ -48,6 +49,7 @@ describe('Game Module', () => {
   beforeEach(() => {
     // Setup mock universe
     mockUniverse = {
+      findShortestPath: Universe.prototype.findShortestPath,
       systems: [
         { id: 0, name: 'Alpha' },
         { id: 1, name: 'Beta' },
@@ -658,31 +660,31 @@ describe('Game Module', () => {
         expect(game.getBuildableBuildingsForCurrentObject().some(opt => opt.type === 'Mine')).toBe(true);
       });
 
-      test('buildBuildingAtCurrentObject rejects when player does not control object', () => {
+      test('building is refused when player does not control the object', () => {
         const { game } = startAtBuildWorld({ owner: 'Rival Corp' });
 
-        const result = game.buildBuildingAtCurrentObject('Mine');
+        const result = buildHere(game, 'Mine');
 
         expect(result.success).toBe(false);
         expect(result.reason).toBe('You do not control this stellar object');
       });
 
-      test('buildBuildingAtCurrentObject queues construction on the current object', () => {
+      test('building queues construction on the current object', () => {
         const { game, object } = startAtBuildWorld();
 
-        const result = game.buildBuildingAtCurrentObject('Mine');
+        const result = buildHere(game, 'Mine');
 
         expect(result).toEqual(expect.objectContaining({ success: true, buildingType: 'Mine', ticksRemaining: 10, objectId: object.id }));
         expect(object.buildings.queued()).toEqual([expect.objectContaining({ id: result.buildingId, type: 'Mine' })]);
         expect(game.auditMoney().balanced).toBe(true);
       });
 
-      test('buildBuildingAtCurrentObject pays from the controlling company first', () => {
+      test('building pays from the controlling company first', () => {
         const { game, object } = startAtBuildWorld();
         setCompanyCash(game, 5000);
         setBalance(game, game.getPlayer(), 0);
 
-        const result = game.buildBuildingAtCurrentObject('Mine');
+        const result = buildHere(game, 'Mine');
 
         expect(result.success).toBe(true);
         expect(game.getPlayer().corporation.getBalance()).toBe(5000 - result.totalCost);
@@ -690,12 +692,12 @@ describe('Game Module', () => {
         expect(game.auditMoney().balanced).toBe(true);
       });
 
-      test("buildBuildingAtCurrentObject tops the company up from the player's credits", () => {
+      test("building tops the company up from the player's credits", () => {
         const { game } = startAtBuildWorld();
         setCompanyCash(game, 200);
         setBalance(game, game.getPlayer(), 5000);
 
-        const result = game.buildBuildingAtCurrentObject('Mine');
+        const result = buildHere(game, 'Mine');
 
         expect(result.success).toBe(true);
         expect(game.getPlayer().corporation.getBalance()).toBe(0);
@@ -703,12 +705,12 @@ describe('Game Module', () => {
         expect(game.auditMoney().balanced).toBe(true);
       });
 
-      test('buildBuildingAtCurrentObject moves nothing when the company and player together fall short', () => {
+      test('building moves nothing when the company and player together fall short', () => {
         const { game, object } = startAtBuildWorld();
         setCompanyCash(game, 200);
         setBalance(game, game.getPlayer(), 100);
 
-        const result = game.buildBuildingAtCurrentObject('Mine');
+        const result = buildHere(game, 'Mine');
 
         expect(result.success).toBe(false);
         expect(game.getPlayer().corporation.getBalance()).toBe(200);
@@ -716,7 +718,7 @@ describe('Game Module', () => {
         expect(object.buildings.queued()).toEqual([]);
       });
 
-      test('buildBuildingAtCurrentObject charges the exact owner-name match over an earlier corporation with a stale asset match', () => {
+      test('building charges the exact owner-name match over an earlier corporation with a stale asset match', () => {
         const game = new Game(mockUniverse, mockSettings);
         game.initializeGame(createTestPlayerData({
           corporation: {
@@ -740,7 +742,7 @@ describe('Game Module', () => {
         giveCredits(realOwner, 5000, game.getMoney());
         game.setCorporations([game.getPlayer().corporation, realOwner]);
 
-        const result = game.buildBuildingAtCurrentObject('Mine');
+        const result = buildHere(game, 'Mine');
 
         expect(result.success).toBe(true);
         expect(realOwner.getBalance()).toBe(5000 - result.totalCost);
@@ -866,6 +868,7 @@ describe('Game Module', () => {
 
         return {
           universe: {
+            findShortestPath: Universe.prototype.findShortestPath,
             systems: [{ id: 0, name: 'Alpha' }],
             stellarObjects: [obj]
           },
@@ -924,14 +927,14 @@ describe('Game Module', () => {
         const goodsTotal = option.goodsTotal;
         expect(goodsTotal).toBeGreaterThan(0);
 
-        const result = game.buildBuildingAtCurrentObject('Farm');
+        const result = buildHere(game, 'Farm');
 
         expect(result).toEqual(expect.objectContaining({ success: true, buildingType: 'Farm', goodsCost: goodsTotal }));
         expect(company.getTotalCashReserves()).toBe(5000 - 500 - goodsTotal);
         expect(obj.marketState.inventory).toEqual({ refinedMetal: 95, lumber: 135 });
 
         // A second Farm fits beside the first (D-60) and is paid for in full.
-        const again = game.buildBuildingAtCurrentObject('Farm');
+        const again = buildHere(game, 'Farm');
         expect(again.success).toBe(true);
         expect(company.getTotalCashReserves()).toBe(5000 - 500 - goodsTotal - again.totalCost);
 

@@ -149,10 +149,30 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     inputs, outputs, `runsPerDay`, `perDay` from `projectedMargin()`); switching says `construction.recipe_set`,
     or `recipe_set_experience` when it drops a stage. Pass `internals` to `setBuildingProduct()` too. A finished
     Factory's build menu instance has `experience` and `outlook` (its own runs, margin and stage on each recipe, M2.6)
-  - The player's actions: `buildBuildingAtCurrentObject(game, type, product)`,
-    `setBuildingProductAtCurrentObject(game, buildingId, product)`, `getBuildableBuildingsForCurrentObject(game)`.
-    The `Game` methods of the same names delegate here. They require the player docked or landed at a world
-    they control
+  - `quoteConstruction()` prices a build and changes nothing; `constructBuilding()` is that plus paying, and
+    `takeBuildGoods()` takes the local goods. `buildRefusal()`, `getBuildOptions()` and both of those take
+    `pendingTypes`, the builds on their way, which count toward the limits (M1.8)
+  - **The player's builds and switches go through `src/orders.js`**, near or far.
+    `getBuildableBuildingsForCurrentObject(game)` only tells the location display whether to offer Buildings
+
+- **src/orders.js** - Remote orders (M1.8, D-05, D-131 to D-135), each function taking the game first
+  - An order takes `findShortestPath().cost` ticks from the ship (`orderTravel()`); in the same system it takes
+    effect at once, docked or not
+  - `quoteBuild()` is what the confirmation window shows (#70). `placeBuild()` needs the `agreedTotal` the player
+    confirmed, prices the build again, and refuses with `priceRisen` and a new `quote` if it now costs more
+  - **A remote build pays at placement (D-131):** its whole cost goes into escrow and its local goods leave the
+    market. Landing pays the world and the galaxy from escrow. If it can't be carried out, the credits go to the
+    company and the goods back to the market. Orders can't be cancelled (D-133)
+  - `placeSwitch()` changes a building's product or recipe, for free; it is checked again when it lands
+  - `landDueOrders()` is called only by the clock. Each type's landing is in `LANDINGS`: a new order type (M3.1's
+    acquire) goes there and in `ORDER_TYPES`, with notices in `ORDER_NOTICE_TYPES` and `time.notices.*` messages
+  - `getBuildMenu(game, worldId)` and `getCompanyWorlds(game, company)` are what the build menu and Worlds tab show
+  - `src/orderQueue.js`: `OrderQueue` (`game.getOrders()`) holds and saves the orders; `escrowTotal(issuer)` counts
+    toward that company's value. Orders name their company, so a rename calls `renameIssuer()`
+
+- **src/ipc/orderHandlers.js** - `registerOrderHandlers(deps)`: `get-company-worlds`, `get-build-menu`,
+  `get-build-quote`, `place-build-order`, `set-building-product` (all invoke; the first takes `companyName`, the rest
+  a `worldId`)
 
 - **src/market.js** - Market stocking and trades
   - `Market` class (built by `Game` with its internals): `initializeMarkets()`, `quoteTrade()`,
@@ -203,15 +223,15 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - **`money.js` is the only code that changes a balance.** `transfer(from, to, amount, reason)` moves
     credits; `endow(holder, amount, reason)` is the only way credits are created, and may be called at any
     time (the money supply can grow); `audit(groups)` checks every balance against the total endowed
-  - Holders: the player and NPCs (`credits`), companies (`cashReserves`), worlds (`wallet`), and two
-    `Reserve`s, the bank and the galaxy. Each implements `getBalance()` and a setter keyed by `SET_BALANCE`
+  - Holders: the player and NPCs (`credits`), companies (`cashReserves`), worlds (`wallet`), and three
+    `Reserve`s: the bank, the galaxy and the escrow remote orders pay into (M1.8). Each implements `getBalance()` and a setter keyed by `SET_BALANCE`
     (`balance.js`) that only money.js calls. A test fails if any other module calls it or assigns a
     balance field
   - Amounts are positive whole credits, and every movement names a reason from `REASONS`. A transfer the
     payer can't cover is refused, changing nothing. Only companies can go negative, and only through
     `allowOverdraft` (charges they can't refuse: upkeep, interest)
-  - `game.getMoney()`, `getBank()`, `getGalaxy()`, `getMoneyHolders()`, `auditMoney()`, `restoreMoney()`
-    delegate to `gameMoney.js`, which keeps the game's state (`{ money, bank, galaxy }` on `game.economy`) and
+  - `game.getMoney()`, `getBank()`, `getGalaxy()`, `getEscrow()`, `getMoneyHolders()`, `auditMoney()`, `restoreMoney()`
+    delegate to `gameMoney.js`, which keeps the game's state (`{ money, bank, galaxy, escrow }` on `game.economy`) and
     its save data. A new game's books open in `openBooks()` (traders, world wallets, bank, galaxy) and
     `applyStartingPackage()` (company cash)
   - **Tests that move money assert `game.auditMoney().balanced`.** Give a holder credits in tests with
@@ -321,6 +341,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     `UnsupportedSaveError` (`code: 'UNSUPPORTED_SAVE_VERSION'`), which the interface shows as
     `save_load.unsupported_version`. This is not the same as `schemaVersion` in `data/game_internals.json`,
     which versions the shipped tuning file and is never saved
+  - Orders on their way are saved as `orders` (M1.8). Saves from before then have none, and no escrow, and still load
   - The player's company is saved by name (`corporationName`) and re-linked on load
 
 - **src/serialization.js** - `toPlainData()` / `restoreFields()`, behind every persisted class
@@ -337,7 +358,8 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
 - **src/testFixtures.js** - Shared test fixtures from real classes: `createTestPlayerData()`,
   `createTestSettings()`, `createTestUniverse()` (three real systems and stellar objects),
   `createTestGame(internalsOverrides)` (a started game on that universe), and for daily-cycle tests
-  `createDayContext(game, world)`, `setMarketStock(world, good, units)` and `productionEntry(summary, id)`. Prefer these to plain-object mocks
+  `createDayContext(game, world)`, `setMarketStock(world, good, units)` and `productionEntry(summary, id)`. `buildHere(game, type, product)` and
+  `switchHere(game, id, product)` build and switch at the world the player is at. Prefer these to plain-object mocks
   in tests that save, load or tick
 
 - **src/contentCache.js** - Cached loader for content files under `data/`
@@ -363,8 +385,9 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     `isDayBoundary`, `ticksUntilNextDay`, `dayOfWeek`, `describeClock`). Days are 1-based; a day ends at each
     multiple of `ticksPerDay`. The tick clock starts at 0, but players see the day of the week (1-7) and the
     tick of the day (1 to `ticksPerDay`) from `describeClock`; `day` is the running count, for logic (D-49). Tuning is the `calendar` block of `data/game_internals.json`
-  - `clock.js`: `advanceTicks(game, n, action)`, the only code that moves the clock. Per tick: (M1.8 orders),
-    `'tick'` `{ ticks, delta, action, notify }`, then on a day boundary `runDailyCycle()` and `'day'`. A
+  - `clock.js`: `advanceTicks(game, n, action)`, the only code that moves the clock. Per tick:
+    `'tick'` `{ ticks, delta, action, notify }`, then remote orders now due (`landDueOrders()`, M1.8: after the tick,
+    so a building gets its full construction time, and before the day ends), then on a day boundary `runDailyCycle()` and `'day'`. A
     re-entrant call (from a tick listener or a daily step) throws. Returns the last tick's data plus every
     `notices` entry and day report (`days`) produced
   - `clock.js`: `advanceTime(game, { mode: 'days', days } | { mode: 'until' })` waits a day at a time, each to
@@ -391,7 +414,8 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     an extra world before day 1, paid by the company
   - `checks.js`: after every day, money conserved, whole balances (only companies below zero), finite
     non-negative stock, company stock whole, non-negative and within storage (M2.2), and each company's cash
-    change equal to its worlds' revenue less upkeep and factory inputs (M2.3). Checks
+    change equal to its worlds' revenue less upkeep and factory inputs (M2.3), and escrow equal to what the orders on
+    their way hold (M1.8). Checks
     return failures rather than throwing, so a run reports them all
   - `metrics.js`: payback per building instance and copy number, days its market was full, income per owned world, prices of the basket
     goods and scenario products, money by kind of holder, the money supply. `report.js` prints it as text. Nets

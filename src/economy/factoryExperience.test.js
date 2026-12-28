@@ -12,7 +12,7 @@ const { factoryDailyUse, ownDailyCapacity } = require('./demand');
 const { runWorldDay } = require('./worldDay');
 const { grantBuilding, setBuildingProduct, getBuildOptions } = require('../construction');
 const { loadGame, getSaveData } = require('../persistence');
-const { createTestGame, createDayContext, giveCredits, landPlayerAt, productionEntry } = require('../testFixtures');
+const { createTestGame, createDayContext, giveCredits, landPlayerAt, productionEntry, switchHere } = require('../testFixtures');
 
 /** The test universe's Farm World (food 10), owned by the player's company with one wheat Farm (id 1). */
 const HOME_WORLD_ID = 3;
@@ -134,13 +134,13 @@ describe('factory experience (M2.6, D-123, D-124)', () => {
   test('the player is told when a switch drops a stage', () => {
     const { game } = withFactory('chemicals', 130);
     landPlayerAt(game, HOME_WORLD_ID);
-    const result = game.setBuildingProductAtCurrentObject(FACTORY_ID, 'chemicalsFromGas');
+    const result = switchHere(game, FACTORY_ID, 'chemicalsFromGas');
     expect(result.message).toContain('drops from stage 3 to stage 2');
     // Fetched again the same day, the build menu shows the new recipe and what is left of its experience.
     const [factory] = game.getBuildableBuildingsForCurrentObject().find(({ type }) => type === 'Factory').instances;
     expect(factory).toEqual(expect.objectContaining({ product: 'chemicalsFromGas',
       experience: expect.objectContaining({ stage: 2 }) }));
-    expect(game.setBuildingProductAtCurrentObject(FACTORY_ID, 'chemicals').message).not.toContain('experience');
+    expect(switchHere(game, FACTORY_ID, 'chemicals').message).not.toContain('experience');
   });
 
   test('the build menu shows a Factory\'s experience and what each recipe would keep', () => {

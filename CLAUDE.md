@@ -83,7 +83,8 @@ This is a **multi-process Electron app** with strict security boundaries:
   **explicitly**, then emits `'day'` for observers only. Daily work (production, upkeep, interest, ...)
   goes in a step of `DAILY_STEPS`, never in a `'day'` or `'tick'` listener: `EventBus` swallows exceptions
   and doesn't keep registration order
-- Notices (`notify()` from a tick subscriber, such as construction finishing) and day reports are returned
+- **Remote orders** (`src/orders.js`): the clock lands those due after each `'tick'` and before the daily cycle
+- Notices (`notify()` from a tick subscriber, such as construction finishing, or an order landing) and day reports are returned
   with the result of the action that spent the time, and the renderer shows them
 - **`ticks` vs `delta`** — these are different quantities and must not be confused:
   - `ticks` is the **cumulative** game clock after this tick (1, 2, 3, ...)
@@ -260,6 +261,7 @@ See also Code Style Section above.
 - `src/universe.js` - World generation and graph algorithms
 - `src/market.js` - Market initialization, trading, and dynamic pricing
 - `src/stellarObject.js` - Stellar object state and capabilities management
+- `src/orders.js` - Builds and switches at the player's worlds, near or far: quotes, escrow, landing
 - `src/eventBus.js` - Event system for game-wide notifications
 - `src/time/` - Calendar, the clock (`advanceTicks`, `advanceTime`) and the daily cycle
 - `src/contentCache.js` - Cached, deep-frozen loader for `data/` content files; use instead of `fs.readFileSync` for game content

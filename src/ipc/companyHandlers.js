@@ -4,7 +4,7 @@
  * from buying inputs (M2.3, D-110).
  * Every movement goes through `src/economy/companyFinance.js` and the game's `Money`.
  *
- * The rest of the company handlers (profile, dividends, shares) still live in `src/windowManager.js`; M1.8
+ * The rest of the company handlers (profile, dividends, shares) still live in `src/windowManager.js`; M1.10
  * moves them here (#50).
  */
 const { transferToCompany, takeCompanyLoan, repayCompanyLoan } = require('../economy/companyFinance');

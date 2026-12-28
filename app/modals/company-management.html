@@ -2,9 +2,9 @@
 
 <div class="company-management-tabs" role="tablist">
   <button id="company-tab-profile" data-message="company_management.tabs.profile" class="action-btn company-management-tab-btn" data-tab="profile" role="tab" aria-controls="company-tab-content-profile" aria-selected="false"></button>
+  <button id="company-tab-worlds" data-message="company_management.tabs.worlds" class="action-btn company-management-tab-btn" data-tab="worlds" role="tab" aria-controls="company-tab-content-worlds" aria-selected="false"></button>
   <button id="company-tab-finance" data-message="company_management.tabs.finance" class="action-btn company-management-tab-btn" data-tab="finance" role="tab" aria-controls="company-tab-content-finance" aria-selected="false"></button>
   <button id="company-tab-loans" data-message="company_management.tabs.loans" class="action-btn company-management-tab-btn" data-tab="loans" role="tab" aria-controls="company-tab-content-loans" aria-selected="false"></button>
-  <button id="company-tab-trade-routes" data-message="company_management.tabs.trade_routes" class="action-btn company-management-tab-btn" data-tab="trade-routes" role="tab" aria-controls="company-tab-content-trade-routes" aria-selected="false"></button>
 </div>
 
 <div id="company-tab-content-profile" class="company-management-tab-content" role="tabpanel">
@@ -18,8 +18,6 @@
     <span id="company-overview-cash-reserves-label" data-message="company_management.finance.cash_reserves" class="player-stat-label"></span>
     <span id="company-overview-cash-reserves" class="player-stat-value"></span>
   </div>
-  <h4 id="company-owned-stellar-objects-heading" data-message="company_management.profile.owned_stellar_objects"></h4>
-  <div id="company-owned-stellar-objects-list"></div>
   <h4 id="company-fleet-heading" data-message="company_management.profile.fleet"></h4>
   <div id="company-fleet-list"></div>
   <div class="player-stat company-management-form-row company-management-profile-row">
@@ -31,6 +29,11 @@
     <textarea id="company-description-input" rows="3" class="company-management-textarea-input"></textarea>
   </div>
   <button id="save-company-profile-btn" data-message="company_management.profile.save" class="action-btn company-management-inline-btn"></button>
+</div>
+
+<div id="company-tab-content-worlds" class="company-management-tab-content hidden" role="tabpanel">
+  <h3 id="company-worlds-heading" data-message="company_management.worlds.heading"></h3>
+  <div id="company-worlds-list"></div>
 </div>
 
 <div id="company-tab-content-finance" class="company-management-tab-content hidden" role="tabpanel">
@@ -111,9 +114,4 @@
       <button id="company-loan-apply-btn" data-message="company_management.loans.apply" class="action-btn company-management-inline-btn"></button>
     </div>
   </div>
-</div>
-
-<div id="company-tab-content-trade-routes" class="company-management-tab-content hidden" role="tabpanel">
-  <h3 id="company-trade-routes-heading" data-message="company_management.trade_routes.heading"></h3>
-  <p id="company-trade-routes-placeholder" data-message="company_management.trade_routes.placeholder"></p>
 </div>

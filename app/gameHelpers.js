@@ -148,8 +148,38 @@
     });
   }
 
+  /**
+   * Show how long an order takes to reach a world and the orders already on their way to it, in an element with
+   * `.world-travel`, `.world-orders` and `.world-orders-list` (the build menu and the company window's Worlds tab).
+   * @param {HTMLElement} root - Element holding them.
+   * @param {Object} world - From the main process: `delayTicks`, `arrival`, `orders`.
+   * @param {Function} resolveMessageText - Message resolver.
+   * @returns {Promise<void>}
+   * @example
+   * await window.gameHelpers.showTravelAndOrders(item, world, resolveMessageText);
+   */
+  async function showTravelAndOrders(root, world, resolveMessageText) {
+    const { delayTicks, arrival, orders = [] } = world;
+    let travelKey = 'orders.travel';
+    if (delayTicks === null) {
+      travelKey = 'orders.travel_unreachable';
+    } else if (delayTicks === 0) {
+      travelKey = 'orders.travel_none';
+    }
+    root.querySelector('.world-travel').textContent =
+      await resolveMessageText(travelKey, { ticks: delayTicks, ...arrival });
+
+    root.querySelector('.world-orders').classList.toggle('hidden', orders.length === 0);
+    root.querySelector('.world-orders-list').replaceChildren(...orders.map(({ text }) => {
+      const line = document.createElement('li');
+      line.textContent = text;
+      return line;
+    }));
+  }
+
   const api = {
     selectTab,
+    showTravelAndOrders,
     resolveMessageText,
     calculateCargoMass,
     calculateHoldMass,

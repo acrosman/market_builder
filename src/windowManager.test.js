@@ -1,5 +1,6 @@
 const { createUniverse } = require('./universe');
 const { Game } = require('./game');
+const { OrderQueue } = require('./orderQueue');
 const { registerIpcHandlers } = require('./windowManager');
 const { loadInternals } = require('./internals');
 const { DEFAULT_GALAXY_TUNING } = require('./galaxy');
@@ -147,6 +148,7 @@ function createGameMock(state = {}) {
   } = state;
 
   const currentUniverse = universe;
+  const orders = new OrderQueue();
 
   return {
     initializeGame: jest.fn(),
@@ -156,6 +158,7 @@ function createGameMock(state = {}) {
     getPlayer: jest.fn(() => player),
     getCorporations: jest.fn(() => corporations),
     getExploredSystems: jest.fn(() => exploredSystems),
+    getOrders: jest.fn(() => orders),
     ...methodOverrides
   };
 }
@@ -419,7 +422,10 @@ describe('windowManager IPC registration', () => {
     expect(context.handleHandlers['set-company-loan-repayment-rate']).toEqual(expect.any(Function));
     // advance-time is registered here and tested in src/ipc/timeHandlers.test.js.
     expect(context.handleHandlers['advance-time']).toEqual(expect.any(Function));
-    expect(context.handleHandlers['set-building-product']).toEqual(expect.any(Function));
+    // Building and switching are registered here and tested in src/ipc/orderHandlers.test.js (M1.8).
+    for (const channel of ['get-company-worlds', 'get-build-menu', 'get-build-quote', 'place-build-order', 'set-building-product']) {
+      expect(context.handleHandlers[channel]).toEqual(expect.any(Function));
+    }
     // The company stock channels are registered here and tested in src/ipc/stockHandlers.test.js (M2.2).
     for (const channel of ['get-company-stock', 'set-stock-hold', 'load-company-stock', 'unload-to-company-stock']) {
       expect(context.handleHandlers[channel]).toEqual(expect.any(Function));
@@ -528,13 +534,11 @@ describe('windowManager IPC registration', () => {
     onHandlers['dock-at-station'](event, '4');
     onHandlers['land-on-surface'](event, '5');
     onHandlers['take-off'](event);
-    onHandlers['construct-building'](event, 'Mine');
 
     expect(event.reply).toHaveBeenCalledWith('jump-result', { success: false, reason: 'No active game' });
     expect(event.reply).toHaveBeenCalledWith('dock-result', { success: false, reason: 'No active game' });
     expect(event.reply).toHaveBeenCalledWith('land-result', { success: false, reason: 'No active game' });
     expect(event.reply).toHaveBeenCalledWith('takeoff-result', { success: false, reason: 'No active game' });
-    expect(event.reply).toHaveBeenCalledWith('build-result', { success: false, reason: 'No active game' });
 
     const universe = {
       systems: [{ id: 1, name: 'Alpha', connections: {} }],
@@ -548,8 +552,7 @@ describe('windowManager IPC registration', () => {
       jumpToSystem: jest.fn(() => ({ success: true })),
       dockAtStation: jest.fn(() => ({ success: true })),
       landOnPlanet: jest.fn(() => ({ success: true })),
-      takeOff: jest.fn(() => ({ success: true })),
-      buildBuildingAtCurrentObject: jest.fn(() => ({ success: true }))
+      takeOff: jest.fn(() => ({ success: true }))
     });
 
     const context = registerWithMocks();
@@ -560,47 +563,11 @@ describe('windowManager IPC registration', () => {
     context.onHandlers['dock-at-station'](activeEvent, '8');
     context.onHandlers['land-on-surface'](activeEvent, '9');
     context.onHandlers['take-off'](activeEvent);
-    context.onHandlers['construct-building'](activeEvent, 'Factory');
 
     expect(mockGame.jumpToSystem).toHaveBeenCalledWith(7);
     expect(mockGame.dockAtStation).toHaveBeenCalledWith(8);
     expect(mockGame.landOnPlanet).toHaveBeenCalledWith(9);
     expect(activeEvent.reply).toHaveBeenCalledWith('takeoff-result', { success: true });
-    expect(activeEvent.reply).toHaveBeenCalledWith('build-result', { success: true });
-    expect(mockGame.buildBuildingAtCurrentObject).toHaveBeenCalledWith('Factory', undefined);
-
-    context.onHandlers['construct-building'](activeEvent, { buildingType: 'Farm', product: 'cotton' });
-    expect(mockGame.buildBuildingAtCurrentObject).toHaveBeenLastCalledWith('Farm', 'cotton');
-  });
-
-  test('set-building-product checks the request and delegates to the game (D-50)', () => {
-    const context = registerWithMocks();
-    const handler = context.handleHandlers['set-building-product'];
-
-    expect(handler({}, { buildingId: 1, product: 'cotton' }))
-      .toEqual({ success: false, reason: 'No active game' });
-
-    const universe = {
-      systems: [{ id: 1, name: 'Alpha', connections: {} }],
-      stellarObjects: [],
-      getStellarObjectTypeTotals: jest.fn(() => ({})),
-      getStellarObjectTypeCountsBySystem: jest.fn(() => ({}))
-    };
-    const mockGame = createGameMock({
-      setBuildingProductAtCurrentObject: jest.fn(() => ({ success: true, message: 'ok' }))
-    });
-    initializeGame(context, universe, mockGame);
-
-    expect(handler({}, { buildingId: 1 }).success).toBe(false);
-    expect(handler({}, { buildingId: 'Farm', product: 'cotton' }).success).toBe(false);
-    expect(handler({}, null).success).toBe(false);
-    expect(mockGame.setBuildingProductAtCurrentObject).not.toHaveBeenCalled();
-
-    expect(handler({}, { buildingId: 1, product: 'cotton' })).toEqual({ success: true, message: 'ok' });
-    expect(mockGame.setBuildingProductAtCurrentObject).toHaveBeenCalledWith(1, 'cotton');
-
-    mockGame.setBuildingProductAtCurrentObject.mockImplementation(() => { throw new Error('boom'); });
-    expect(handler({}, { buildingId: 1, product: 'cotton' }).success).toBe(false);
   });
 
   test('saves game and returns success, no-game, and error responses', () => {

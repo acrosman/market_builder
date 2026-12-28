@@ -1,9 +1,9 @@
 /**
  * Construction rules (D-73): what a world may build, building and paying for it, starting buildings, the build
  * menu's options, and setting what a building makes (D-50). A world's buildings themselves are kept by
- * `WorldBuildings` (src/buildings.js). The `...AtCurrentObject` functions are the player's actions at the world
- * they are docked at or landed on; the `Game` methods of the same names delegate to them. A Factory's "product"
- * is the recipe it runs (M2.3, `buildingChoices()` in src/economy/factories.js).
+ * `WorldBuildings` (src/buildings.js). The player's builds and switches go through `src/orders.js` (M1.8), which
+ * uses these rules when an order is placed and when it lands. A Factory's "product" is the recipe it runs (M2.3,
+ * `buildingChoices()` in src/economy/factories.js).
  */
 
 const { createConstructionPayment } = require('./economy/companyFinance');
@@ -65,15 +65,16 @@ function supportsBuilding(world, buildingData) {
 /**
  * Why a world can't take one more building of a type, or null when it can: the type is unknown or unsupported,
  * the world already has as many of the type as it may (D-71), or it has no room left (D-65). Buildings under
- * construction count toward both limits.
+ * construction, and builds ordered but still on their way (M1.8), count toward both limits.
  * @param {Object} world - Stellar object.
  * @param {string} buildingType - Building type from buildings.json.
  * @param {Object} buildingsData - Building definitions from buildings.json.
+ * @param {string[]} [pendingTypes=[]] - Building types on order for this world (`pendingBuildTypes()`).
  * @returns {{key: string, vars: Object, fallback: string}|null} The refusal as a message, or null.
  * @example
  * const refusal = buildRefusal(world, 'Farm', buildingsData);
  */
-function buildRefusal(world, buildingType, buildingsData) {
+function buildRefusal(world, buildingType, buildingsData, pendingTypes = []) {
   const buildingData = buildingsData?.[buildingType];
   if (!buildingData) {
     return { key: 'construction.reasons.unknown_building_type', vars: {}, fallback: 'Unknown building type' };
@@ -87,14 +88,17 @@ function buildRefusal(world, buildingType, buildingsData) {
     };
   }
   const max = maxPerWorld(buildingData);
-  if (world.buildings.count(buildingType) >= max) {
+  const pendingOfType = pendingTypes.filter(type => type === buildingType).length;
+  if (world.buildings.count(buildingType) + pendingOfType >= max) {
     return {
       key: 'construction.reasons.type_limit_reached',
       vars: { buildingType: label, max },
       fallback: `This world already has as many ${label} buildings as it can hold (${max})`
     };
   }
-  const { used, limit } = world.getBuildingSlots();
+  const slots = world.getBuildingSlots();
+  const used = slots.used + pendingTypes.length;
+  const { limit } = slots;
   if (used >= limit) {
     return {
       key: 'construction.reasons.building_limit_reached',
@@ -140,28 +144,46 @@ function describePurchaseFailure(failure, goodsData, getMessage) {
 }
 
 /**
- * Queue a building at a world and pay for it: the build credits plus the build-cost goods, bought from the
- * world's own market through `quotePurchase()` at the current price, with any shortfall imported from the
- * galaxy (D-42). Build credits and local goods are paid to the world's wallet, imports to the galaxy.
+ * The refusal when the payers can't cover a build.
+ * @param {Function} [getMessage] - Message resolver.
+ * @param {number} requiredCredits - The whole cost.
+ * @param {number} availableCredits - What the company and the player hold together.
+ * @returns {{success: false, reason: string}} The refusal.
+ * @example
+ * return insufficientCredits(payment.getMessage, 1200, 300);
+ */
+function insufficientCredits(getMessage, requiredCredits, availableCredits) {
+  return {
+    success: false,
+    reason: localize(getMessage, 'construction.reasons.insufficient_building_credits',
+      { requiredCredits, availableCredits },
+      `Not enough credits to build here. Need ${requiredCredits} cr, have ${availableCredits} cr`)
+  };
+}
+
+/**
+ * Work out what one more building would cost now, checking it may be built here, without changing anything: the
+ * build credits plus the build-cost goods, priced through `quotePurchase()` at the current market price, with any
+ * shortfall imported from the galaxy (D-42). Says nothing about who can afford it.
  * @param {Object} world - Stellar object.
  * @param {string} buildingType - Building type from buildings.json.
  * @param {Object} buildingsData - Building definitions from buildings.json.
- * @param {Object} [payment={}] - Who pays: `{ availableCredits, pay({ world, toWorld, toGalaxy }), getMessage }`,
- *   from `createConstructionPayment()` in `src/economy/companyFinance.js`.
  * @param {Object} [pricing={}] - `{ goodsData, internals, recipes }` for pricing the build-cost goods; `recipes`
  *   gives a Factory's choices (M2.3).
  * @param {Object} [options={}] - Options.
  * @param {string} [options.product] - What a production building will make: one of its `products`, or for a
  *   Factory one of its recipes; the first when omitted (D-50).
- * @returns {Object} `{ success: true, buildingId, buildingType, buildingLabel, product, ticksRemaining, goodsCost,
- *   importCost, totalCost }` (totalCost is build credits plus goods; product null for a building that makes
- *   nothing), or `{ success: false, reason }`.
+ * @param {string[]} [options.pendingTypes] - Building types on order for this world, for the limits (M1.8).
+ * @param {Function} [options.getMessage] - Message resolver, for a refusal.
+ * @returns {Object} `{ success: true, label, product, ticks, buildCredits, purchase, toWorld, toGalaxy, total }`
+ *   (`purchase` from `quotePurchase()`; `toWorld` is build credits plus local goods, `toGalaxy` the imports), or
+ *   `{ success: false, reason }`.
  * @example
- * const result = constructBuilding(world, 'Farm', buildingsData, payment, { goodsData, internals }, { product: 'cotton' });
+ * const { total } = quoteConstruction(world, 'Farm', buildingsData, { goodsData, internals, recipes });
  */
-function constructBuilding(world, buildingType, buildingsData, payment = {}, pricing = {}, options = {}) {
-  const getMessage = payment?.getMessage;
-  const refusal = buildRefusal(world, buildingType, buildingsData);
+function quoteConstruction(world, buildingType, buildingsData, pricing = {}, options = {}) {
+  const { getMessage } = options;
+  const refusal = buildRefusal(world, buildingType, buildingsData, options.pendingTypes);
   if (refusal) {
     return { success: false, reason: localize(getMessage, refusal.key, refusal.vars, refusal.fallback) };
   }
@@ -192,34 +214,74 @@ function constructBuilding(world, buildingType, buildingsData, payment = {}, pri
 
   // TODO(D-41): `buildingCredits` stays in stellarObjects.json unused; decide whether it becomes a subsidy.
   const buildCredits = Number(buildCost.credits || 0);
-  const requiredCredits = buildCredits + purchase.total;
-  const availableCredits = Number(payment?.availableCredits || 0);
-  const insufficientCredits = () => ({
-    success: false,
-    reason: localize(getMessage, 'construction.reasons.insufficient_building_credits',
-      { requiredCredits, availableCredits },
-      `Not enough credits to build here. Need ${requiredCredits} cr, have ${availableCredits} cr`)
-  });
-  if (availableCredits < requiredCredits) {
-    return insufficientCredits();
-  }
-
-  const entry = world.buildings.enqueue(buildingType, { label, ticks: buildCost.ticks, product });
-  const paid = typeof payment?.pay === 'function' && payment.pay({
-    world,
+  return {
+    success: true,
+    label,
+    product,
+    ticks: buildCost.ticks,
+    buildCredits,
+    purchase,
     toWorld: buildCredits + purchase.localTotal,
-    toGalaxy: purchase.importTotal
-  });
-  if (!paid) {
-    world.buildings.cancel(entry.id);
-    return insufficientCredits();
-  }
+    toGalaxy: purchase.importTotal,
+    total: buildCredits + purchase.total
+  };
+}
 
+/**
+ * Take a quoted build's local goods off the world's market.
+ * @param {Object} world - Stellar object.
+ * @param {{purchases: Object[]}} purchase - From `quotePurchase()`.
+ * @returns {Object<string, number>} The units taken, by good id.
+ * @example
+ * const localGoods = takeBuildGoods(world, quote.purchase); // { refinedMetal: 5 }
+ */
+function takeBuildGoods(world, purchase) {
+  const taken = {};
   purchase.purchases.forEach(({ goodName, localQuantity }) => {
     if (localQuantity > 0) {
       world.adjustMarketStock(goodName, -localQuantity);
+      taken[goodName] = localQuantity;
     }
   });
+  return taken;
+}
+
+/**
+ * Queue a building at a world and pay for it at the price `quoteConstruction()` gives now. Build credits and local
+ * goods are paid to the world's wallet, imports to the galaxy.
+ * @param {Object} world - Stellar object.
+ * @param {string} buildingType - Building type from buildings.json.
+ * @param {Object} buildingsData - Building definitions from buildings.json.
+ * @param {Object} [payment={}] - Who pays: `{ availableCredits, pay({ world, toWorld, toGalaxy }), getMessage }`,
+ *   from `createConstructionPayment()` in `src/economy/companyFinance.js`.
+ * @param {Object} [pricing={}] - `{ goodsData, internals, recipes }`, as for `quoteConstruction()`.
+ * @param {Object} [options={}] - `{ product, pendingTypes }`, as for `quoteConstruction()`.
+ * @returns {Object} `{ success: true, buildingId, buildingType, buildingLabel, product, ticksRemaining, goodsCost,
+ *   importCost, totalCost }` (totalCost is build credits plus goods; product null for a building that makes
+ *   nothing), or `{ success: false, reason }`.
+ * @example
+ * const result = constructBuilding(world, 'Farm', buildingsData, payment, { goodsData, internals }, { product: 'cotton' });
+ */
+function constructBuilding(world, buildingType, buildingsData, payment = {}, pricing = {}, options = {}) {
+  const getMessage = payment?.getMessage;
+  const quoted = quoteConstruction(world, buildingType, buildingsData, pricing, { ...options, getMessage });
+  if (!quoted.success) {
+    return quoted;
+  }
+
+  const { label, product, ticks, purchase, toWorld, toGalaxy, total } = quoted;
+  const availableCredits = Number(payment?.availableCredits || 0);
+  if (availableCredits < total) {
+    return insufficientCredits(getMessage, total, availableCredits);
+  }
+
+  const entry = world.buildings.enqueue(buildingType, { label, ticks, product });
+  const paid = typeof payment?.pay === 'function' && payment.pay({ world, toWorld, toGalaxy });
+  if (!paid) {
+    world.buildings.cancel(entry.id);
+    return insufficientCredits(getMessage, total, availableCredits);
+  }
+  takeBuildGoods(world, purchase);
 
   return {
     success: true,
@@ -227,10 +289,10 @@ function constructBuilding(world, buildingType, buildingsData, payment = {}, pri
     buildingType,
     buildingLabel: label,
     product,
-    ticksRemaining: buildCost.ticks,
+    ticksRemaining: ticks,
     goodsCost: purchase.total,
     importCost: purchase.importTotal,
-    totalCost: requiredCredits
+    totalCost: total
   };
 }
 
@@ -340,6 +402,8 @@ function recipeOutlook(world, instance, recipeIds, buildingData, recipes, goodsD
  * @param {Function} [getMessage] - Message resolver, for the refusal text.
  * @param {Object} [recipes={}] - recipes.json: a Factory's `products` are its recipes, each with a `recipe`
  *   description (`labelRecipes()`, M2.3).
+ * @param {string[]} [pendingTypes=[]] - Building types on order for this world (M1.8), counted in `count` and the
+ *   limits but not listed in `instances`.
  * @returns {Object[]} One option per supported type: `{ type, label, buildCost, goodsCost, goodsTotal,
  *   goodsImportTotal, image, data, products, count, maxPerWorld, canBuild, refusal, instances }`. `goodsTotal`
  *   is what the build-cost goods cost now (local market plus imports) and `goodsImportTotal` the imported part,
@@ -349,7 +413,8 @@ function recipeOutlook(world, instance, recipeIds, buildingData, recipes, goodsD
  * @example
  * const options = getBuildOptions(world, buildingsData, goodsData, internals, getMessage);
  */
-function getBuildOptions(world, buildingsData, goodsData = {}, internals = {}, getMessage, recipes = {}) {
+function getBuildOptions(world, buildingsData, goodsData = {}, internals = {}, getMessage, recipes = {},
+  pendingTypes = []) {
   if (!buildingsData || !world?.capabilities?.buildings) {
     return [];
   }
@@ -361,7 +426,7 @@ function getBuildOptions(world, buildingsData, goodsData = {}, internals = {}, g
     .map(([buildingType, buildingData]) => {
       const requiredGoods = buildingData.buildCost?.goods || {};
       const purchase = quotePurchase(world, requiredGoods, goodsData, internals);
-      const refusal = buildRefusal(world, buildingType, buildingsData);
+      const refusal = buildRefusal(world, buildingType, buildingsData, pendingTypes);
       const choices = buildingChoices(buildingType, buildingData, recipes);
       const isFactory = Number(buildingData.manufactorUnits) > 0 && choices.length > 0 &&
         Boolean(recipes[choices[0]]);
@@ -385,7 +450,7 @@ function getBuildOptions(world, buildingsData, goodsData = {}, internals = {}, g
         products: isFactory
           ? labelRecipes(world, choices, buildingData, recipes, goodsData, internals)
           : labelProducts(choices, goodsData),
-        count: ofType.length,
+        count: ofType.length + pendingTypes.filter(type => type === buildingType).length,
         maxPerWorld: maxPerWorld(buildingData),
         canBuild: refusal === null,
         refusal: refusal ? localize(getMessage, refusal.key, refusal.vars, refusal.fallback) : null,
@@ -407,6 +472,30 @@ function getBuildOptions(world, buildingsData, goodsData = {}, internals = {}, g
 }
 
 /**
+ * Whether a finished building can be set to make something: it is built here, and the product (a good, or a
+ * Factory's recipe) is one of its choices.
+ * @param {Object} world - Stellar object.
+ * @param {number} buildingId - Instance id.
+ * @param {string} product - Good id or recipe id.
+ * @param {Object} buildingsData - Building definitions from buildings.json.
+ * @param {Object} [recipes={}] - recipes.json, for a Factory's choices.
+ * @returns {{success: boolean, reason?: string, buildingType: (string|null)}} Reason `not_built` or
+ *   `invalid_product` when it can't.
+ * @example
+ * checkBuildingProduct(homeWorld, 1, 'cotton', buildingsData); // { success: true, buildingType: 'Farm' }
+ */
+function checkBuildingProduct(world, buildingId, product, buildingsData, recipes = {}) {
+  const instance = world.buildings.get(buildingId);
+  if (!instance) {
+    return { success: false, reason: 'not_built', buildingType: null };
+  }
+  if (!buildingChoices(instance.type, buildingsData?.[instance.type], recipes).includes(product)) {
+    return { success: false, reason: 'invalid_product', buildingType: instance.type };
+  }
+  return { success: true, buildingType: instance.type };
+}
+
+/**
  * Set what a finished production building makes, or the recipe a Factory runs, from the next daily cycle (D-50,
  * M2.3). Switching keeps any fraction of a unit (or run) already made; it counts toward the new one. A Factory
  * loses experience: one stage when the new recipe makes the same goods, all of it otherwise (M2.6, D-124).
@@ -422,13 +511,11 @@ function getBuildOptions(world, buildingsData, goodsData = {}, internals = {}, g
  * setBuildingProduct(homeWorld, 1, 'cotton', buildingsData); // { success: true, buildingType: 'Farm', product: 'cotton' }
  */
 function setBuildingProduct(world, buildingId, product, buildingsData, recipes = {}, internals = {}) {
+  const check = checkBuildingProduct(world, buildingId, product, buildingsData, recipes);
+  if (!check.success) {
+    return check;
+  }
   const instance = world.buildings.get(buildingId);
-  if (!instance) {
-    return { success: false, reason: 'not_built', buildingType: null };
-  }
-  if (!buildingChoices(instance.type, buildingsData?.[instance.type], recipes).includes(product)) {
-    return { success: false, reason: 'invalid_product', buildingType: instance.type };
-  }
   if (instance.product !== product && recipes[product]?.building === instance.type) {
     world.buildings.setExperience(buildingId, switchedExperience(instance, product, recipes, internals));
   }
@@ -481,67 +568,75 @@ function messagesOf(game) {
 }
 
 /**
- * Queue construction of a building at the player's current world, paid by the company that controls it.
+ * What pricing a build needs from the game.
  * @param {Object} game - The game.
- * @param {string} buildingType - Building type from buildings.json.
- * @param {string} [product] - What a production building will make (D-50), or a Factory's recipe (M2.3); its
- *   first when omitted.
- * @returns {Object} Result from `constructBuilding()`, plus `objectId` on success.
+ * @returns {{goodsData: Object, internals: Object, recipes: Object}} The `pricing` argument of
+ *   `quoteConstruction()` and `constructBuilding()`.
  * @example
- * const result = buildBuildingAtCurrentObject(game, 'Farm', 'cotton');
+ * const quoted = quoteConstruction(world, 'Farm', game.getBuildingsData(), buildPricing(game));
  */
-function buildBuildingAtCurrentObject(game, buildingType, product) {
-  const { world, failure } = controlledLocalWorld(game);
-  if (failure) {
-    return failure;
-  }
+function buildPricing(game) {
+  return { goodsData: game.getMarket().getGoodsData(), internals: game.getInternals(), recipes: game.getRecipes() };
+}
 
-  const payment = createConstructionPayment({
+/**
+ * Who pays for the player's builds at a world: the company that controls it, topped up from the player's credits.
+ * @param {Object} game - The game.
+ * @param {Object} world - A world the player controls.
+ * @returns {Object} Payment from `createConstructionPayment()`.
+ * @example
+ * const payment = buildPayment(game, world);
+ */
+function buildPayment(game, world) {
+  return createConstructionPayment({
     money: game.getMoney(),
     company: findControllingCorporation(world, game.getPlayer(), game.getCorporations()),
     player: game.getPlayer(),
     galaxy: game.getGalaxy(),
     getMessage: messagesOf(game)
   });
-  const options = product === undefined || product === null ? {} : { product };
-  const result = constructBuilding(world, buildingType, game.getBuildingsData(), payment, {
-    goodsData: game.getMarket().getGoodsData(),
-    internals: game.getInternals(),
-    recipes: game.getRecipes()
-  }, options);
-  return result.success ? { ...result, objectId: world.id } : result;
 }
 
 /**
- * Set what one finished building at the player's current world makes, from the next day (D-50, D-72).
+ * Turn a refusal from `checkBuildingProduct()` into a localized result.
  * @param {Object} game - The game.
+ * @param {{reason: string, buildingType: (string|null)}} check - The refusal.
+ * @returns {{success: false, reason: string}} Localized refusal.
+ * @example
+ * return switchRefusal(game, check);
+ */
+function switchRefusal(game, check) {
+  const buildingType = game.getBuildingsData()?.[check.buildingType]?.label || check.buildingType || '';
+  return {
+    success: false,
+    reason: game.getMessage(`construction.reasons.product_${check.reason}`, { buildingType },
+      'That building cannot make that')
+  };
+}
+
+/**
+ * Set what one finished building at a world makes, from the next day (D-50, D-72), and say so. The caller has
+ * checked who controls the world (`src/orders.js`).
+ * @param {Object} game - The game.
+ * @param {Object} world - Stellar object.
  * @param {number} buildingId - Instance id at this world.
  * @param {string} product - Good id, one of the building's `products`, or a Factory's recipe id (M2.3).
  * @returns {{success: true, message: string, buildingId: number, buildingType: string, product: string,
  *   objectId: number}|{success: false, reason: string}} The result, with localized text either way.
  * @example
- * const result = setBuildingProductAtCurrentObject(game, 1, 'cotton');
+ * const { message } = switchBuilding(game, world, 1, 'cotton');
  */
-function setBuildingProductAtCurrentObject(game, buildingId, product) {
-  const { world, failure } = controlledLocalWorld(game);
-  if (failure) {
-    return failure;
-  }
-
+function switchBuilding(game, world, buildingId, product) {
   const buildingsData = game.getBuildingsData();
   const recipes = game.getRecipes();
   const internals = game.getInternals();
   const stageNow = () => describeExperience(experienceDays(world.buildings.get(buildingId)), internals).stage;
   const stageBefore = stageNow();
   const result = setBuildingProduct(world, buildingId, product, buildingsData, recipes, internals);
-  const buildingLabel = buildingsData?.[result.buildingType]?.label || result.buildingType || '';
   if (!result.success) {
-    return {
-      success: false,
-      reason: game.getMessage(`construction.reasons.product_${result.reason}`, { buildingType: buildingLabel },
-        'That building cannot make that')
-    };
+    return switchRefusal(game, result);
   }
+  const buildingLabel = buildingsData?.[result.buildingType]?.label || result.buildingType;
 
   const recipe = recipes[product];
   if (recipe && recipe.building === result.buildingType) {
@@ -571,7 +666,21 @@ function setBuildingProductAtCurrentObject(game, buildingId, product) {
 }
 
 /**
- * The build menu at the player's current world. Empty when the player isn't at a world they control.
+ * The build menu's options at a world, counting builds still on their way to it.
+ * @param {Object} game - The game.
+ * @param {Object} world - Stellar object.
+ * @returns {Object[]} Options from `getBuildOptions()`.
+ * @example
+ * const options = buildOptionsAt(game, world);
+ */
+function buildOptionsAt(game, world) {
+  const { goodsData, internals, recipes } = buildPricing(game);
+  return getBuildOptions(world, game.getBuildingsData(), goodsData, internals, messagesOf(game), recipes,
+    game.getOrders().pendingBuildTypes(world.id));
+}
+
+/**
+ * The build menu's options at the player's current world. Empty when the player isn't at a world they control.
  * @param {Object} game - The game.
  * @returns {Object[]} Options from `getBuildOptions()`.
  * @example
@@ -579,11 +688,7 @@ function setBuildingProductAtCurrentObject(game, buildingId, product) {
  */
 function getBuildableBuildingsForCurrentObject(game) {
   const { world, failure } = controlledLocalWorld(game);
-  if (failure) {
-    return [];
-  }
-  return getBuildOptions(world, game.getBuildingsData(), game.getMarket().getGoodsData(), game.getInternals(),
-    messagesOf(game), game.getRecipes());
+  return failure ? [] : buildOptionsAt(game, world);
 }
 
 module.exports = {
@@ -591,11 +696,19 @@ module.exports = {
   buildRefusal,
   findControllingCorporation,
   controlledLocalWorld,
+  insufficientCredits,
+  quoteConstruction,
+  takeBuildGoods,
   constructBuilding,
   grantBuilding,
   getBuildOptions,
+  checkBuildingProduct,
   setBuildingProduct,
-  buildBuildingAtCurrentObject,
-  setBuildingProductAtCurrentObject,
+  messagesOf,
+  buildPricing,
+  buildPayment,
+  switchRefusal,
+  switchBuilding,
+  buildOptionsAt,
   getBuildableBuildingsForCurrentObject
 };

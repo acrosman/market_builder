@@ -19,7 +19,8 @@ The backend game logic runs in Electron's main process. Module-level detail for 
 - **game.js** - `Game` class: the universe, player, NPCs, corporations, the tick clock and the event bus. All
   state is reached through accessor methods. Delegates movement, passengers and save/load to the modules below
 - **navigation.js** - Take off, jump, dock and land. Each action advances game time
-- **construction.js** - Building at the player's current world, and choosing what a Farm or Mine makes
+- **construction.js** - The rules for building on a world, and choosing what a Farm or Mine makes
+- **orders.js** - Building and switching at your worlds from anywhere: orders that take time to arrive
 - **time/** - The calendar (days and weeks from the tick clock), the clock that advances time, and the daily
   cycle that runs the day's business in a fixed order
 - **passengers.js** - Loading passengers from a world's population and unloading them elsewhere
@@ -78,7 +79,8 @@ through `preload.js`. Module-level detail for contributors is in [app/CLAUDE.md]
 - **commandParser.js** - Parses commands typed into the console
 - **modalManager.js** - Shared modal machinery, plus the player status, corporation status, universe map and
   jump planner windows
-- **companyModal.js** - Company management and the build menu
+- **companyModal.js** - Company management, with your worlds and the orders on their way to them
+- **buildingsModal.js**, **buildConfirmModal.js** - The build menu, and confirming what a build costs
 - **tradeModal.js** - Buying and selling at a market
 - **gameHelpers.js** - Shared helpers (template loading, cargo mass, message labels) on `window.gameHelpers`
 
@@ -207,7 +209,7 @@ The game uses a configurable data directory system to support multiple languages
   - Energy, shields, and weapon capabilities
   - Production capabilities (manufacturing, farming, mining, etc.)
   - Build costs and operational costs. `buildCost.goods` names real goods from goods.json (20 units or fewer
-    each), bought from the local market at its current price when construction starts. `maxPerWorld` is how
+    each), bought from the local market at its current price when you confirm the build. `maxPerWorld` is how
     many of a type one world may hold (1 when missing); a world's total is limited by its population
 
 - **ships.json** - Ship types including:
@@ -415,6 +417,17 @@ A Factory gains experience on days it runs: 5% more runs a day at 20, 50, 120, 3
 another recipe for the same goods costs one stage; any other switch loses it all. Switching back before the Factory
 next runs costs nothing. The build menu shows each Factory's stage and what a switch would cost. More output isn't
 always more money: once a world has all it wants of a good, extra units lower the price.
+
+### Managing worlds from afar
+
+The company window's Worlds tab lists every world your company runs. Manage Buildings there opens the same build menu
+you see at the world, wherever your ship is. In the same system an order takes effect at once; otherwise it takes as
+long to arrive as the shortest jump route, often one to three days. Every build shows its full cost before you confirm
+it: what each good costs locally and imported, who pays, and when it arrives.
+
+A remote build is paid for when you place it, at the price you confirmed, and its goods are set aside for it. If it
+can't be carried out when it arrives, your company gets the credits back and the market its goods. An order on its
+way can't be cancelled. Changing what a building makes works the same way and is free.
 
 ### Retail
 

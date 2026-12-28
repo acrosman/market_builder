@@ -533,15 +533,16 @@ class Corporation {
    * @param {Object} [shipValues={}] - Optional ship valuation map.
    * @param {Function} [priceStock] - `(worldId, goodName) => credits` per unit of stock held at a world;
    *   `createStockPricer()` in src/economy/companyStock.js. Stock counts as 0 without it.
+   * @param {number} [heldInEscrow=0] - Credits its remote orders hold until they land (M1.8, `escrowTotal()`).
    * @returns {Object} Company management state.
    * @example
    * corporation.getCompanyManagementState(universe, {}, createStockPricer(universe, goodsData, internals));
    */
-  getCompanyManagementState(universe, shipValues = {}, priceStock = NO_STOCK_PRICE) {
+  getCompanyManagementState(universe, shipValues = {}, priceStock = NO_STOCK_PRICE, heldInEscrow = 0) {
     let value = 0;
     let ownedStellarObjects = [];
     if (universe && Array.isArray(universe.stellarObjects)) {
-      value = this.calculateTotalValue(universe, shipValues, priceStock);
+      value = this.calculateTotalValue(universe, shipValues, priceStock, heldInEscrow);
       const stellarObjectById = new Map(universe.stellarObjects.map(stellarObject => [stellarObject.id, stellarObject]));
       const systemById = new Map(
         Array.isArray(universe.systems)
@@ -588,11 +589,12 @@ class Corporation {
    * @param {Function} [priceStock] - `(worldId, goodName) => credits` per unit of stock held at a world
    *   (M2.2: the world's market price; `createStockPricer()` in src/economy/companyStock.js). Stock counts
    *   as 0 without it.
+   * @param {number} [heldInEscrow=0] - Credits its remote orders hold until they land (M1.8, `escrowTotal()`).
    * @returns {number} Total value of all assets
    * @example
    * company.calculateTotalValue(universe, {}, createStockPricer(universe, goodsData, internals));
    */
-  calculateTotalValue(universe, shipValues = {}, priceStock = NO_STOCK_PRICE) {
+  calculateTotalValue(universe, shipValues = {}, priceStock = NO_STOCK_PRICE, heldInEscrow = 0) {
     let totalValue = 0;
 
     // Add value of stellar objects
@@ -617,7 +619,7 @@ class Corporation {
       });
     });
 
-    totalValue += this.getTotalCashReserves();
+    totalValue += this.getTotalCashReserves() + heldInEscrow;
 
     return totalValue;
   }

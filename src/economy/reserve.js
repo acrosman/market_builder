@@ -1,8 +1,8 @@
 /**
- * A pool of money that belongs to no company or world: the bank's reserves and the wider galaxy's
- * reservoir. A money holder (see `balance.js`); only `money.js` changes its balance.
+ * A pool of money that belongs to no company or world: the bank's reserves, the wider galaxy's reservoir, and the
+ * escrow remote orders are paid from when they land (M1.8). A money holder (see `balance.js`); only `money.js` changes its balance.
  *
- * M1.7 builds the bank's lending rules (`src/bank.js`) on top of its reserve.
+ * M1.9 builds the bank's lending rules (`src/bank.js`) on top of its reserve.
  */
 const { toPlainData, restoreFields } = require('../serialization');
 const { SET_BALANCE } = require('./balance');
@@ -10,7 +10,7 @@ const { SET_BALANCE } = require('./balance');
 class Reserve {
   /**
    * Create an empty reserve. Money is endowed into it through `money.endow()`.
-   * @param {string} name - 'bank' or 'galaxy'.
+   * @param {string} name - 'bank', 'galaxy' or 'escrow'.
    * @example
    * const bank = new Reserve('bank');
    */

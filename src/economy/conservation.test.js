@@ -4,7 +4,7 @@
  */
 const { Game } = require('../game');
 const { transferToCompany, takeCompanyLoan, repayCompanyLoan } = require('./companyFinance');
-const { createTestPlayerData, createTestSettings, createTestUniverse, createTestGame } = require('../testFixtures');
+const { createTestPlayerData, createTestSettings, createTestUniverse, createTestGame, buildHere } = require('../testFixtures');
 
 describe('money is conserved across a session (M1.2)', () => {
   test('trades, investment, a loan, construction with imports, and a repayment all balance', () => {
@@ -37,7 +37,7 @@ describe('money is conserved across a session (M1.2)', () => {
     const harvest = game.findStellarObject(3);
     const walletBefore = harvest.getBalance();
     const galaxyBefore = game.getGalaxy().getBalance();
-    const built = game.buildBuildingAtCurrentObject('Mine');
+    const built = buildHere(game, 'Mine');
     expect(built.success).toBe(true);
     expect(harvest.getBalance() + game.getGalaxy().getBalance() - walletBefore - galaxyBefore).toBe(built.totalCost);
     expectBalanced();

@@ -211,8 +211,42 @@ function productionEntry(summary, buildingId) {
   return summary.production.find((entry) => entry.buildingId === buildingId);
 }
 
+/**
+ * Build at the world the player is docked at or landed on, agreeing to whatever it costs, as the confirmation
+ * window does (M1.8): a quote, then an order at the quoted total.
+ * @param {Object} game - Started game, with the player at a world.
+ * @param {string} buildingType - Building type from buildings.json.
+ * @param {string} [product] - What it will make.
+ * @returns {Object} Result of `placeBuild()`, or the quote's refusal.
+ * @example
+ * const { buildingId } = buildHere(game, 'Farm', 'cotton');
+ */
+function buildHere(game, buildingType, product) {
+  // Required here, not at the top, like Game above.
+  const { quoteBuild, placeBuild } = require('./orders');
+  const request = { worldId: game.getCurrentLocalObject()?.id, buildingType, product };
+  const quote = quoteBuild(game, request);
+  return quote.success ? placeBuild(game, { ...request, agreedTotal: quote.total }) : quote;
+}
+
+/**
+ * Switch what a building makes at the world the player is docked at or landed on.
+ * @param {Object} game - Started game, with the player at a world.
+ * @param {number} buildingId - Instance id.
+ * @param {string} product - Good id or recipe id.
+ * @returns {Object} Result of `placeSwitch()`.
+ * @example
+ * const { message } = switchHere(game, 1, 'cotton');
+ */
+function switchHere(game, buildingId, product) {
+  const { placeSwitch } = require('./orders');
+  return placeSwitch(game, { worldId: game.getCurrentLocalObject()?.id, buildingId, product });
+}
+
 module.exports = {
   TEST_DATA_DIRECTORY,
+  buildHere,
+  switchHere,
   productionEntry,
   createDayContext,
   setMarketStock,

@@ -4,12 +4,12 @@ const { createGameMoney, assertGameMoney, getMoneySaveData, restoreGameMoney } =
 const { createTestPlayerData, createTestSettings, createTestUniverse } = require('../testFixtures');
 
 describe('game money state', () => {
-  test('a new state has nothing endowed and empty bank and galaxy reserves', () => {
+  test('a new state has nothing endowed and empty reserves', () => {
     const state = createGameMoney();
     expect(state.money.getTotalEndowed()).toBe(0);
     expect(state.bank.name).toBe('bank');
     expect(state.galaxy.name).toBe('galaxy');
-    expect(state.bank.getBalance() + state.galaxy.getBalance()).toBe(0);
+    expect(state.bank.getBalance() + state.galaxy.getBalance() + state.escrow.getBalance()).toBe(0);
   });
 
   test('save data round-trips into a state a game adopts', () => {
@@ -30,8 +30,9 @@ describe('game money state', () => {
     [undefined],
     [{}],
     [{ money: new Money(), bank: {}, galaxy: {} }],
-    [{ money: {}, bank: createGameMoney().bank, galaxy: createGameMoney().galaxy }]
-  ])('refuses a state that is not a Money and two Reserves (%#)', (state) => {
+    [{ ...createGameMoney(), money: {} }],
+    [{ ...createGameMoney(), escrow: undefined }]
+  ])('refuses a state that is not a Money and three Reserves (%#)', (state) => {
     expect(() => assertGameMoney(state)).toThrow(TypeError);
     const game = new Game(createTestUniverse(), createTestSettings());
     expect(() => game.restoreMoney(state)).toThrow(TypeError);

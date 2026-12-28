@@ -479,7 +479,7 @@ document.addEventListener(
       displayStellarObjectProperties,
       closeModal: () => window.modalManager.closeModal(),
       openTradeModal: (obj) => window.modalManager.openTradeModal(obj),
-      openBuildingsModal: (obj, buildableBuildings) => window.modalManager.openBuildingsModal(obj, buildableBuildings),
+      openBuildingsModal: (obj) => window.modalManager.openBuildingsModal(obj),
       openStockModal: (obj) => window.modalManager.openStockModal(obj)
     });
 
