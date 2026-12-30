@@ -634,7 +634,31 @@
       "sell": "You get",
       "stock": "Stock of ideal",
       "people": "People use a day",
-      "factories": "Factories use a day"
+      "factories": "Factories use a day",
+      "galaxy": "Galaxy price"
+    },
+    "galaxy": {
+      "cell_usual": "{price}",
+      "cell_below": "{price} (-{percent}%, {trend})",
+      "cell_above": "{price} (+{percent}%, {trend})",
+      "summary_usual": "Galaxy price {price} cr, its usual price.",
+      "summary_below": "Galaxy price {price} cr, {percent}% below its usual {usual} cr, {trend}.",
+      "summary_above": "Galaxy price {price} cr, {percent}% above its usual {usual} cr, {trend}.",
+      "help": "Every market's prices start from the galaxy price. It falls when companies make more of a good than their factories use, and rises when their factories use more than they make.",
+      "trends": {
+        "rising": "rising",
+        "falling": "falling",
+        "steady": "steady"
+      },
+      "chart": {
+        "usual": "Usual price {usual}",
+        "start": "{days} days ago",
+        "start_yesterday": "Yesterday",
+        "end": "Today",
+        "day": "{price} cr, {daysAgo} days ago",
+        "yesterday": "{price} cr yesterday",
+        "today": "{price} cr today"
+      }
     },
     "estimate": {
       "label": "What would it earn?",

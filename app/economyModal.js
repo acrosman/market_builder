@@ -67,7 +67,50 @@
   }
 
   /**
-   * Fill a table with goods or worlds.
+   * Say what a good is worth across the galaxy and which way it is going.
+   * @param {string} form - 'cell' for a table, 'summary' for a sentence.
+   * @param {Object} galaxy - `{ price, usual, changePercent, trend }`, from the main process.
+   * @returns {Promise<string>} Text.
+   * @example
+   * await galaxyText('cell', { price: 42.3, usual: 46, changePercent: -8, trend: 'falling' }); // '42.3 (-8%, falling)'
+   */
+  async function galaxyText(form, { price, usual, changePercent, trend }) {
+    const side = changePercent < 0 ? 'below' : 'above';
+    return _ctx.resolveMessageText(`economy.galaxy.${form}_${changePercent === 0 && trend === 'steady' ? 'usual' : side}`, {
+      price: price.toLocaleString(),
+      usual: usual.toLocaleString(),
+      percent: Math.abs(changePercent),
+      trend: await _ctx.resolveMessageText(`economy.galaxy.trends.${trend}`)
+    });
+  }
+
+  /**
+   * Show a good's galaxy price and its last days as a chart.
+   * @param {Object} galaxy - From `get-good-economy`, with `history`.
+   * @returns {Promise<void>}
+   * @example
+   * await showGalaxyPrice(state.galaxy);
+   */
+  async function showGalaxyPrice(galaxy) {
+    const summary = await galaxyText('summary', galaxy);
+    const label = (key, vars) => _ctx.resolveMessageText(`economy.galaxy.chart.${key}`, vars);
+    const labels = {
+      summary,
+      usual: await label('usual', { usual: galaxy.usual.toLocaleString() }),
+      start: await label(galaxy.history.length === 2 ? 'start_yesterday' : 'start', { days: galaxy.history.length - 1 }),
+      end: await label('end')
+    };
+    document.getElementById('economy-galaxy-price').textContent = summary;
+    window.priceChart.render(document.getElementById('economy-price-chart'), {
+      prices: galaxy.history,
+      usual: galaxy.usual,
+      labels,
+      describeDay: (daysAgo, price) => label({ 0: 'today', 1: 'yesterday' }[daysAgo] || 'day', { daysAgo, price: price.toLocaleString() })
+    });
+  }
+
+  /**
+   * Fill a table with goods or worlds. The galaxy price column is dropped where a good carries none.
    * @param {string} bodyId - The table body's id.
    * @param {{name: string, good: Object}[]} rows - First column, and the good's figures.
    * @returns {Promise<void>}
@@ -89,6 +132,12 @@
       stock.textContent = await _ctx.resolveMessageText(good.full ? 'economy.stock_full' : 'economy.stock',
         { stock: good.stock.toLocaleString(), ideal: good.idealStock.toLocaleString() });
       stock.classList.toggle('market-full', good.full);
+      const galaxy = row.querySelector('.economy-galaxy');
+      if (good.galaxy) {
+        galaxy.textContent = await galaxyText('cell', good.galaxy);
+      } else {
+        galaxy.remove();
+      }
       built.push(row);
     }
     document.getElementById(bodyId)?.replaceChildren(...built);
@@ -153,6 +202,7 @@
     const asked = goodSelect.value;
     const state = await fetchFigures('get-good-economy', { goodName: asked });
     if (!state || goodSelect.value !== asked) return;
+    await showGalaxyPrice(state.galaxy);
     const rows = [];
     for (const world of state.worlds) {
       rows.push({ name: await worldText(world), good: world.good });

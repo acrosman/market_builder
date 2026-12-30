@@ -108,9 +108,41 @@ function productionFactorFor(good, productivityModifier) {
 }
 
 /**
+ * The stock a world's market aims for: the largest of the productivity term, `demand.idealStockDays` days of the daily
+ * demand for the good (the population's basket plus what the world's Factories use, M2.3), and
+ * `pricing.idealStockFloor`.
+ * @param {Object} stellarObject - World with `productivityModifiers` and `population`.
+ * @param {string} goodName - Good id, in the catalog.
+ * @param {Object} goodsData - The goods catalog.
+ * @param {Object} [internals={}] - Parsed game_internals.json.
+ * @param {Object} [options] - What to count.
+ * @param {boolean} [options.factories=true] - Whether the world's Factories count.
+ * @returns {number} Units, unrounded.
+ * @example
+ * marketIdealStock(farmWorld, 'bread', goodsData, internals); // about 650
+ */
+function marketIdealStock(stellarObject, goodName, goodsData, internals = {}, { factories = true } = {}) {
+  const good = goodsData[goodName];
+  const demand = dailyDemand(stellarObject, goodName, internals) +
+    (factories ? factoryDailyDemand(stellarObject, good, internals) : 0);
+  return Math.max(productivityIdealStock(good, stellarObject?.productivityModifiers?.[good.category] || 0),
+    getDemandTuning(internals).idealStockDays * demand, getPricingTuning(internals).idealStockFloor);
+}
+
+/**
+ * A good's price across the galaxy, which every price starts from: `price` in a game's catalog, moved daily by the
+ * price index (M2.5, src/economy/priceIndex.js), or its value in a catalog no game has priced.
+ * @param {Object} good - Catalog entry.
+ * @returns {number} Credits, unrounded.
+ * @example
+ * galaxyPrice({ value: 46, price: 42.3 }); // 42.3
+ */
+function galaxyPrice(good) {
+  return good.price ?? good.value;
+}
+
+/**
  * Everything about a world and good that a price depends on, apart from the stock level.
- * Ideal stock is the largest of the productivity term, `demand.idealStockDays` days of the daily demand for
- * the good (the population's basket plus what the world's Factories use, M2.3), and `pricing.idealStockFloor`.
  * @param {Object} stellarObject - World with `productivityModifiers` and `population`.
  * @param {string} goodName - Good id.
  * @param {Object} goodsData - Parsed goods.json.
@@ -125,13 +157,10 @@ function pricingContext(stellarObject, goodName, goodsData, internals = {}) {
   if (!good) return null;
 
   const productivityModifier = stellarObject?.productivityModifiers?.[good.category] || 0;
-  const { idealStockFloor } = getPricingTuning(internals);
-  const demandIdealStock = getDemandTuning(internals).idealStockDays *
-    (dailyDemand(stellarObject, goodName, internals) + factoryDailyDemand(stellarObject, good, internals));
 
   return {
-    base: good.value,
-    idealStock: Math.max(productivityIdealStock(good, productivityModifier), demandIdealStock, idealStockFloor),
+    base: galaxyPrice(good),
+    idealStock: marketIdealStock(stellarObject, goodName, goodsData, internals),
     productionFactor: productionFactorFor(good, productivityModifier),
     // A thin wallet lowers what the market pays sellers (D-40). Always <= 1, which round trips rely on.
     walletFactor: walletFactor(stellarObject, internals)
@@ -302,7 +331,7 @@ function quote(stellarObject, goodName, quantity, side, goodsData, internals = {
 }
 
 /**
- * Price of one unit imported from the wider galaxy: `importPremium` × the good's base value, rounded up to
+ * Price of one unit imported from the wider galaxy: `importPremium` × the good's galaxy price, rounded up to
  * whole credits (D-42). Construction imports what the local market can't supply.
  * @param {Object} good - Good definition.
  * @param {Object} [internals={}] - Parsed game_internals.json.
@@ -312,7 +341,7 @@ function quote(stellarObject, goodName, quantity, side, goodsData, internals = {
  */
 function importUnitPrice(good, internals = {}) {
   const { importPremium } = getPricingTuning(internals);
-  return Math.ceil(good.value * importPremium - ROUNDING_EPSILON);
+  return Math.ceil(galaxyPrice(good) * importPremium - ROUNDING_EPSILON);
 }
 
 /**
@@ -387,6 +416,8 @@ module.exports = {
   MAX_SELL_RATIO,
   DEFAULT_PRICING_TUNING,
   getPricingTuning,
+  marketIdealStock,
+  galaxyPrice,
   pricingContext,
   productionFactorFor,
   supplyFactor,

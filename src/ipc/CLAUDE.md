@@ -27,7 +27,7 @@ IPC handlers by feature. Each module exports `register<Feature>Handlers(deps)`, 
   player creation.
 - **economyHandlers.js** (M1.10): `get-economy-overview`, `get-world-economy` (`{ worldId }`), `get-good-economy`
   (`{ goodName }`), `get-building-estimate` (`{ worldId, buildingType, product }`, or `{ worldId, buildingId, product }` for a
-  switch). Only worlds in explored systems (`src/economyPanel.js`).
+  switch). Only worlds in explored systems (`src/economyPanel.js`); goods carry their galaxy price (`galaxy`, M2.5).
 - **stockHandlers.js** (M2.2): `get-company-stock`, `set-stock-hold`, `load-company-stock`, `unload-to-company-stock`. Selling
   company cargo is `trade-goods` with `action: 'sell_company'`.
 - **timeHandlers.js**: `advance-time`, returning `{ success, stopReason, daysAdvanced, notices, days, clock }` or

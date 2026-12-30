@@ -31,6 +31,9 @@ All interface code lives in this directory tree.
 - **Estimates** (D-148): `window.buildingEstimate.showEstimate(element, request, ctx)` asks `get-building-estimate` and shows
   what a new building or a switch would change a day; a slow answer never replaces a newer one. The build menu and the
   economy window both use it. Don't work out a building's income anywhere else in the interface
+- **Galaxy prices** (M2.5, D-154): the economy window shows each good's `galaxy` (`{ price, usual, changePercent, trend,
+  history }`) as a column in By World, and in By Good as a sentence and a chart. `window.priceChart.render(container, { prices,
+  usual, labels, describeDay })` (`priceChart.js`, d3, one line against the usual price) takes localized text only
 - **Build menu** (D-50, D-60, D-72), `buildingsModal.js`, offered only in port at the player's own world: the modal shows the world's `buildingSlots`; each type its count against
   `maxPerWorld`, one row per building of the type (`createInstanceRow()`, `templates/building-instance.html`)
   with its own crop picker, and `fillProductPicker()` for what a new one makes. Build opens the

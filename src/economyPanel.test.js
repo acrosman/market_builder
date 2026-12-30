@@ -1,4 +1,4 @@
-const { getEconomyOverview, getWorldEconomy, compareGood, estimateBuilding } = require('./economyPanel');
+const { getEconomyOverview, getWorldEconomy, compareGood, describeGalaxyPrice, estimateBuilding } = require('./economyPanel');
 const { estimateNewBuilding, estimateSwitch } = require('./economy/estimates');
 const { quote } = require('./pricing');
 const { createTestGame, setMarketStock } = require('./testFixtures');
@@ -58,6 +58,29 @@ describe('economyPanel (M1.10, D-146)', () => {
     const { worlds } = compareGood(createTestGame(), 'bread');
     expect(worlds).toHaveLength(2);
     expect(worlds[0].good.sellPrice).toBeGreaterThanOrEqual(worlds[1].good.sellPrice);
+  });
+
+  test('gives every good its galaxy price, usual price and trend, whatever is explored (M2.5, D-154)', () => {
+    const game = createTestGame();
+    const usual = game.getMarket().getGoodsData().bread.value;
+    expect(describeGalaxyPrice(game, 'bread')).toEqual({ price: usual, usual, changePercent: 0, trend: 'steady', history: [usual] });
+
+    const internals = game.getInternals();
+    const sell = made => game.getPriceIndex().advance({ offMap: { bread: 1000 }, flows: { 9: { made: { bread: made }, used: {} } }, internals });
+    sell(200);
+    const day1 = describeGalaxyPrice(game, 'bread');
+    expect(day1).toEqual(expect.objectContaining({ trend: 'falling', usual }));
+    expect(day1.price).toBeLessThan(usual);
+    expect(day1.history).toHaveLength(2);
+    expect(day1.history[0]).toBe(usual);
+    expect(compareGood(game, 'bread').galaxy).toEqual(day1);
+    expect(getWorldEconomy(game, HOME).goods.find(({ goodName }) => goodName === 'bread').galaxy).toEqual(day1);
+
+    for (let day = 0; day < 60; day++) sell(200);
+    expect(describeGalaxyPrice(game, 'bread')).toEqual(expect.objectContaining({ trend: 'steady', changePercent: -30 }));
+    expect(describeGalaxyPrice(game, 'bread').history).toHaveLength(30);
+    for (let day = 0; day < 7; day++) sell(0);
+    expect(describeGalaxyPrice(game, 'bread').trend).toBe('rising');
   });
 
   test('estimates a new building or a switch, and refuses what could not be built', () => {

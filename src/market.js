@@ -20,14 +20,16 @@ class Market {
    * @param {Object} [internals=loadInternals()] - Parsed `data/game_internals.json` (pricing tuning).
    * @param {Function} [getMoney] - Returns the game's `Money`, which every trade pays through. A getter,
    *   because a loaded game replaces its `Money` after the market is built.
+   * @param {Function} [getPriceIndex] - Returns the game's `PriceIndex` (M2.5); without one, goods sell at their value.
    * @example
    * const market = new Market(universe, settings, game.getInternals(), () => game.getMoney());
    */
-  constructor(universe, settings, internals = loadInternals(), getMoney = () => null) {
+  constructor(universe, settings, internals = loadInternals(), getMoney = () => null, getPriceIndex = () => null) {
     this.universe = universe;
     this.settings = settings;
     this.internals = internals;
     this.getMoney = getMoney;
+    this.getPriceIndex = getPriceIndex;
   }
 
   /**
@@ -42,13 +44,15 @@ class Market {
 
   /**
    * The goods catalog for this game (cached, read-only): goods.json with made goods' values derived from
-   * their recipes under this game's internals (`src/goods.js`, D-90).
+   * their recipes under this game's internals (`src/goods.js`, D-90), and each good's `price` across the galaxy today
+   * (`src/economy/priceIndex.js`, M2.5). Ask again after a day passes; don't keep it.
    * @returns {Object} Goods by id.
    * @example
    * const wheat = market.getGoodsData().wheat;
    */
   getGoodsData() {
-    return loadGoods(this.getDataDirectory(), this.internals);
+    const catalog = loadGoods(this.getDataDirectory(), this.internals);
+    return this.getPriceIndex()?.applyTo(catalog) ?? catalog;
   }
 
   /**

@@ -1,5 +1,6 @@
 const {
-  snapshotCash, checkConservation, checkBalances, checkStock, checkCompanyStock, checkProfitAndLoss, checkDay
+  snapshotCash, checkConservation, checkBalances, checkStock, checkCompanyStock, checkPriceIndex,
+  checkProfitAndLoss, checkDay
 } = require('./checks');
 const { createTestGame } = require('../testFixtures');
 const { SET_BALANCE } = require('../economy/balance');
@@ -66,6 +67,15 @@ describe('harness checks (M1.6)', () => {
       expect.stringContaining('wood at'),
       expect.stringContaining('storage 300')
     ]);
+  });
+
+  test('a galaxy price level that is out of bounds or not a number fails (M2.5)', () => {
+    const { game } = oneDay();
+    expect(checkPriceIndex(game, 5)).toEqual([]);
+    game.getPriceIndex().levels.bread = 2.5;
+    game.getPriceIndex().levels.wheat = NaN;
+    expect(checkPriceIndex(game, 5).map(({ day, check, detail }) => `${day} ${check} ${detail}`).sort())
+      .toEqual(['5 price-index bread level is 2.5', '5 price-index wheat level is NaN']);
   });
 
   test('cash that moved without a report, or a report that is not a number, fails the P&L', () => {

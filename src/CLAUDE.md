@@ -192,13 +192,14 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   company's buildings; a world's and the company's are actual credits
 
 - **src/economyPanel.js** - The world economy panel (M1.10, D-146): `getEconomyOverview()`, `getWorldEconomy()`,
-  `compareGood()`, `estimateBuilding()`. **Every request is limited to systems the player has explored**, checked here
+  `compareGood()`, `estimateBuilding()`. **Every request about a world is limited to systems the player has explored**,
+  checked here. `describeGalaxyPrice()` (M2.5, D-154) is a good's galaxy price, trend and history, shown for every good
 
 - **src/market.js** - Market stocking and trades
   - `Market` class (built by `Game` with its internals): `initializeMarkets()`, `quoteTrade()`,
     `buyGood()`, `sellGood()`, `sellCompanyCargo()` (M2.2), `calculateCargoUsed()` (own cargo, passengers and
     company cargo), `cargoSpaceLeft()`, `getGoodsData()` (the goods catalog for the game's
-    internals, `src/goods.js`)
+    internals, `src/goods.js`, with today's galaxy `price` on each good since M2.5: ask again each day, don't keep it)
   - Trades require the trader to be docked at or landed on the market, then go through at the quoted total.
     Results carry a localized `message` from `market.*` in `game_messages.json`
   - Market stock changes go through `StellarObject.adjustMarketStock()`, never direct inventory writes
@@ -217,12 +218,16 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     loading recipes (M2.3, D-112)
   - **Every reader of goods data uses the catalog** (`Market.getGoodsData()`, `get-goods-data`); goods.json has
     no value for made goods, so `loadContent('goods')` is only for checking the raw file
+  - **`value` never changes; `price` is today's galaxy price** (M2.5, src/economy/priceIndex.js). Anything bought or sold
+    starts from the price, through `galaxyPrice(good)` in src/pricing.js. Buildings on the books and recipe values use
+    `value` (D-141)
 
 - **src/pricing.js** - All pricing. Pure functions, no I/O
   - `pricingContext(world, good, goodsData, internals)`, `unitPrice(stock, ctx, side)` (unrounded),
     `tradeLimit(ctx, internals)`, `quote(world, good, quantity, side, goodsData, internals)`,
     `quotePurchase(world, goods, goodsData, internals)` (several goods, each in limit-sized transactions,
-    the shortfall imported at `importUnitPrice()`)
+    the shortfall imported at `importUnitPrice()`), `marketIdealStock()`, `galaxyPrice(good)` (what every price starts
+    from, M2.5)
   - **One flat unit price per transaction**, from the stock before the trade; the price moves after it (see
     `docs/DYNAMIC_PRICING.md`). A transaction may trade at most `tradeLimit()` units
   - **Stock cap (M1.7, D-79):** a market buys no more of a good past `stockCapMultiple` × ideal stock.
@@ -250,8 +255,8 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - Amounts are positive whole credits, and every movement names a reason from `REASONS`. A transfer the
     payer can't cover is refused, changing nothing. Only companies can go negative, and only through
     `allowOverdraft` (charges they can't refuse: upkeep, interest)
-  - `game.getMoney()`, `getBank()`, `getGalaxy()`, `getMoneyHolders()`, `auditMoney()`, `restoreMoney()`
-    delegate to `gameMoney.js`, which keeps the game's state (`{ money, bank, galaxy }` on `game.economy`) and
+  - `game.getMoney()`, `getBank()`, `getGalaxy()`, `getPriceIndex()` (M2.5), `getMoneyHolders()`, `auditMoney()`, `restoreMoney()`
+    delegate to `gameMoney.js`, which keeps the game's state (`{ money, bank, galaxy, priceIndex }` on `game.economy`) and
     its save data. A new game's books open in `openBooks()` (traders, world wallets, bank, galaxy) and
     `applyStartingPackage()` (company cash)
   - **Tests that move money assert `game.auditMoney().balanced`.** Give a holder credits in tests with
@@ -319,7 +324,14 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     - `estimates.js` (M1.10, D-148): `estimateNewBuilding()` and `estimateSwitch()`, the one answer to "what would it earn?".
       They run the real `runDay()` on private copies of the world, with and without the change, for 45 days to settle and
       14 to measure, so they follow any rule change. The wallet and Factory experience are held at today's level. About
-      50 ms each, so each is its own request (`get-building-estimate`) and nothing waits for them all
+      100 ms each, so each is its own request (`get-building-estimate`) and nothing waits for them all. Galaxy prices move
+      in the copy (M2.5), so an estimate counts what the building's own output does to them
+    - `priceIndex.js` (M2.5, D-152, D-155): the galaxy price of each good. `PriceIndex` (`game.getPriceIndex()`, saved; older
+      saves start at 1) keeps a level per good, 30 days of history and the last day's flows by world. The `prices` daily
+      step moves each level 10% of the way to `((offMap + used) ÷ (offMap + made)) ^ strength`, from what companies' buildings
+      made and their factories used (`worldFlows()`). `offMapSupply()` is the industry outside the simulation: ideal stock ÷
+      `offMapStockDays`, at least the inputs its own output needs (`coverInputs()`; without that one bakery made flour look
+      scarce), scaled up in small galaxies. People's buying doesn't move a level (D-152), and nothing random does (D-153)
     - `companyReports.js` (M1.10): the daily cycle's last step. Records each company's day in its ledger and adds
       `report.alerts` (the player's new warnings: `ALERT_TYPES` low cash under 7 days of upkeep, cash reserve, market full; each
       warns once, and again only after a week without it) and, at a week's end, `report.weekly`
@@ -373,7 +385,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - This replaces hand-written field lists, which silently dropped any field nobody added to them (#39).
     **Don't write a field list for a persisted class.** The round-trip tests in `src/persistence.test.js`
     fail if a field is lost
-  - Persisted classes: `Player`, `NPC`, `Corporation`, `CompanyLedger` (inside a `Corporation`), `System`, `StellarObject`, `WorldBuildings` (inside a
+  - Persisted classes: `Player`, `NPC`, `Corporation`, `CompanyLedger` (inside a `Corporation`), `System`, `StellarObject`, `PriceIndex`, `WorldBuildings` (inside a
     `StellarObject`, which excludes `buildings` from `restoreFields` and rebuilds it with `WorldBuildings.fromJSON`)
 
 - **src/testFixtures.js** - Shared test fixtures from real classes: `createTestPlayerData()`,
@@ -414,7 +426,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     the first `STOP_CONDITIONS` entry that matches a day; add a stop condition there, with a
     `time.stop_reasons.*` message (a test checks every reason has one). It stops for finished construction, each new
     warning (D-144) and the week's end
-  - `dailyCycle.js`: `DAILY_STEPS`, the day's work in order (worlds, growth, recirculation, interest,
+  - `dailyCycle.js`: `DAILY_STEPS`, the day's work in order (worlds, growth, recirculation, prices, interest,
     solvency, rivals, leaderboard, summaries; solvency, rivals and leaderboard are empty until their milestone). A
     step gets `{ game, day, report, tuning }`, may add to the report (`events`, and since M1.4 `worlds`,
     `player`, `growth`, `recirculation`, `interest` since M1.9, `alerts` and `weekly` since M1.10), and moves money only through `money.js`. A step that throws stops the cycle and reaches
@@ -433,11 +445,11 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     only, D-81: the game gets more worlds only by acquisition, M3.1); buildings queued on the home world or
     an extra world before day 1, paid by the company
   - `checks.js`: after every day, money conserved, whole balances (only companies below zero), finite
-    non-negative stock, company stock whole, non-negative and within storage (M2.2), and each company's cash
+    non-negative stock, company stock whole, non-negative and within storage (M2.2), galaxy price levels within bounds (M2.5), and each company's cash
     change equal to its worlds' revenue less upkeep and factory inputs (M2.3), less interest paid (M1.9). Checks
     return failures rather than throwing, so a run reports them all
   - `metrics.js`: payback per building instance and copy number, days its market was full, income per owned world, prices of the basket
-    goods and scenario products, money by kind of holder, the money supply. `report.js` prints it as text. Nets
+    goods and scenario products, galaxy price levels that moved (M2.5), money by kind of holder, the money supply. `report.js` prints it as text. Nets
     subtract factory `inputs` (M2.3); own supply moves no money, so in a chain read the world's net.
     `--build Factory:recipe` builds a Factory set to a recipe. `--borrow N` borrows before the builds are paid (M1.9);
     the summary's `credit` has each company's debt and interest, which the building and world nets leave out

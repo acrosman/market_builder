@@ -1,11 +1,13 @@
 /**
  * The world economy panel (M1.10, D-146): prices, stock and daily use on worlds in systems the player has explored,
  * seen from anywhere, one world at a time or one good across worlds; and what a building would add to a world's income
- * (D-148). Every request is checked here against the explored systems. Read only.
+ * (D-148). A good's galaxy price (M2.5, D-154) is shown whatever is explored: it is one figure for the whole galaxy.
+ * Every request about a world is checked here against the explored systems. Read only.
  */
 const { pricingContext, unitPrice, toWholeCredits, marketRoom } = require('./pricing');
 const { dailyDemand, factoryDailyUse } = require('./economy/demand');
 const { estimateNewBuilding, estimateSwitch } = require('./economy/estimates');
+const { HISTORY_DAYS } = require('./economy/priceIndex');
 const { getBuildOptions, findControllingCorporation } = require('./construction');
 
 /**
@@ -50,6 +52,39 @@ function describeWorld(game, world) {
     systemName: universe.systems.find(system => system.id === world.location)?.name || String(world.location),
     distanceTicks: universe.findShortestPath(game.getPlayer().location, world.location)?.cost ?? null,
     isOwn: Boolean(findControllingCorporation(world, game.getPlayer(), game.getCorporations()))
+  };
+}
+
+/** Days a price is compared over to say which way it is going, and the share of its usual price that counts as moving. */
+const TREND_DAYS = 7;
+const TREND_SHARE = 0.01;
+
+/**
+ * What a good is worth across the galaxy, and which way that is going (M2.5, D-154).
+ * @param {Object} game - The game.
+ * @param {string} goodName - Good id.
+ * @returns {{price: number, usual: number, changePercent: number, trend: ('rising'|'falling'|'steady'),
+ *   history: number[]}} Today's galaxy price, the good's value, the change from it, the trend over the last week, and up to
+ *   `HISTORY_DAYS` days of prices ending today; a game younger than that starts from the value. Prices are in tenths of a
+ *   credit: nobody pays the galaxy price, and a cheap good's change would vanish in whole credits.
+ * @example
+ * describeGalaxyPrice(game, 'bread'); // { price: 42.3, usual: 46, changePercent: -8, trend: 'falling', history: [46, ...] }
+ */
+function describeGalaxyPrice(game, goodName) {
+  const { value } = game.getMarket().getGoodsData()[goodName];
+  const index = game.getPriceIndex();
+  const level = index.getLevel(goodName);
+  const days = index.getHistory(goodName);
+  const levels = days.length < HISTORY_DAYS ? [1, ...days] : days;
+  const priceAt = past => Math.round(value * past * 10) / 10;
+  const move = level - (levels.at(-1 - TREND_DAYS) ?? levels[0]);
+  return {
+    price: priceAt(level),
+    usual: value,
+    // From the price shown, so the two agree. `|| 0` turns -0 into 0.
+    changePercent: Math.round(((priceAt(level) / value) - 1) * 100) || 0,
+    trend: Math.abs(move) < TREND_SHARE ? 'steady' : (move > 0 ? 'rising' : 'falling'),
+    history: levels.map(priceAt)
   };
 }
 
@@ -104,7 +139,8 @@ function getEconomyOverview(game) {
  * One world's market, and the buildings that could earn there.
  * @param {Object} game - The game.
  * @param {number} worldId - Stellar object id.
- * @returns {{world: Object, goods: Object[], buildings: Object[]}|null} Goods it stocks or uses, by label; each building
+ * @returns {{world: Object, goods: Object[], buildings: Object[]}|null} Goods it stocks or uses, by label, each with its
+ *   `galaxy` price (`describeGalaxyPrice()`); each building
  *   type that makes or sells something as `{ type, label, products }`. Null for a world the panel may not show.
  * @example
  * getWorldEconomy(game, 3).goods.find(({ goodName }) => goodName === 'wheat').full;
@@ -115,7 +151,8 @@ function getWorldEconomy(game, worldId) {
   const goodsData = game.getMarket().getGoodsData();
   return {
     world: describeWorld(game, world),
-    goods: Object.keys(goodsData).map(goodName => describeGood(game, world, goodName))
+    goods: Object.keys(goodsData)
+      .map(goodName => ({ ...describeGood(game, world, goodName), galaxy: describeGalaxyPrice(game, goodName) }))
       .filter(({ stock, peopleUse, factoryUse }) => stock > 0 || peopleUse > 0 || factoryUse > 0)
       .sort((a, b) => a.label.localeCompare(b.label)),
     buildings: getBuildOptions(world, game.getBuildingsData(), goodsData, game.getInternals(), undefined, game.getRecipes())
@@ -129,8 +166,8 @@ function getWorldEconomy(game, worldId) {
  * One good on every world the panel may show, best price for a seller first.
  * @param {Object} game - The game.
  * @param {string} goodName - Good id.
- * @returns {{goodName: string, worlds: Object[]}|null} Each world with its `good` (`describeGood()`). Null for an
- *   unknown good.
+ * @returns {{goodName: string, galaxy: Object, worlds: Object[]}|null} Its galaxy price (`describeGalaxyPrice()`), and each
+ *   world with its `good` (`describeGood()`). Null for an unknown good.
  * @example
  * compareGood(game, 'bread').worlds[0].good.sellPrice;
  */
@@ -138,6 +175,7 @@ function compareGood(game, goodName) {
   if (!Object.hasOwn(game.getMarket().getGoodsData(), goodName)) return null;
   return {
     goodName,
+    galaxy: describeGalaxyPrice(game, goodName),
     worlds: exploredMarkets(game)
       .map(world => ({ ...describeWorld(game, world), good: describeGood(game, world, goodName) }))
       .sort((a, b) => b.good.sellPrice - a.good.sellPrice || a.name.localeCompare(b.name))
@@ -181,5 +219,6 @@ module.exports = {
   getEconomyOverview,
   getWorldEconomy,
   compareGood,
+  describeGalaxyPrice,
   estimateBuilding
 };

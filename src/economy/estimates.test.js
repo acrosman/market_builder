@@ -68,4 +68,17 @@ describe('estimates (M1.10, D-148)', () => {
     expect(settledWorldNet(game, world, company)).not.toBe(alone);
     expect(world.buildings.queued()).toHaveLength(1);
   });
+
+  test('counts how far a building\'s own output would push galaxy prices (M2.5)', () => {
+    const estimate = (strength) => {
+      const game = createTestGame({ priceIndex: { strength } });
+      const world = game.findStellarObject(3);
+      Object.assign(world.marketState.inventory, { flour: 400, bread: 300, water: 500, yeast: 500 }); // Stock starts random
+      const before = game.getPriceIndex().toJSON();
+      const perDay = estimateNewBuilding(game, world, game.getPlayer().corporation, 'Factory', 'bread');
+      expect(game.getPriceIndex().toJSON()).toEqual(before);
+      return perDay;
+    };
+    expect(estimate(2)).toBeLessThan(estimate(0));
+  });
 });

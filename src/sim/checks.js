@@ -5,8 +5,10 @@
  * - every balance is a whole number; only companies may be below zero
  * - every market stock is a finite number, 0 or more
  * - every company's stock at a world is whole units, 0 or more, and within its storage there in tons (M2.2, D-101)
+ * - every galaxy price level is within its bounds (M2.5)
  * - each company's cash changed by exactly what the day's world summaries say it earned (its P&L reconciles)
  */
+const { getPriceIndexTuning } = require('../economy/priceIndex');
 const { storageCapacity, stockMass } = require('../economy/companyStock');
 
 /**
@@ -118,6 +120,22 @@ function checkCompanyStock(game, day) {
 }
 
 /**
+ * Every good's galaxy price level (M2.5) is a number within the tuning's bounds.
+ * @param {Object} game - The game.
+ * @param {number} day - Day checked.
+ * @returns {SimFailure[]} One failure per bad level.
+ * @example
+ * checkPriceIndex(game, 3); // []
+ */
+function checkPriceIndex(game, day) {
+  const { min, max } = getPriceIndexTuning(game.getInternals());
+  return Object.keys(game.getMarket().getGoodsData())
+    .map(goodName => [goodName, game.getPriceIndex().getLevel(goodName)])
+    .filter(([, level]) => !(level >= min && level <= max))
+    .map(([goodName, level]) => ({ day, check: 'price-index', detail: `${goodName} level is ${level}` }));
+}
+
+/**
  * Each company's cash changed by its worlds' revenue less upkeep and factory inputs (M2.3) for the day, less any
  * interest it paid the bank (M1.9), and the numbers are finite.
  * Construction and borrowing happen before day 1, so nothing else moves a company's cash during a run.
@@ -171,6 +189,7 @@ function checkDay(game, report, cashBefore) {
     ...checkBalances(game, report.day),
     ...checkStock(game, report.day),
     ...checkCompanyStock(game, report.day),
+    ...checkPriceIndex(game, report.day),
     ...checkProfitAndLoss(game, report, cashBefore)
   ];
 }
@@ -181,6 +200,7 @@ module.exports = {
   checkBalances,
   checkStock,
   checkCompanyStock,
+  checkPriceIndex,
   checkProfitAndLoss,
   checkDay
 };

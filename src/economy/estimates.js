@@ -6,9 +6,11 @@
  * the market has settled, and compares the world's net a day. The rules are the game's own, so an estimate follows any
  * change to them, and a building in a chain counts what it saves or earns for the others.
  *
- * What the copy holds still: population, a Factory's experience, and the world's wallet, which is put back to today's
- * level every day (money growth and recirculation roughly do that in play). The company's cash never runs short, so a
- * low cash reserve doesn't show here. Buildings under construction count as finished, in both runs.
+ * Galaxy prices move in the copy too (M2.5), so an estimate counts how far the building's own output would push them.
+ * What the copy holds still: what companies make and use on other worlds, population, a Factory's experience, and the
+ * world's wallet, which is put back to today's level every day (money growth and recirculation roughly do that in
+ * play). The company's cash never runs short, so a low cash reserve doesn't show here. Buildings under construction
+ * count as finished, in both runs.
  * Nothing in the game changes: the copies have their own `Money`.
  */
 const { Corporation } = require('../corporation');
@@ -17,6 +19,7 @@ const { loadContent } = require('../contentCache');
 const { setBuildingProduct } = require('../construction');
 const { Money, REASONS } = require('./money');
 const { Reserve } = require('./reserve');
+const { PriceIndex, offMapSupply, worldFlows } = require('./priceIndex');
 
 /** Days the copy runs before its income counts, for the market to fill or empty. */
 const SETTLE_DAYS = 45;
@@ -73,11 +76,16 @@ function resetWallet(world, level, ctx) {
 function settledWorldNet(game, world, company, change = () => {}) {
   const copy = copyWorld(world, game.getDataDirectory());
   change(copy);
+  const goodsData = game.getMarket().getGoodsData();
+  const prices = PriceIndex.fromJSON(game.getPriceIndex().toJSON());
+  const flows = prices.getFlows();
+  const offMap = offMapSupply(game.getUniverse().stellarObjects, goodsData, game.getRecipes(),
+    game.getInternals());
   const ctx = {
     money: new Money(),
     galaxy: new Reserve('galaxy'),
     company: Corporation.fromJSON(company.toJSON()),
-    goodsData: game.getMarket().getGoodsData(),
+    goodsData,
     buildingsData: game.getBuildingsData(),
     recipes: game.getRecipes(),
     internals: game.getInternals()
@@ -95,6 +103,8 @@ function settledWorldNet(game, world, company, change = () => {}) {
       total += summary.revenue - summary.upkeep - summary.inputs;
     }
     resetWallet(copy, wallet, ctx);
+    prices.advance({ offMap, flows: { ...flows, [world.id]: worldFlows(summary) }, internals: ctx.internals });
+    ctx.goodsData = prices.applyTo(goodsData);
     experience.forEach(({ id, ...saved }) => copy.buildings.setExperience(id, saved));
   }
   return total / MEASURE_DAYS;
