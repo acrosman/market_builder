@@ -137,8 +137,19 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     about it; the rating and the rate are the bank's
   - `runInterest(game, weekEnded)`: run every day by the daily cycle. It adds up the debt each day and at the week's end
     charges the average, so paying off just before the week ends isn't free. Interest may overdraw the company
+  - `coverOverdraft()` (M3.2, D-166): cash below zero becomes debt at the week's end, whatever the limit
   - **Cash never counts as collateral**, or borrowed cash would raise the limit. The bank keeps its interest and stays
-    out of recirculation. Overdrafts cost nothing until M3.2 (D-142)
+    out of recirculation
+
+- **src/solvency.js** - What happens to a company that owes too much (M3.2, D-166 to D-170), rivals included. The daily cycle's
+  `solvency` step settles every company at the week's end: overdraft into debt, then two weekly warnings
+  (`company.getBankWarnings()`) while debt is over 75% of all it owns, then its cash, then its worlds, cheapest first, through
+  `transferWorld(game, world, null)`. What a world is worth beyond the debt is paid back. With no worlds and still owing, it is
+  dissolved: **`player.corporation` can be null in a running game**, and company cargo becomes the player's
+  - `describeSolvency(game, company)`: debt, value, share, warnings, weeks left. **This share counts cash; the credit limit and
+    the interest tiers don't (D-141, D-170)**
+  - Events go in `report.solvency` (`SOLVENCY_EVENTS`, each with a `time.solvency.*` message and a stop reason, except covered
+    overdrafts). Every event has `cashChange`, which the harness's P&L check adds up
 
 - **src/companyValue.js** - `buildingBookValue()` (build credits plus goods at base value), `createBuildingPricer(game)`
   (`(world) => credits`, finished buildings only) and `companyCollateral(game, company)`
@@ -442,12 +453,12 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - `clock.js`: `advanceTime(game, { mode: 'days', days } | { mode: 'until' })` waits a day at a time, each to
     the next day boundary, capped at `advanceCapDays` (checked here, in the main process). "Until" stops at
     the first `STOP_CONDITIONS` entry that matches a day; add a stop condition there, with a
-    `time.stop_reasons.*` message (a test checks every reason has one). It stops for finished construction, each new
-    warning (D-144) and the week's end
+    `time.stop_reasons.*` message (a test checks every reason has one). It stops for what the bank did about a
+    company that owes too much (M3.2), finished construction, each new warning (D-144) and the week's end
   - `dailyCycle.js`: `DAILY_STEPS`, the day's work in order (worlds, growth, recirculation, prices, interest,
-    solvency, rivals, leaderboard, summaries; solvency, rivals and leaderboard are empty until their milestone). A
+    solvency, rivals, leaderboard, summaries; rivals and leaderboard are empty until their milestone). A
     step gets `{ game, day, report, tuning }`, may add to the report (`events`, and since M1.4 `worlds`,
-    `player`, `growth`, `recirculation`, `interest` since M1.9, `alerts` and `weekly` since M1.10), and moves money only through `money.js`. A step that throws stops the cycle and reaches
+    `player`, `growth`, `recirculation`, `interest` since M1.9, `alerts` and `weekly` since M1.10, `solvency` since M3.2), and moves money only through `money.js`. A step that throws stops the cycle and reaches
     the caller. Reports carry `dayOfWeek` for display
   - Notice types live in `NOTICE_TYPES`, each with a `time.notices.*` message the renderer shows
 
@@ -464,7 +475,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     an extra world before day 1, paid by the company
   - `checks.js`: after every day, money conserved, whole balances (only companies below zero), finite
     non-negative stock, company stock whole, non-negative and within storage (M2.2), galaxy price levels within bounds (M2.5), and each company's cash
-    change equal to its worlds' revenue less upkeep and factory inputs (M2.3), less interest paid (M1.9). Checks
+    change equal to its worlds' revenue less upkeep and factory inputs (M2.3), less interest paid (M1.9), with what the bank did at the week's end (M3.2). Checks
     return failures rather than throwing, so a run reports them all
   - `metrics.js`: payback per building instance and copy number, days its market was full, income per owned world, prices of the basket
     goods and scenario products, galaxy price levels that moved (M2.5), money by kind of holder, the money supply. `report.js` prints it as text. Nets

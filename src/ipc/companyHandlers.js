@@ -7,6 +7,7 @@
 const { getCompanyWorlds } = require('../companyWorlds');
 const { transferToCompany } = require('../economy/companyFinance');
 const { borrow, repay, describeCredit } = require('../bank');
+const { describeSolvency } = require('../solvency');
 const { getCompanyDashboard } = require('../companyDashboard');
 const { createBuildingPricer } = require('../companyValue');
 const { companyCashReserve } = require('../economy/factoryTuning');
@@ -83,7 +84,8 @@ function registerCompanyHandlers({ ipcMain, getCurrentGame, getMessageText }) {
   /**
    * What the company window shows of a company.
    * @param {Object} company - Corporation.
-   * @returns {Object} `Corporation.getCompanyManagementState()`, with `credit` (`describeCredit()`, M1.9) and
+   * @returns {Object} `Corporation.getCompanyManagementState()`, with `credit` (`describeCredit()`, M1.9),
+   *   `solvency` (`describeSolvency()`, M3.2) and
    *   `factoryCashReserve`, the tuning default until the player sets one (D-110).
    * @example
    * describeCompany(company).credit.available;
@@ -94,6 +96,7 @@ function registerCompanyHandlers({ ipcMain, getCurrentGame, getMessageText }) {
       // Company stock counts at its world's market price (M2.2), buildings at build cost (M1.9)
       ...company.getCompanyManagementState(game.getUniverse(), {}, game.getStockPricer(), createBuildingPricer(game)),
       credit: describeCredit(game, company),
+      solvency: describeSolvency(game, company),
       factoryCashReserve: companyCashReserve(company, game.getInternals())
     };
   }

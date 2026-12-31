@@ -42,6 +42,7 @@ describe('navigationHandlers', () => {
       updateLocationDisplay: jest.fn().mockResolvedValue(undefined),
       updateShipStatus: jest.fn().mockResolvedValue(undefined),
       displayStellarObjectProperties: jest.fn().mockResolvedValue(undefined),
+      refreshCompanyManagementButtons: jest.fn(),
       closeModal: jest.fn(),
       openTradeModal: jest.fn(),
       openBuildingsModal: jest.fn(),
@@ -1054,6 +1055,29 @@ describe('navigationHandlers', () => {
         expect(goodsIn(await waitDays(5, reports))).toEqual(['Wheat', 'Yeast']);
         mockContext.addMessage.mockClear();
         expect(goodsIn(await waitDays(7, { 7: { weekly: [{ ...weekly[0], attention: [wheat, yeast] }] } }))).toEqual(['Wheat and Yeast']);
+      });
+
+      test('what the bank did prints on every wait, for the player\'s companies only (M3.2)', async () => {
+        const event = { companyName: 'Trade Guild', isPlayer: true };
+        const calls = await waitDays(21, {
+          7: { weekly, solvency: [{ ...event, type: 'overdraft_covered', amount: 1200, debt: 41200 },
+            { type: 'bank_warning', companyName: 'Rival', isPlayer: false, debt: 1, value: 1 }] },
+          14: { solvency: [{ ...event, type: 'world_seized', worldName: 'Vivant', credited: 30000, surplus: 0, debt: 11200 }] },
+          21: { solvency: [{ ...event, type: 'world_seized', worldName: 'Elara', credited: 11200, surplus: 8800, debt: 0 }] }
+        });
+        expect(calls.filter(([key]) => key.startsWith('message:time.solvency.'))).toEqual([
+          ['message:time.solvency.overdraft_covered', expect.objectContaining({ amount: '1,200', debt: '41,200' })],
+          ['message:time.solvency.world_seized', expect.objectContaining({ worldName: 'Vivant', credited: '30,000', debt: '11,200' })],
+          ['message:time.solvency.world_seized_surplus', expect.objectContaining({ credited: '11,200', surplus: '8,800' })]
+        ]);
+        expect(mockContext.refreshCompanyManagementButtons).not.toHaveBeenCalled();
+      });
+
+      test('a dissolved company\'s button goes away (M3.2)', async () => {
+        const calls = await waitDays(7, { 7: { solvency: [
+          { type: 'company_dissolved', companyName: 'Trade Guild', isPlayer: true, writtenOff: 3400 }] } });
+        expect(linesOf(calls, 'solvency.company_dissolved')).toEqual([[expect.any(String), expect.objectContaining({ writtenOff: '3,400' })]]);
+        expect(mockContext.refreshCompanyManagementButtons).toHaveBeenCalledTimes(1);
       });
 
       test('a warning that is over before its week ends still prints', async () => {

@@ -8,6 +8,7 @@
  * - galaxy price levels (M2.5), for every good that moved
  * - money by kind of holder (player, companies, worlds, bank, galaxy): start, end, low and high
  * - credit: what each company owes at the end and the interest it paid (M1.9)
+ * - solvency: overdrafts covered, warnings, seizures and dissolutions, with their day (M3.2)
  * - the money supply: growth paid and held back by caps, recirculation paid and collected
  */
 
@@ -104,6 +105,7 @@ function createTracker(scenario) {
     .map((goodName) => [goodName, extendRange(null, game.getPriceIndex().getLevel(goodName))]));
   const supply = { growth: 0, capped: 0, recirculationPaid: 0, recirculationCollected: 0, endowedAtStart: 0 };
   const interestPaid = new Map();
+  const solvency = [];
   supply.endowedAtStart = game.getMoney().getTotalEndowed();
   let days = 0;
 
@@ -178,6 +180,7 @@ function createTracker(scenario) {
     for (const { companyName, amount } of report.interest || []) {
       interestPaid.set(companyName, (interestPaid.get(companyName) || 0) + amount);
     }
+    solvency.push(...(report.solvency || []).map((event) => ({ day: report.day, ...event })));
     for (const goodName of goods) {
       prices[goodName].home = extendRange(prices[goodName].home, buyPrice(homeWorld, goodName, game));
     }
@@ -217,9 +220,10 @@ function createTracker(scenario) {
 
   /**
    * The run's summary.
-   * @returns {Object} `{ days, buildings, worlds, prices, priceIndex, money, supply, stock, credit }`, with `priceIndex` the
+   * @returns {Object} `{ days, buildings, worlds, prices, priceIndex, money, supply, stock, credit, solvency }`, with `priceIndex` the
    *   galaxy price level range of each good that moved (M2.5), `stock` each company's
-   *   goods at each world at the end (M2.2) and `credit` its debt and interest (M1.9).
+   *   goods at each world at the end (M2.2) and `credit` its debt and interest (M1.9);
+   *   `solvency` is every event of src/solvency.js with its `day` (M3.2).
    */
   const summarize = () => {
     const copiesSeen = new Map();
@@ -274,7 +278,8 @@ function createTracker(scenario) {
       money,
       supply: { ...supply, endowedAtEnd: game.getMoney().getTotalEndowed() },
       stock: stockAtEnd(),
-      credit: creditAtEnd()
+      credit: creditAtEnd(),
+      solvency
     };
   };
 

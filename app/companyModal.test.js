@@ -32,6 +32,7 @@ describe('companyModal', () => {
         debt: 40000, collateral: 240000, limit: 120000, limitShare: 0.5, available: 80000, rating: 'AA',
         weeklyRate: 0.015, weeklyInterest: 600
       },
+      solvency: { debt: 40000, value: 250000, share: 0.16, maxShare: 0.75, inTrouble: false, warnings: 0, warningWeeks: 2, weeksLeft: 3 },
       ships: ['Freighter'],
       ...overrides
     };
@@ -466,6 +467,28 @@ describe('companyModal', () => {
         expect(text('company-interest-rate')).toBe('1.50%');
         expect(text('company-weekly-interest')).toBe('600');
         expect(text('company-credit-help')).toContain('up to 50% of what your worlds');
+        expect(messages.missingKeys).toEqual([]);
+      });
+
+      test('shows how much of what it owns the company owes, and the bank\'s warning only while one stands (M3.2)', async () => {
+        const isHidden = () => document.getElementById('company-bank-warning').classList.contains('hidden');
+        mockCompanyApi(createCompanyState());
+        await companyModal.openCompanyManagementModal('Trade Guild');
+        expect(text('company-debt-share')).toBe('16%');
+        expect(text('company-solvency-help')).toContain('Above 75% of all it owns');
+        expect(text('company-solvency-help')).toContain('for 2 weeks');
+        expect(isHidden()).toBe(true);
+
+        const solvency = { ...createCompanyState().solvency, share: 0.812, inTrouble: true, warnings: 1, weeksLeft: 2 };
+        mockCompanyApi(createCompanyState({ solvency }));
+        await companyModal.openCompanyManagementModal('Trade Guild');
+        expect(text('company-debt-share')).toBe('81%');
+        expect(isHidden()).toBe(false);
+        expect(text('company-bank-warning')).toContain('in 2 week(s)');
+
+        mockCompanyApi(createCompanyState({ solvency: { ...solvency, share: null } }));
+        await companyModal.openCompanyManagementModal('Trade Guild');
+        expect(text('company-debt-share')).toBe('>100%');
         expect(messages.missingKeys).toEqual([]);
       });
 

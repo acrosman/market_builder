@@ -45,6 +45,7 @@ class Corporation {
     this.sharesIssued = 0;
     this.debt = 0; // Owed to the bank on the company's credit line (M1.9, src/bank.js)
     this.debtDays = 0; // Debt at the end of each day this week, added up, for the week's interest
+    this.bankWarnings = 0; // Week's ends in a row the bank has warned it about its debt (M3.2, src/solvency.js)
     this.homeWorldId = null; // Stellar object id of the company's home world, set by the starting package
     // Cash factories keep back from buying inputs (M2.3, D-110); null means the tuning default
     this.factoryCashReserve = null;
@@ -506,6 +507,31 @@ class Corporation {
     const total = this.debtDays;
     this.debtDays = 0;
     return total;
+  }
+
+  /**
+   * How many week's ends in a row the bank has warned the company that it owes too much (M3.2).
+   * @returns {number} Warnings, 0 when it is in good standing.
+   * @example
+   * company.getBankWarnings(); // 1
+   */
+  getBankWarnings() {
+    return this.bankWarnings;
+  }
+
+  /**
+   * Set the count of the bank's warnings. For src/solvency.js only.
+   * @param {number} count - Whole number, 0 or more.
+   * @returns {void}
+   * @throws {TypeError} When the count isn't one.
+   * @example
+   * company.setBankWarnings(0);
+   */
+  setBankWarnings(count) {
+    if (!Number.isInteger(count) || count < 0) {
+      throw new TypeError(`Bank warnings are a whole number of 0 or more, got ${count}`);
+    }
+    this.bankWarnings = count;
   }
 
   /**

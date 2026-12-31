@@ -159,6 +159,10 @@
     "stop_reasons": {
       "days_elapsed": "Done waiting.",
       "cap": "Nothing happened before the waiting limit.",
+      "company_dissolved": "Stopped: a company was dissolved.",
+      "world_seized": "Stopped: the bank seized a world.",
+      "cash_taken": "Stopped: the bank took company cash.",
+      "bank_warning": "Stopped: the bank sent a warning.",
       "construction_complete": "Stopped: construction finished.",
       "low_cash": "Stopped: cash is low.",
       "cash_reserve": "Stopped: the cash reserve kept a building from buying goods.",
@@ -170,6 +174,14 @@
     },
     "day_summary_factories": "Day {dayOfWeek} · Week {week}: your worlds earned {revenue} cr in sales, paid {inputs} cr for factory inputs and goods to resell, and {upkeep} cr in upkeep (net {net} cr).",
     "week_summary": "Week {week}, {companyName}: sales {sales} cr, goods bought {inputs} cr, upkeep {upkeep} cr, interest {interest} cr, net {net} cr.\nCash is {cash} cr ({cashChange} this week). Net worth is {netWorth} cr ({netWorthChange} this week).",
+    "solvency": {
+      "overdraft_covered": "{companyName} was out of cash. The bank covered {amount} cr and added it to the debt, now {debt} cr.",
+      "bank_warning": "Bank warning: {companyName} owes {debt} cr, more than {maxShare}% of the {value} cr it owns. If that is still so at the end of week {deadline}, the bank takes the company's cash, then its worlds.",
+      "cash_taken": "The bank took {amount} cr of {companyName}'s cash for its debt, now {debt} cr.",
+      "world_seized": "The bank seized {worldName} from {companyName}. {credited} cr came off the debt, now {debt} cr.",
+      "world_seized_surplus": "The bank seized {worldName} from {companyName}. That paid off the last {credited} cr owed, and {companyName} got {surplus} cr back.",
+      "company_dissolved": "{companyName} has no worlds left and can't pay what it owes. The bank dissolved it and wrote off {writtenOff} cr. You keep your ship, your own credits and everything in your hold."
+    },
     "alerts": {
       "low_cash": "Cash is low: {companyName} has {cash} cr, less than {days} days of upkeep at {upkeep} cr a day.",
       "market_full": "{worldName} is full of {goods}. Production has been reduced.",
@@ -502,6 +514,9 @@
       "interest_rate": "Weekly Interest Rate:",
       "weekly_interest": "Interest per Week:",
       "help": "The bank lends up to {limitShare}% of what your worlds, their buildings and your stock are worth. Cash doesn't count. Interest is taken at the end of each week, and the rate rises as you owe more.",
+      "debt_share": "Owed, of All It Owns:",
+      "debt_share_help": "Above {maxShare}% of all it owns, cash included, the bank warns the company for {warningWeeks} weeks, then takes its cash and its worlds. Cash below zero becomes debt at the end of each week.",
+      "bank_warning": "The bank has warned this company. Get the debt within {maxShare}% of all it owns by the week's end in {weeksLeft} week(s), or the bank takes its cash, then its worlds.",
       "borrow_amount": "Borrow:",
       "borrow_action": "Borrow",
       "repay_amount": "Repay:",

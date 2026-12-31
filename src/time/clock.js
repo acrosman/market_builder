@@ -21,6 +21,7 @@ const {
 // Called through the module object so tests can observe the cycle with jest.spyOn.
 const dailyCycle = require('./dailyCycle');
 const { ALERT_TYPES } = require('../economy/companyReports');
+const { SOLVENCY_EVENTS } = require('../solvency');
 
 /**
  * Games whose clock is advancing right now; the re-entrancy guard.
@@ -60,11 +61,29 @@ function stopOnAlert(type) {
 }
 
 /**
- * What stops "until something happens", checked in order after each day. Later milestones add theirs: a seizure
- * (M3.2), a rival acquisition (M4.1). Each `test` receives that day's `{ notices, days }`.
+ * A stop condition for something the bank did about one of the player's companies (src/solvency.js, M3.2).
+ * @param {string} type - One of SOLVENCY_EVENTS, also the stop reason.
+ * @returns {{reason: string, test: Function}} The condition.
+ * @example
+ * stopOnSolvency('world_seized');
+ */
+function stopOnSolvency(type) {
+  return {
+    reason: type,
+    test: (step) => step.days.some((report) => (report.solvency || []).some((event) => event.isPlayer && event.type === type))
+  };
+}
+
+/**
+ * What stops "until something happens", checked in order after each day, the gravest first. Later milestones add
+ * theirs: a rival acquisition (M4.1). Each `test` receives that day's `{ notices, days }`.
  * @type {ReadonlyArray<{reason: string, test: Function}>}
  */
 const STOP_CONDITIONS = Object.freeze([
+  stopOnSolvency(SOLVENCY_EVENTS.DISSOLVED),
+  stopOnSolvency(SOLVENCY_EVENTS.WORLD_SEIZED),
+  stopOnSolvency(SOLVENCY_EVENTS.CASH_TAKEN),
+  stopOnSolvency(SOLVENCY_EVENTS.WARNING),
   {
     reason: 'construction_complete',
     test: (step) => step.notices.some((notice) => notice.type === NOTICE_TYPES.CONSTRUCTION_COMPLETE)

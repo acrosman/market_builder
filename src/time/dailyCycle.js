@@ -13,6 +13,7 @@
 const { getCalendarTuning, weekOfDay, dayOfWeek, isLastDayOfWeek } = require('./calendar');
 const { runWorldsStep, runMoneyGrowthStep, runRecirculationStep, runInterestStep } = require('../economy/dailyEconomy');
 const { runPriceIndexStep } = require('../economy/priceIndex');
+const { runSolvencyStep } = require('../solvency');
 const { runSummariesStep } = require('../economy/companyReports');
 
 /**
@@ -33,8 +34,8 @@ const DAILY_STEPS = Object.freeze([
   { name: 'values', run: ({ game, report }) => { if (report.weekEnded) game.updateWorldValues(); } },
   // Weekly interest on company credit lines (M1.9, src/bank.js).
   { name: 'interest', run: runInterestStep },
-  // M3.2: solvency checks and seizure.
-  { name: 'solvency', run: () => {} },
+  // Each week, overdrafts become debt, and companies that owe too much are warned, then lose worlds (M3.2, src/solvency.js).
+  { name: 'solvency', run: runSolvencyStep },
   // M4.1: rival companies decide and place orders.
   { name: 'rivals', run: () => {} },
   // M4.2: leaderboard of net worth by company.
@@ -50,7 +51,7 @@ const DAILY_STEPS = Object.freeze([
  * @param {ReadonlyArray<{name: string, run: Function}>} [steps=DAILY_STEPS] - Steps to run, in order.
  * @returns {{day: number, dayOfWeek: number, week: number, weekEnded: boolean, events: Object[]}} The day's
  *   report, plus whatever the steps add (`worlds`, `player`, `growth`, `recirculation`, `interest`; see
- *   `src/economy/dailyEconomy.js`; `alerts`, `weekly`: `src/economy/companyReports.js`).
+ *   `src/economy/dailyEconomy.js`; `solvency`: `src/solvency.js`; `alerts`, `weekly`: `src/economy/companyReports.js`).
  * @example
  * const report = runDailyCycle(game, 3);
  * // { day: 3, dayOfWeek: 3, week: 1, weekEnded: false, events: [], worlds: [...], player: {...}, ... }

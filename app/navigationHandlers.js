@@ -16,6 +16,7 @@
   let _openBuildingsModal;
   let _openBuyWorldModal;
   let _openStockModal;
+  let _refreshCompanyManagementButtons;
 
   // True while an action (jump, jump sequence, dock, land, take off, wait) is in flight. Buttons
   // rendered during it stay disabled, so a re-render mid-sequence can't re-enable them.
@@ -48,6 +49,7 @@
    * @param {Function} context.openBuildingsModal - Open the buildings modal for an object.
    * @param {Function} context.openBuyWorldModal - Open the purchase window for the world the ship is at (M3.1).
    * @param {Function} [context.openStockModal] - Open the company stock modal for an object (M2.2).
+   * @param {Function} [context.refreshCompanyManagementButtons] - Rebuild the companies' buttons (M3.2).
    */
   function init(context) {
     _api = context.api;
@@ -63,6 +65,7 @@
     _openBuildingsModal = context.openBuildingsModal;
     _openBuyWorldModal = context.openBuyWorldModal;
     _openStockModal = context.openStockModal;
+    _refreshCompanyManagementButtons = context.refreshCompanyManagementButtons || (() => {});
     _busy = false;
     _pendingJumpResolve = null;
 
@@ -180,8 +183,31 @@
         showWarnings();
       }
       (day?.weekly || []).forEach(_showWeek);
+      _showSolvency(day?.solvency);
     });
     showWarnings();
+  }
+
+  /**
+   * Show what the bank did about the player's companies at a week's end (M3.2): overdrafts covered, warnings, seizures. A
+   * dissolved company's button goes away.
+   * @param {Object[]} [events=[]] - `solvency` from a day's report.
+   * @returns {void}
+   * @example
+   * _showSolvency(day.solvency);
+   */
+  function _showSolvency(events = []) {
+    const own = events.filter(({ isPlayer }) => isPlayer);
+    own.forEach((event) => {
+      const amounts = Object.fromEntries(['amount', 'debt', 'value', 'credited', 'surplus', 'writtenOff']
+        .filter(key => Number.isFinite(event[key]))
+        .map(key => [key, event[key].toLocaleString()]));
+      const key = event.type === 'world_seized' && event.surplus > 0 ? 'world_seized_surplus' : event.type;
+      _addMessage(`message:time.solvency.${key}`, { ...event, ...amounts });
+    });
+    if (own.some(({ type }) => type === 'company_dissolved')) {
+      _refreshCompanyManagementButtons();
+    }
   }
 
   /**

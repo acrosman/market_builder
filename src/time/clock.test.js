@@ -1,5 +1,6 @@
 const dailyCycle = require('./dailyCycle');
 const { STOP_REASONS, STOP_CONDITIONS, NOTICE_TYPES } = require('./clock');
+const { SOLVENCY_EVENTS } = require('../solvency');
 const { getSaveData, loadGame } = require('../persistence');
 const { getGameMessages } = require('../gameMessages');
 const { createTestGame, TEST_DATA_DIRECTORY } = require('../testFixtures');
@@ -274,7 +275,10 @@ describe('clock', () => {
       const messages = getGameMessages(TEST_DATA_DIRECTORY, 'time');
       STOP_REASONS.forEach((reason) => expect(typeof messages.stop_reasons[reason]).toBe('string'));
       Object.values(NOTICE_TYPES).forEach((type) => expect(typeof messages.notices[type]).toBe('string'));
+      [...Object.values(SOLVENCY_EVENTS), 'world_seized_surplus']
+        .forEach((type) => expect(typeof messages.solvency[type]).toBe('string'));
       expect(STOP_CONDITIONS.map((condition) => condition.reason)).toEqual([
+        'company_dissolved', 'world_seized', 'cash_taken', 'bank_warning',
         'construction_complete', 'low_cash', 'cash_reserve', 'market_full', 'week_end']);
     });
   });

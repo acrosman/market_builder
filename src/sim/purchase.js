@@ -32,7 +32,7 @@ function createBuyer(scenario, className) {
   }
 
   const beforeDay = (day) => {
-    if (purchase) return;
+    if (purchase || !game.findCorporation(company.name)) return; // the bank may have dissolved it (M3.2)
     const player = game.getPlayer();
     const { price } = quoteWorld(game, company, world, player);
     // Material prices move as the builds buy them, so allow a tenth more than each costs alone.
