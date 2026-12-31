@@ -63,6 +63,7 @@ function describeOptions(options) {
     `builds ${builds.length > 0 ? builds.join(', ') : 'none'}`,
     `holds ${holds.length > 0 ? holds.join(', ') : 'none'}`,
     ...(options.borrow ? [`borrow ${options.borrow}`] : []),
+    ...(options.buy ? [`buy ${options.buy}`] : []),
     `overrides ${overrides.length > 0 ? overrides.join(', ') : 'none'}`
   ].join(' | ');
 }
@@ -108,6 +109,14 @@ function formatReport(result) {
     summary.worlds.map((row) => [row.worldName, row.owner, row.revenue, row.upkeep, row.inputs ?? 0, row.net, row.dailyNet,
       row.growth, formatRange(row.walletRange)])
   ).map((line) => `  ${line}`));
+
+  if (result.options.buy) {
+    const { purchase } = summary;
+    lines.push('', `World bought (M3.1): ${purchase
+      ? `${purchase.worldName} on day ${purchase.day} for ${formatNumber(purchase.price)}, buildings ${formatNumber(purchase.buildCost)}, ${
+        formatNumber(purchase.borrowed)} borrowed`
+      : 'none, the company could never pay for it'}`);
+  }
 
   lines.push('', 'Prices (unit buy price)');
   lines.push(...table(

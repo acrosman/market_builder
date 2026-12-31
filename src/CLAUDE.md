@@ -95,7 +95,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - **Fighters**: Integer count stored directly, starts at 0, modified via `addFighters()`
   - **Market/Shipyard State**: Objects tracking inventory, prices, construction queues when capability enabled
   - **Productivity Modifiers**: 0-10 ratings for `metal`, `food`, `chemicals`, `energy` - modify production building effectiveness
-  - Methods: `getMarketStock()`, `adjustMarketStock()`, `getShieldStrength()`, `getCannonStrength()`, `addFighters()`, `updatePopulation()`, `calculateValue()`, `getBuildingSlots()`, `describeBuildings()`, `describeConstruction()`, `onTick(data)` (automatic time-based updates)
+  - Methods: `getMarketStock()`, `adjustMarketStock()`, `getShieldStrength()`, `getCannonStrength()`, `addFighters()`, `updatePopulation()`, `setValue()`, `getBuildingSlots()`, `describeBuildings()`, `describeConstruction()`, `onTick(data)` (automatic time-based updates)
   - **Construction rules live in `src/construction.js`**, not here (D-73)
   - **Wallet**: `wallet` holds the population's money (a money holder: `getBalance()`)
   - **Retail day (M2.4, D-119):** `getRetailDay()` / `setRetailDay()` hold the last day's retail at a company world
@@ -178,6 +178,23 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - **Every build is confirmed (#70, D-139):** the interface shows the quote and builds with the total the player
     agreed to. It is priced again; if it now costs more, nothing is bought and `priceRisen` and the new `quote` come
     back. `buildBuildingAtCurrentObject(game, type, product)` is the step under it, without that check
+
+- **src/worldValue.js** - What a world is worth (M3.1, D-157 to D-163): `earningsShare` × `earningsDays` × what the class's
+  `worldValue.chains` would net a day, at least its building slots. `updateWorldValues(game)` stores it as `world.value` when a
+  game starts and at each week's end (the `values` daily step); read `world.value`, never appraise on the spot
+  - Each class is run once, at usual prices (`classNet()`, on `settledNet()`), shared by every game; `classEarnings()` then
+    moves each good's part with its galaxy price. A rerun every week took seconds per harness run
+  - `world.value` leaves out buildings: add `createBuildingPricer(game)` for the whole
+
+- **src/ownership.js** - `transferWorld(game, world, company|null)` is the only way a world changes hands (M3.1): it keeps the
+  world's owner name and the companies' lists in step and moves stock; buildings stay and run for the new owner. It moves no
+  money. `isUnowned(world)`: for sale (D-159)
+
+- **src/acquisition.js** - Buying worlds (M3.1): `askingPrice()`, `quoteWorld()` and `purchaseWorld()` for any company;
+  `getWorldOffer(game)` and `buyWorldAtCurrentObject(game, { worldId, agreedPrice, agreedLoan })` for the player, whose ship
+  must be there (D-137). Paid from company cash, then the player's credits, then a loan that counts the world itself as
+  collateral (D-160, `extraCollateral` in src/bank.js). The world's people are paid, or the galaxy where nobody lives. The
+  price is value plus buildings, so buying leaves net worth unchanged
 
 - **src/companyWorlds.js** - `getCompanyWorlds(game, company)`: the company window's Worlds tab (D-138), view only:
   each world's system, value (finished buildings included), building slots and `distanceTicks` from the ship (0 in its system, null with no route).
@@ -442,7 +459,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - `scenario.js`: `createScenario()` builds a started game like the setup screens do: galaxy `default`
     (internals), `small` (the three-world test universe) or counts; tuning overrides by dotted path
     (`applyOverrides()`, on a copy); extra worlds by class handed to the company (`grantWorld()`, harness
-    only, D-81: the game gets more worlds only by acquisition, M3.1); buildings queued on the home world or
+    only, D-81: the game gets more worlds only by buying them, M3.1); buildings queued on the home world or
     an extra world before day 1, paid by the company
   - `checks.js`: after every day, money conserved, whole balances (only companies below zero), finite
     non-negative stock, company stock whole, non-negative and within storage (M2.2), galaxy price levels within bounds (M2.5), and each company's cash
@@ -452,12 +469,12 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     goods and scenario products, galaxy price levels that moved (M2.5), money by kind of holder, the money supply. `report.js` prints it as text. Nets
     subtract factory `inputs` (M2.3); own supply moves no money, so in a chain read the world's net.
     `--build Factory:recipe` builds a Factory set to a recipe. `--borrow N` borrows before the builds are paid (M1.9);
-    the summary's `credit` has each company's debt and interest, which the building and world nets leave out
+    `--buy Class` (`purchase.js`, M3.1) buys a world on the first day the company can pay for it and its `--build @Class`; the summary's `purchase` says when and for how much. The summary's `credit` has each company's debt and interest, which the building and world nets leave out
   - `chains.js` (M2.7): `CHAINS`, the chain matrix, and `runChains(options, names)`: each chain's cost, daily gain
     over the same game with nothing built, payback and world wallet change. `--chains` prints it, `--chain name`
     picks parts (run parts side by side; the whole matrix takes most of a minute). It reads the company's whole
     net, so own supply doesn't mislead it. Run it after changing anything that moves prices, demand, costs or
-    money; `chains.test.js` pins the M2 exit check (targets D-127, D-130). Keep full-galaxy runs in tests few:
+    money; `chainPayback.test.js` and `chainWallets.test.js` pin the M2 exit check, one long run to a file so Jest runs them side by side (targets D-127, D-130). Keep full-galaxy runs in tests few:
     they are about four times slower under Jest
   - `random.js`: a seeded `Math.random` swapped in for the length of a run (`withRandom()`), because the game
     draws from `Math.random` directly. Only the harness does this; the game's own seeded RNG comes in M4.1

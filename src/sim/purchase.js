@@ -1,0 +1,65 @@
+/**
+ * Buying a world during a harness run (M3.1), by the game's own rules (`purchaseWorld()`): on the first day the company's
+ * cash, the player's credits and the bank cover the price and every building waiting for the world, it buys, borrows
+ * what is missing for the buildings, and builds them. The harness has no ship, so nobody has to be there.
+ */
+const bank = require('../bank');
+const { quoteWorld, purchaseWorld } = require('../acquisition');
+const { companyCashReserve } = require('../economy/factoryTuning');
+const { isUnowned } = require('../ownership');
+const { estimateBuildCost, placeBuilds } = require('./scenario');
+
+/**
+ * Set up the purchase a run is to make.
+ * @param {Object} scenario - From `createScenario()`; what is built is added to its `buildings`.
+ * @param {string|null} className - Class of the world to buy, or null for none.
+ * @returns {{beforeDay: Function, getPurchase: Function}} `beforeDay(day)` buys when it can; `getPurchase()` is
+ *   `{ day, worldName, price, buildCost, borrowed }`, or null while nothing was bought.
+ * @throws {Error} When the galaxy has no unowned world of the class.
+ * @example
+ * const buyer = createBuyer(scenario, 'Earth-like');
+ * buyer.beforeDay(1);
+ */
+function createBuyer(scenario, className) {
+  const { game, company, homeWorld, waiting } = scenario;
+  let purchase = null;
+  if (!className) {
+    return { beforeDay: () => {}, getPurchase: () => null };
+  }
+  const world = game.getUniverse().stellarObjects.find((candidate) => candidate.className === className && isUnowned(candidate));
+  if (!world) {
+    throw new Error(`No unowned ${className} to buy in this galaxy`);
+  }
+
+  const beforeDay = (day) => {
+    if (purchase) return;
+    const player = game.getPlayer();
+    const { price } = quoteWorld(game, company, world, player);
+    // Material prices move as the builds buy them, so allow a tenth more than each costs alone.
+    const buildCost = Math.ceil(waiting.reduce((sum, { type }) => sum + estimateBuildCost(game, world, type), 0) * 1.1);
+    const reserve = companyCashReserve(company, game.getInternals());
+    const { available } = bank.describeCredit(game, company, price);
+    const funds = Math.max(0, company.getBalance()) + player.getBalance() + available;
+    if (funds < price + buildCost + reserve) return;
+
+    const debtBefore = company.getOutstandingDebt();
+    const result = purchaseWorld(game, company, world, player);
+    if (!result.success) return;
+    const missing = buildCost + reserve - company.getBalance();
+    if (missing > 0) {
+      bank.borrow(game, company, Math.min(missing, bank.describeCredit(game, company).available));
+    }
+    const placed = placeBuilds(game, company, homeWorld, waiting, new Map([[className, world]]));
+    scenario.buildings.push(...placed.map((entry) => ({ ...entry, granted: false })));
+    purchase = {
+      day,
+      worldName: world.name,
+      price,
+      buildCost: placed.reduce((sum, { cost }) => sum + cost, 0),
+      borrowed: company.getOutstandingDebt() - debtBefore
+    };
+  };
+  return { beforeDay, getPurchase: () => purchase };
+}
+
+module.exports = { createBuyer };

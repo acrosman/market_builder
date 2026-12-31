@@ -62,9 +62,8 @@ describe('Game Module', () => {
           location: 0,
           value: 0,
           owner: 'Independent',
-          calculateValue: function (_baseValues) {
-            this.value = 10000;
-            return this.value;
+          setValue: function (credits) {
+            this.value = credits;
           },
           setOwner: function (ownerName) {
             this.owner = ownerName || 'Independent';
@@ -80,9 +79,8 @@ describe('Game Module', () => {
           location: 1,
           value: 0,
           owner: 'Independent',
-          calculateValue: function (_baseValues) {
-            this.value = 5000;
-            return this.value;
+          setValue: function (credits) {
+            this.value = credits;
           },
           setOwner: function (ownerName) {
             this.owner = ownerName || 'Independent';
@@ -98,9 +96,8 @@ describe('Game Module', () => {
           location: 2,
           value: 0,
           owner: 'Independent',
-          calculateValue: function (_baseValues) {
-            this.value = 15000;
-            return this.value;
+          setValue: function (credits) {
+            this.value = credits;
           },
           setOwner: function (ownerName) {
             this.owner = ownerName || 'Independent';
@@ -243,9 +240,8 @@ describe('Game Module', () => {
             location: 1,
             value: 0,
             owner: 'Independent',
-            calculateValue: function (_baseValues) {
-              this.value = 10000;
-              return this.value;
+            setValue: function (credits) {
+              this.value = credits;
             },
             setOwner: function (ownerName) {
               this.owner = ownerName || 'Independent';
@@ -275,6 +271,7 @@ describe('Game Module', () => {
       const listed = mockUniverse.stellarObjects[1];
       expect(state.objects).toEqual([{
         ...listed,
+        forSale: true,
         buildingSummary: [],
         constructionSummary: [],
         buildingSlots: { used: 0, limit: listed.buildingLimit || 0 }

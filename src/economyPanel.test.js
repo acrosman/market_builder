@@ -11,6 +11,8 @@ describe('economyPanel (M1.10, D-146)', () => {
   test('lists only worlds in explored systems, nearest first, and grows as the player explores', () => {
     const game = createTestGame();
     const { worlds, goods } = getEconomyOverview(game);
+    // Only a world nobody owns has a price (M3.1).
+    expect(worlds.map(({ isOwn, askingPrice }) => [isOwn, askingPrice > 0])).toEqual([[false, true], [true, false]]);
     expect(worlds.map(({ id, distanceTicks, isOwn }) => ({ id, distanceTicks, isOwn }))).toEqual([
       { id: 1, distanceTicks: 0, isOwn: false },
       { id: HOME, distanceTicks: 8, isOwn: true }

@@ -10,6 +10,9 @@
   const buildConfirmModal = typeof window !== 'undefined' && window.buildConfirmModal
     ? window.buildConfirmModal
     : require('./buildConfirmModal');
+  const buyWorldModal = typeof window !== 'undefined' && window.buyWorldModal
+    ? window.buyWorldModal
+    : require('./buyWorldModal');
   const tradeModal = typeof window !== 'undefined' && window.tradeModal
     ? window.tradeModal
     : require('./tradeModal');
@@ -61,6 +64,7 @@
     companyModal.init(modalContext);
     buildingsModal.init(modalContext);
     buildConfirmModal.init(modalContext);
+    buyWorldModal.init(modalContext);
     tradeModal.init(modalContext);
     stockModal.init(modalContext);
     economyModal.init(modalContext);
@@ -681,6 +685,7 @@
     openBuildingsModal: (stellarObject, buildableBuildings) =>
       buildingsModal.openBuildingsModal(stellarObject, buildableBuildings),
     openBuildConfirmModal: (request, onCancel) => buildConfirmModal.openBuildConfirmModal(request, onCancel),
+    openBuyWorldModal: () => buyWorldModal.openBuyWorldModal(),
     openUniverseMapModal,
     openJumpPlanner,
     renderUniverseMap,

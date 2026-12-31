@@ -4,6 +4,8 @@
  * (D-148). A good's galaxy price (M2.5, D-154) is shown whatever is explored: it is one figure for the whole galaxy.
  * Every request about a world is checked here against the explored systems. Read only.
  */
+const { askingPrice } = require('./acquisition');
+const { isUnowned } = require('./ownership');
 const { pricingContext, unitPrice, toWholeCredits, marketRoom } = require('./pricing');
 const { dailyDemand, factoryDailyUse } = require('./economy/demand');
 const { estimateNewBuilding, estimateSwitch } = require('./economy/estimates');
@@ -39,7 +41,8 @@ function findExploredMarket(game, worldId) {
  * @param {Object} game - The game.
  * @param {Object} world - Stellar object.
  * @returns {{id: number, name: string, className: string, systemName: string, distanceTicks: (number|null),
- *   isOwn: boolean}} `distanceTicks` from the player's ship, null when no route reaches it.
+ *   isOwn: boolean, askingPrice: (number|null)}} `distanceTicks` from the player's ship, null when no route reaches it;
+ *   `askingPrice` null for a world that isn't for sale (M3.1).
  * @example
  * describeWorld(game, homeWorld).isOwn; // true
  */
@@ -51,7 +54,8 @@ function describeWorld(game, world) {
     className: world.className,
     systemName: universe.systems.find(system => system.id === world.location)?.name || String(world.location),
     distanceTicks: universe.findShortestPath(game.getPlayer().location, world.location)?.cost ?? null,
-    isOwn: Boolean(findControllingCorporation(world, game.getPlayer(), game.getCorporations()))
+    isOwn: Boolean(findControllingCorporation(world, game.getPlayer(), game.getCorporations())),
+    askingPrice: isUnowned(world) ? askingPrice(game, world) : null
   };
 }
 

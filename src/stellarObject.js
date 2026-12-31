@@ -30,7 +30,7 @@ class StellarObject {
     this.name = name;
     this.landedImage = ''; // Image shown when player is docked/landed
     this.owner = 'Independent'; // Corporation name or "Independent"
-    this.value = 0; // Calculated economic value
+    this.value = 0; // What the world is worth without its buildings; set by src/worldValue.js
     this.wallet = 0; // The population's money; endowed when a game starts, changed only by money.js
     this.dataDir = dataDir; // Store for later use
 
@@ -342,42 +342,23 @@ class StellarObject {
   }
 
   /**
-   * Calculate the economic value of this stellar object
-   * Does not include population - value is based on capabilities and infrastructure only
-   * @param {Object} baseValues - Base values for different property types
-   * @returns {number} The calculated value
+   * Set what the world itself is worth, without its buildings. `src/worldValue.js` works it out.
+   * @param {number} credits - Whole credits, 0 or more.
+   * @returns {void}
+   * @throws {TypeError} For any other value.
+   * @example
+   * world.setValue(48000);
    */
-  calculateValue(baseValues = {}) {
-    let value = 0;
-
-    // Base value from building credits
-    value += this.buildingCredits || 0;
-
-    // Add value from market capability
-    if (this.capabilities.market) {
-      value += baseValues.marketValue || 10000;
+  setValue(credits) {
+    if (!Number.isSafeInteger(credits) || credits < 0) {
+      throw new TypeError(`A world's value is whole credits, 0 or more, got ${credits}`);
     }
-
-    // Add value from shipyard capability
-    if (this.capabilities.shipyard) {
-      value += baseValues.shipyardValue || 15000;
-    }
-
-    // Add value from buildings capability
-    if (this.capabilities.buildings) {
-      value += baseValues.buildingValue || 5000;
-    }
-
-    // Add value from building limit
-    const buildingLimitValue = baseValues.buildingLimitValue || 500;
-    value += (this.buildingLimit || 0) * buildingLimitValue;
-
-    this.value = Math.round(value);
-    return this.value;
+    this.value = credits;
   }
 
   /**
-   * Set the owner of this stellar object
+   * Set the owner of this stellar object. Outside setup and renaming, change owners with `transferWorld()`
+   * (src/ownership.js), which keeps the companies' own lists in step.
    * @param {string} ownerName - Name of the owning corporation or "Independent"
    */
   setOwner(ownerName) {

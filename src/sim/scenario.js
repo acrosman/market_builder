@@ -10,7 +10,7 @@
  *
  * Extra worlds (D-81): a scenario may hand the company more worlds by class (for example a Metal World, to
  * measure a Mine) before day 1. This is a harness-only shortcut; in the game a company gets more worlds only by
- * acquiring them (M3.1).
+ * buying them, which `buy` does during the run (M3.1, src/sim/purchase.js).
  */
 
 const { Game } = require('../game');
@@ -21,6 +21,7 @@ const { loadContent } = require('../contentCache');
 const { constructBuilding, getBuildOptions } = require('../construction');
 const { createConstructionPayment } = require('../economy/companyFinance');
 const bank = require('../bank');
+const { transferWorld } = require('../ownership');
 const { createTestUniverse } = require('../testFixtures');
 
 const SETTINGS_DIRECTORY = 'data/default/en-us';
@@ -125,8 +126,7 @@ function grantWorld(game, company, className) {
   if (!world) {
     throw new Error(`No unowned ${className} with a market and room for buildings in this galaxy`);
   }
-  world.setOwner(company.name);
-  company.addStellarObject(world.id);
+  transferWorld(game, world, company);
   return world;
 }
 
@@ -180,13 +180,19 @@ function placeBuilds(game, company, homeWorld, builds, extraWorlds = new Map()) 
  * @param {{good: string, world?: string}[]} [options.holds=[]] - Goods the company holds from day 1 (M2.2,
  *   D-95), on the home world or on the extra world of the class named in `world`.
  * @param {number} [options.borrow=0] - Credits the company borrows before the builds are paid (M1.9).
- * @returns {{game: Game, company: Object, homeWorld: Object, extraWorlds: Object[], buildings: Object[]}} The
- *   scenario, where `buildings` lists every building's `{ worldId, buildingId, type, product, cost, granted }`.
+ * @param {string|null} [options.buy=null] - Class of a world the company buys during the run (M3.1). Builds naming that class
+ *   wait for it (`waiting`).
+ * @returns {{game: Game, company: Object, homeWorld: Object, extraWorlds: Object[], buildings: Object[],
+ *   waiting: Object[]}} The scenario, where `buildings` lists every building's `{ worldId, buildingId, type, product, cost, granted }`.
  * @example
  * const { game, homeWorld } = createScenario({ galaxy: 'small', builds: [{ type: 'Farm', product: 'cotton' }] });
  * createScenario({ worlds: ['Metal World'], builds: [{ type: 'Mine', world: 'Metal World' }] });
  */
-function createScenario({ galaxy = 'default', overrides = {}, worlds = [], builds = [], holds = [], borrow = 0 } = {}) {
+function createScenario({ galaxy = 'default', overrides = {}, worlds = [], builds = [], holds = [], borrow = 0, buy = null } = {}) {
+  if (buy && worlds.includes(buy)) {
+    throw new Error(`${buy} can't be both granted and bought: builds couldn't tell the two apart`);
+  }
+  const waiting = builds.filter(({ world }) => buy && world === buy);
   const internals = applyOverrides(loadInternals(), overrides);
   const settings = loadContent('game_settings', SETTINGS_DIRECTORY);
   const universe = buildUniverse(galaxy, internals, settings);
@@ -210,7 +216,7 @@ function createScenario({ galaxy = 'default', overrides = {}, worlds = [], build
       throw new Error(`Can't borrow ${borrow}: ${loan.reason}${loan.vars.available === undefined ? '' : ` (${loan.vars.available} available)`}`);
     }
   }
-  const placed = placeBuilds(game, company, homeWorld, builds, extraWorlds)
+  const placed = placeBuilds(game, company, homeWorld, builds.filter(build => !waiting.includes(build)), extraWorlds)
     .map((entry) => ({ ...entry, granted: false }));
   for (const { good, world: className } of holds) {
     const world = className ? extraWorlds.get(className) : homeWorld;
@@ -219,7 +225,7 @@ function createScenario({ galaxy = 'default', overrides = {}, worlds = [], build
     }
     company.setHeld(world.id, good, true);
   }
-  return { game, company, homeWorld, extraWorlds: [...extraWorlds.values()], buildings: [...granted, ...placed] };
+  return { game, company, homeWorld, extraWorlds: [...extraWorlds.values()], buildings: [...granted, ...placed], waiting };
 }
 
 module.exports = {

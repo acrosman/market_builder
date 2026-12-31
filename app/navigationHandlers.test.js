@@ -45,6 +45,7 @@ describe('navigationHandlers', () => {
       closeModal: jest.fn(),
       openTradeModal: jest.fn(),
       openBuildingsModal: jest.fn(),
+      openBuyWorldModal: jest.fn(),
       openStockModal: jest.fn()
     };
 
@@ -470,6 +471,21 @@ describe('navigationHandlers', () => {
       };
       await navigationHandlers.updateAvailableActions(state, []);
       expect(document.querySelector('#local-buttons [data-action="company-stock"]')).toBeNull();
+    });
+
+    test('a world nobody owns can be bought while the ship is there (M3.1)', async () => {
+      const objects = [{ id: 10, type: 'Planet', name: 'New Terra', capabilities: { market: true }, forSale: true }];
+      await navigationHandlers.updateAvailableActions(
+        { ...baseLocationState, playerState: { dockedAt: null, landedOn: 10 }, objects });
+      const button = document.querySelector('#local-buttons [data-action="buy-world"]');
+      expect(button.textContent).toBe('Buy This World');
+      button.click();
+      expect(mockContext.openBuyWorldModal).toHaveBeenCalledTimes(1);
+
+      for (const [playerState, forSale] of [[{ dockedAt: null, landedOn: null }, true], [{ dockedAt: null, landedOn: 10 }, false]]) {
+        await navigationHandlers.updateAvailableActions({ ...baseLocationState, playerState, objects: [{ ...objects[0], forSale }] });
+        expect(document.querySelector('#local-buttons [data-action="buy-world"]')).toBeNull();
+      }
     });
 
     test('clears previous buttons before rendering new ones', async () => {

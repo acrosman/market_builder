@@ -5,8 +5,8 @@ const priceChart = require('./priceChart');
 const { setupModalDom, createModalTestContext, createMessageResolver, createAppFileFetch } = require('./testFixtures');
 
 describe('economyModal (M1.10, D-146)', () => {
-  const home = { id: 3, name: 'Vivant', className: 'Farm World', systemName: 'Alpha', distanceTicks: 33, isOwn: true };
-  const terra = { id: 1, name: 'Terra', className: 'Earth-Like', systemName: 'Sol', distanceTicks: 0, isOwn: false };
+  const home = { id: 3, name: 'Vivant', className: 'Farm World', systemName: 'Alpha', distanceTicks: 33, isOwn: true, askingPrice: null };
+  const terra = { id: 1, name: 'Terra', className: 'Earth-Like', systemName: 'Sol', distanceTicks: 0, isOwn: false, askingPrice: 46500 };
   const wheat = { goodName: 'wheat', label: 'Wheat', buyPrice: 4, sellPrice: 3, stock: 1200, idealStock: 400, peopleUse: 0, factoryUse: 24, full: true };
   const bread = { ...wheat, goodName: 'bread', label: 'Bread', buyPrice: 30, sellPrice: 24, stock: 50, idealStock: 580, peopleUse: 58, factoryUse: 0, full: false };
   const rising = { price: 8.3, usual: 8, changePercent: 4, trend: 'rising', history: [8, 8.1, 8.3] };
@@ -63,6 +63,15 @@ describe('economyModal (M1.10, D-146)', () => {
     delete window.gameHelpers;
     delete window.buildingEstimate;
     delete window.priceChart;
+  });
+
+  test('says what a world costs when it is for sale (M3.1)', async () => {
+    await modalManager.openEconomyModal();
+    const price = document.getElementById('economy-world-price');
+    expect(price.textContent).toBe('For sale at 46,500 cr. Your ship has to be there to buy it.');
+    await pick('economy-world-select', '3');
+    expect(price.classList.contains('hidden')).toBe(true);
+    expect(messages.missingKeys).toEqual([]);
   });
 
   test('opens on the nearest world with its market, and lists every world and good to pick', async () => {

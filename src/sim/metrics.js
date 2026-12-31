@@ -93,7 +93,6 @@ function createTracker(scenario) {
     ...Object.keys(getDemandTuning(game.getInternals()).basket),
     ...scenario.buildings.map((entry) => entry.product).filter(Boolean)
   ])];
-  const buildingCost = new Map(scenario.buildings.map((entry) => [`${entry.worldId}:${entry.buildingId}`, entry]));
   const buildings = new Map();
   const worlds = new Map();
   const money = {};
@@ -224,12 +223,14 @@ function createTracker(scenario) {
    */
   const summarize = () => {
     const copiesSeen = new Map();
+    // Read at the end: a world bought during the run adds its buildings then (M3.1).
+    const costs = new Map(scenario.buildings.map((entry) => [`${entry.worldId}:${entry.buildingId}`, entry]));
     const buildingRows = [...buildings.values()]
       .sort((a, b) => a.worldId - b.worldId || a.buildingId - b.buildingId)
       .map((record) => {
         const copyKey = `${record.worldId}:${record.type}`;
         copiesSeen.set(copyKey, (copiesSeen.get(copyKey) || 0) + 1);
-        const placed = buildingCost.get(`${record.worldId}:${record.buildingId}`);
+        const placed = costs.get(`${record.worldId}:${record.buildingId}`);
         const dailyNet = mean(record.nets);
         const cost = placed?.cost ?? null;
         return {

@@ -8,6 +8,7 @@
 const { createLogger } = require('./logger');
 const { REASONS } = require('./economy/money');
 const { grantBuilding } = require('./construction');
+const { transferWorld } = require('./ownership');
 
 const logger = createLogger('StartingPackage');
 
@@ -88,8 +89,7 @@ function applyStartingPackage(game, corporation) {
     return { homeWorld: null, buildings: [], companyCash };
   }
 
-  homeWorld.setOwner(corporation.name);
-  corporation.addStellarObject(homeWorld.id);
+  transferWorld(game, homeWorld, corporation);
   corporation.setHomeWorldId(homeWorld.id);
 
   const buildingsData = game.getBuildingsData();

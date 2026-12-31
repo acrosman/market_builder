@@ -173,6 +173,12 @@
     if (!state || worldSelect.value !== asked) return;
     document.getElementById('economy-world-details').textContent =
       await _ctx.resolveMessageText('economy.world_details', state.world);
+    const priceLine = document.getElementById('economy-world-price');
+    const forSale = Number.isFinite(state.world.askingPrice);
+    priceLine.textContent = forSale
+      ? await _ctx.resolveMessageText('economy.asking_price', { price: state.world.askingPrice.toLocaleString() })
+      : '';
+    priceLine.classList.toggle('hidden', !forSale);
     await fillTable('economy-world-goods', state.goods.map(good => ({ name: good.label, good })));
 
     const buildingSelect = document.getElementById('economy-building-select');

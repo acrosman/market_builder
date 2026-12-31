@@ -64,6 +64,40 @@ function resetWallet(world, level, ctx) {
 }
 
 /**
+ * Run a private world until its market settles, then average what its company nets a day: sales less upkeep and goods
+ * bought. The wallet is put back to its starting level and each Factory keeps its experience every day. Changes `world`
+ * and nothing else, so pass a copy or a world made for the purpose.
+ * @param {Object} world - The private world, its wallet at the level to hold.
+ * @param {Object} content - `{ goodsData, buildingsData, recipes, internals }`.
+ * @param {Corporation} company - A private company to run it; it is given ample credits.
+ * @param {Function} [afterDay] - `(summary, measured) => goodsData|undefined`, called after each day: goods with the next
+ *   day's prices, for a caller whose prices move. `measured` says whether the day counts toward the average.
+ * @returns {number} Credits a day, unrounded.
+ * @example
+ * settledNet(copy, { goodsData, buildingsData, recipes, internals }, new Corporation('Copy', ''));
+ */
+function settledNet(world, content, company, afterDay) {
+  const ctx = { ...content, money: new Money(), galaxy: new Reserve('galaxy'), company };
+  ctx.money.endow(ctx.galaxy, AMPLE_CREDITS, REASONS.OPENING_BALANCE);
+  ctx.money.endow(ctx.company, AMPLE_CREDITS, REASONS.OPENING_BALANCE);
+  const wallet = world.getBalance();
+  const experience = world.buildings.list().map(({ id, experienceDays = 0, switchedFrom = null }) =>
+    ({ id, experienceDays, switchedFrom }));
+
+  let total = 0;
+  for (let day = 1; day <= SETTLE_DAYS + MEASURE_DAYS; day++) {
+    const summary = world.runDay(ctx);
+    if (day > SETTLE_DAYS) {
+      total += summary.revenue - summary.upkeep - summary.inputs;
+    }
+    resetWallet(world, wallet, ctx);
+    ctx.goodsData = afterDay?.(summary, day > SETTLE_DAYS) || ctx.goodsData;
+    experience.forEach(({ id, ...saved }) => world.buildings.setExperience(id, saved));
+  }
+  return total / MEASURE_DAYS;
+}
+
+/**
  * A company's net a day at a world once the market has settled: sales less upkeep and goods bought.
  * @param {Object} game - The game, read only.
  * @param {Object} world - The world, read only.
@@ -81,33 +115,12 @@ function settledWorldNet(game, world, company, change = () => {}) {
   const flows = prices.getFlows();
   const offMap = offMapSupply(game.getUniverse().stellarObjects, goodsData, game.getRecipes(),
     game.getInternals());
-  const ctx = {
-    money: new Money(),
-    galaxy: new Reserve('galaxy'),
-    company: Corporation.fromJSON(company.toJSON()),
-    goodsData,
-    buildingsData: game.getBuildingsData(),
-    recipes: game.getRecipes(),
-    internals: game.getInternals()
-  };
-  ctx.money.endow(ctx.galaxy, AMPLE_CREDITS, REASONS.OPENING_BALANCE);
-  ctx.money.endow(ctx.company, AMPLE_CREDITS, REASONS.OPENING_BALANCE);
-  const wallet = copy.getBalance();
-  const experience = copy.buildings.list().map(({ id, experienceDays = 0, switchedFrom = null }) =>
-    ({ id, experienceDays, switchedFrom }));
-
-  let total = 0;
-  for (let day = 1; day <= SETTLE_DAYS + MEASURE_DAYS; day++) {
-    const summary = copy.runDay(ctx);
-    if (day > SETTLE_DAYS) {
-      total += summary.revenue - summary.upkeep - summary.inputs;
-    }
-    resetWallet(copy, wallet, ctx);
-    prices.advance({ offMap, flows: { ...flows, [world.id]: worldFlows(summary) }, internals: ctx.internals });
-    ctx.goodsData = prices.applyTo(goodsData);
-    experience.forEach(({ id, ...saved }) => copy.buildings.setExperience(id, saved));
-  }
-  return total / MEASURE_DAYS;
+  const internals = game.getInternals();
+  const content = { goodsData, buildingsData: game.getBuildingsData(), recipes: game.getRecipes(), internals };
+  return settledNet(copy, content, Corporation.fromJSON(company.toJSON()), (summary) => {
+    prices.advance({ offMap, flows: { ...flows, [world.id]: worldFlows(summary) }, internals });
+    return prices.applyTo(goodsData);
+  });
 }
 
 /**
@@ -148,6 +161,7 @@ function estimateSwitch(game, world, company, buildingId, product) {
 module.exports = {
   SETTLE_DAYS,
   MEASURE_DAYS,
+  settledNet,
   settledWorldNet,
   estimateNewBuilding,
   estimateSwitch
