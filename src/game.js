@@ -18,6 +18,8 @@ const { openBooks } = require('./economy/openBooks');
 const { createStockPricer } = require('./economy/companyStock');
 const { createBuildingPricer } = require('./companyValue');
 const { getHomeWorldSummary } = require('./companyWorlds');
+const { updateWorldValues } = require('./worldValue');
+const { isForSale } = require('./ownership');
 const { openLedgers } = require('./economy/companyReports');
 
 const logger = createLogger('Game');
@@ -491,9 +493,6 @@ class Game {
     this.addCorporation(playerCorp);
     player.corporation = playerCorp;
 
-    // Initialize stellar object values and ownership
-    this.initializeStellarObjects();
-
     // Starting cash, and a home Farm World outside the starting system with its Farm built
     applyStartingPackage(this, playerCorp);
 
@@ -508,6 +507,9 @@ class Game {
 
     // Initialize market prices and quantities
     this.getMarket().initializeMarkets();
+
+    // What every world is worth, now its people have moved in
+    this.updateWorldValues();
 
     // Mark starting system as explored
     this.addExploredSystem(player.location);
@@ -534,31 +536,13 @@ class Game {
   }
 
   /**
-   * Initialize stellar object values and ownership.
+   * Work out what every world is worth at today's galaxy prices (M3.1, D-162). See `src/worldValue.js`.
    * @returns {void}
    * @example
-   * game.initializeStellarObjects();
+   * game.updateWorldValues();
    */
-  initializeStellarObjects() {
-    // Base values for calculating stellar object worth
-    // Note: Population is NOT included in value calculation
-    const baseValues = {
-      marketValue: 10000,        // Base value for having a market
-      shipyardValue: 15000,      // Base value for having a shipyard
-      buildingValue: 5000,       // Base value for having buildings
-      defenseValue: 1000,        // Value per defense unit (shields, cannons)
-      buildingLimitValue: 500    // Value per building slot
-    };
-
-    // Calculate value for each stellar object
-    this.getUniverse().stellarObjects.forEach(obj => {
-      // Calculate the object's value
-      obj.value = obj.calculateValue(baseValues);
-
-      // Set initial ownership - all objects start as Independent
-      // Players can acquire them through gameplay
-      obj.setOwner('Independent');
-    });
+  updateWorldValues() {
+    updateWorldValues(this);
   }
 
   /**
@@ -630,7 +614,8 @@ class Game {
         constructionSummary: typeof obj.describeConstruction === 'function'
           ? obj.describeConstruction(buildingsData, goodsData) : [],
         buildingSlots: typeof obj.getBuildingSlots === 'function'
-          ? obj.getBuildingSlots() : { used: 0, limit: obj.buildingLimit || 0 }
+          ? obj.getBuildingSlots() : { used: 0, limit: obj.buildingLimit || 0 },
+        forSale: isForSale(obj)
       }));
 
     return {

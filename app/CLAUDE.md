@@ -11,7 +11,7 @@ All interface code lives in this directory tree.
   - Static labels in `game.html` use `data-message`, filled at startup; the clock shows the day of the
     week, the week and the tick of the day, counted from 1
   - Console for messages (uses template system)
-  - Modals: player status, corporation status, jump planner, universe map (in `modalManager.js`); company management (`companyModal.js`, its Dashboard tab in `companyDashboard.js`); world economy (`economyModal.js`, M1.10); build menu (`buildingsModal.js`) and its confirmation (`buildConfirmModal.js`, M1.8); trade (`tradeModal.js`); company stock (`stockModal.js`, M2.2)
+  - Modals: player status, corporation status, jump planner, universe map (in `modalManager.js`); company management (`companyModal.js`, its Dashboard tab in `companyDashboard.js`); world economy (`economyModal.js`, M1.10); build menu (`buildingsModal.js`) and its confirmation (`buildConfirmModal.js`, M1.8); buying a world (`buyWorldModal.js`, M3.1); trade (`tradeModal.js`); company stock (`stockModal.js`, M2.2)
 - **images** - This is for universal game images, like the logo. These images cannot be overridden by the data directory content.
 
 ## Shared patterns
@@ -71,6 +71,9 @@ All interface code lives in this directory tree.
     (`construction.menu.benefits.retail`)
   - The day's console line is `time.day_summary_factories` (naming `inputs`) on days the company's factories
     bought inputs, `time.day_summary` otherwise
+- **Buying a world** (M3.1): a Buy This World button shows in port at a world with `forSale`. `buyWorldModal.js` shows
+  `get-world-offer` (price, who pays, the loan, cash and credit left) and sends the price and loan shown to `buy-world`; changed
+  terms come back for another look. The economy window's By World tab shows a world's `askingPrice` from anywhere
 - **Company stock** (M2.2, D-95 to D-98): an Owner Stockpile button sits next to Buildings at a world the company
   controls and opens `stockModal.js` (`modals/company-stock.html`, one `templates/stock-item.html` row per good).
   It shows what `get-company-stock` returns (storage, each good's stock, hold setting, company and own cargo, and

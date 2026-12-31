@@ -45,7 +45,9 @@ const REASONS = Object.freeze({
   RETAIL_SALE: 'retail_sale',
   RETAIL_STOCK: 'retail_stock',
   // M1.9: a week's interest on a company's credit line, paid to the bank (src/bank.js, D-140)
-  INTEREST: 'interest'
+  INTEREST: 'interest',
+  // M3.1: a company buys a world from the people who live there (src/acquisition.js)
+  WORLD_PURCHASE: 'world_purchase'
 });
 
 const KNOWN_REASONS = new Set(Object.values(REASONS));

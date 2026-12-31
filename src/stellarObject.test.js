@@ -482,52 +482,15 @@ describe('StellarObject', () => {
     });
   });
 
-  describe('calculateValue', () => {
-    test('should calculate basic value from properties', () => {
-      const obj = new StellarObject(
-        1,
-        'Planet',
-        'Earth-like',
-        5,
-        mockTypeDetails,
-        'Test Planet'
-      );
-
-      const value = obj.calculateValue();
-      expect(value).toBeGreaterThan(0);
-      expect(obj.value).toBe(value);
-    });
-
-    test('should include market value when capability enabled', () => {
-      const obj = new StellarObject(
-        1,
-        'Planet',
-        'Earth-like',
-        5,
-        mockTypeDetails,
-        'Test Planet'
-      );
-
-      const baseValues = { marketValue: 50000 };
-      const value = obj.calculateValue(baseValues);
-
-      expect(value).toBeGreaterThanOrEqual(50000);
-    });
-
-    test('should include shipyard value when capability enabled', () => {
-      const obj = new StellarObject(
-        1,
-        'Planet',
-        'Earth-like',
-        5,
-        mockTypeDetails,
-        'Test Planet'
-      );
-
-      const baseValues = { shipyardValue: 75000 };
-      const value = obj.calculateValue(baseValues);
-
-      expect(value).toBeGreaterThanOrEqual(75000);
+  describe('setValue (M3.1)', () => {
+    test('stores whole credits and refuses anything else', () => {
+      const obj = new StellarObject(1, 'Planet', 'Earth-like', 5, mockTypeDetails, 'Test Planet');
+      obj.setValue(48000);
+      expect(obj.value).toBe(48000);
+      for (const bad of [-1, 1.5, NaN, '48000', null]) {
+        expect(() => obj.setValue(bad)).toThrow(TypeError);
+      }
+      expect(obj.value).toBe(48000);
     });
   });
 

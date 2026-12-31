@@ -79,7 +79,7 @@ taken at the end of each week, on the average owed over the week, and the bank k
 
 | Key | Default | Units | Range | What changing it does |
 |---|---|---|---|---|
-| `limitShare` | 0.5 | fraction of collateral | 0.25-0.75 | The most a company may owe. At 0.5 a new company can borrow about 24,600, more than twice its starting cash. Lower makes growth wait for profits; higher lets one bad build leave more debt than a company can earn back. Below 0 it's ignored. |
+| `limitShare` | 0.5 | fraction of collateral | 0.25-0.75 | The most a company may owe. At 0.5 a new company can borrow about 23,900, more than twice its starting cash. Lower makes growth wait for profits; higher lets one bad build leave more debt than a company can earn back. Below 0 it's ignored. |
 | `tiers` | five, AAA to CCC | list | see below | What a debt costs, from the safest tier to the riskiest. The tier comes from debt ÷ collateral and applies to the whole debt. A list with a bad entry is ignored as a whole. |
 
 Each tier has:
@@ -108,7 +108,7 @@ system joined" and "every pair joined", enough objects for System 1 plus a home 
 
 What the player's company starts with. The player's own credits are `starting_credits` in
 `game_settings.json`. The company's home world is always a Farm World outside System 1; the player starts in
-System 1 and travels there.
+System 1 and travels there. System 1's worlds are neutral: no company can own them, so they are never for sale.
 
 | Key | Default | Units | Range | What changing it does |
 |---|---|---|---|---|
@@ -280,7 +280,8 @@ day the level closes `adjustRate` of its gap to
 where *made* and *used* are what companies' buildings made and their factories used that day, and *off-map* is the
 industry outside the simulation. Making a good lowers its price everywhere, using it raises it, and goods passed between a
 company's own buildings cancel out. What people buy sets the size of off-map industry but doesn't move prices (D-152),
-and nothing moves by chance (D-153). Building values and credit limits stay on the fixed value (D-141).
+and nothing moves by chance (D-153). Building values stay on the fixed value (D-141); world values, and so credit limits,
+follow galaxy prices once a week (`worldValue`).
 
 Off-map industry is each market's ideal stock ÷ `offMapStockDays`, without what company factories add to it, and
 always enough inputs for its own output: about 1,660 bread and 2,640 flour a day in a default galaxy, where one bakery makes
@@ -294,6 +295,26 @@ about 60-70. The harness lists every level that moved.
 | `max` | 2 | × value | 1.5-3 | The highest, however much factories use. |
 | `offMapStockDays` | 10 | days | 5-20 | The size of off-map industry: the days it would take to make every market's ideal stock. Higher means a smaller one, so companies move prices more. |
 | `minMarkets` | 40 | markets | 20-60 | A galaxy with fewer markets counts as if it had this many like its own, so one Factory can't swing a small galaxy's prices. A default galaxy has about 48. |
+
+## World values (`worldValue`)
+
+What a world is worth (M3.1, decisions D-157 to D-163): its asking price, and its part of a company's value and credit limit.
+
+    value = earningsShare × earningsDays × (what its chains would net a day), at least its building slots
+
+The net is worked out for each class of world by running it until its market settles, moved with today's galaxy prices, and
+scaled by how many people live there. Values are set when a game starts and at the end of each week. Finished buildings are
+added at build cost. At the defaults a Farm World or an Earth-like world is worth about 46,500 and a Metal World 13,000;
+stations and asteroids, whose people are too few to earn from, are worth their slots.
+
+| Key | Default | Units | Range | What changing it does |
+|---|---|---|---|---|
+| `earningsShare` | 0.4 | share of possible earnings | 0.2-0.7 | The discount for risk: prices may fall, and the chains still have to be built. Lower makes expanding easy and shrinks every credit limit, since worlds are most of a company's collateral; higher does the opposite. |
+| `earningsDays` | 90 | days | 30-180 | Days of earnings the share is taken of. It only multiplies `earningsShare`; change one or the other. |
+| `peopleWealth` | 0.4 | × healthy wallet | 0.3-0.5 | How rich the people are taken to be. Company worlds settle at half to two thirds; 0.4 also stands in for the company's own output pushing prices down. Above 0.5 people start to buy comfort goods and `chains` is no longer the best set. |
+| `valuePerSlot` | 500 | credits per building slot | 0-1500 | The least a world is worth, for places that can't earn: a Trading Post 5,500, a Battle Station 4,000. |
+| `minimumValue` | 1000 | credits | 0-10000 | No world is worth less, an Abandoned Station with no slots included. |
+| `chains` | bread, clothing and glassware chains and a Retail Center, for the three planet classes | buildings, `Type` or `Type:product` | | What each class is appraised as running. A test fails when adding or dropping a whole chain would earn clearly more; update the list after changing recipes, demand or building costs. A class not listed is worth its slots. |
 
 ## Money growth (`moneyGrowth`)
 

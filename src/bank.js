@@ -84,17 +84,18 @@ function creditTier(debt, collateral, internals = {}) {
  * A company's credit line as it stands: what it owes, what it may still borrow, and what it pays.
  * @param {Object} game - The game.
  * @param {Object} company - Corporation.
+ * @param {number} [extraCollateral=0] - Value of a world it is about to buy, which counts like one it owns (M3.1, D-160).
  * @returns {{debt: number, collateral: number, limit: number, limitShare: number, available: number, rating: string,
  *   weeklyRate: number, weeklyInterest: number}} The line. `available` is the most the bank would lend now;
  *   `weeklyInterest` is a full week's interest on today's debt.
  * @example
  * const { available, weeklyRate } = describeCredit(game, company);
  */
-function describeCredit(game, company) {
+function describeCredit(game, company, extraCollateral = 0) {
   const internals = game.getInternals();
   const { limitShare } = getCreditTuning(internals);
   const debt = company.getOutstandingDebt();
-  const collateral = companyCollateral(game, company);
+  const collateral = companyCollateral(game, company) + extraCollateral;
   const limit = Math.max(0, Math.floor(collateral * limitShare));
   const { rating, weeklyRate } = creditTier(debt, collateral, internals);
   return {
@@ -114,16 +115,18 @@ function describeCredit(game, company) {
  * @param {Object} game - The game.
  * @param {Object} company - The borrowing company.
  * @param {*} amount - Credits, a positive whole number.
+ * @param {number} [extraCollateral=0] - Value of a world it buys with the loan; see `describeCredit()`. The purchase must
+ *   follow at once (src/acquisition.js).
  * @returns {{success: boolean, reason?: string, vars: Object}} `invalid_amount`, `credit_limit` or
  *   `bank_reserves_short` (vars: `{ available }`) when refused, checked in that order.
  * @example
  * borrow(game, company, 5000);
  */
-function borrow(game, company, amount) {
+function borrow(game, company, amount, extraCollateral = 0) {
   if (!isWholeCredits(amount)) {
     return { success: false, reason: 'invalid_amount', vars: {} };
   }
-  const { limit, debt, available } = describeCredit(game, company);
+  const { limit, debt, available } = describeCredit(game, company, extraCollateral);
   if (amount > limit - debt) {
     return { success: false, reason: 'credit_limit', vars: { available } };
   }

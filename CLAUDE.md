@@ -255,6 +255,7 @@ See also Code Style Section above.
 - `src/economy/worldDay.js` - One world's day (production, upkeep, consumption, drift), run from the daily cycle — see `src/CLAUDE.md`
 - `src/economy/money.js` - The only code that changes a balance (player, NPCs, companies, worlds, bank, galaxy): `transfer()`, `endow()`, `audit()` — see `src/CLAUDE.md`
 - `src/economy/priceIndex.js` - Each good's galaxy price, moved daily by what companies make and use; every price starts from it — see `src/CLAUDE.md`
+- `src/worldValue.js`, `src/ownership.js`, `src/acquisition.js` - What worlds are worth, who owns them, and buying them — see `src/CLAUDE.md`
 - `src/player.js` - Player character (extends `Trader`)
 - `src/npc.js` - AI traders (extends `Trader`)
 - `src/corporation.js` - Economic entities: owned assets and asset valuation

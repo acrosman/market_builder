@@ -61,7 +61,7 @@ describe('harness scenarios (M1.6)', () => {
 
   test('an extra world is handed to the company before day 1 and can take builds (D-81)', () => {
     const { game, company, homeWorld, extraWorlds, buildings } = createScenario({
-      galaxy: 'small',
+      galaxy: 'default',
       worlds: ['Earth-like', 'Earth-like'],
       builds: [{ type: 'Mine', world: 'Earth-like' }]
     });

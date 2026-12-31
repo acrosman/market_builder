@@ -137,7 +137,8 @@
       "take_off": "Take Off",
       "dock": "Dock at {objectName}",
       "land": "Land on {objectName}",
-      "company_stock": "Owner Stockpile"
+      "company_stock": "Owner Stockpile",
+      "buy_world": "Buy This World"
     }
   },
   "time": {
@@ -672,6 +673,35 @@
       "switch_gain": "Switching would add about {perDay} cr a day.",
       "switch_loss": "Switching would lose about {perDay} cr a day.",
       "switch_none": "Switching would change nothing."
+    },
+    "asking_price": "For sale at {price} cr. Your ship has to be there to buy it."
+  },
+  "acquisition": {
+    "modal_title": "Buy a World",
+    "heading": "Buy {worldName} for {price} cr?",
+    "details": "{className}, {population} people with {wallet} cr to spend. Room for {limit} buildings, {used} built.",
+    "no_people": "{className}, nobody lives here. Room for {limit} buildings, {used} built.",
+    "no_market": "There is no market here, so nothing made here can be sold on the spot.",
+    "company_pays": "{companyName} pays {amount} cr.",
+    "player_pays": "You add {amount} cr of your own credits.",
+    "borrows": "{companyName} borrows {amount} cr from the bank, against its worlds and this one. It will owe {debt} cr in all, rated {rating}, and pay about {interest} cr interest a week.",
+    "cash_after": "{companyName} will have {cash} cr left to build with, and could borrow another {credit} cr.",
+    "reserve_warning": "That is below its factory cash reserve of {reserve} cr. Factories and Retail Centers won't buy goods until it has more, or you lower the reserve in the company window.",
+    "seller": "The price goes to the people who live here.",
+    "confirm": "Buy",
+    "cancel": "Cancel",
+    "success": "{companyName} now owns {worldName}. Paid {price} cr.",
+    "success_loan": "{companyName} now owns {worldName}. Paid {price} cr, {loan} cr of it borrowed.",
+    "failed": "Purchase failed: {reason}",
+    "error": "Unable to buy this world right now.",
+    "reasons": {
+      "not_here": "You must be docked or landed at a world to buy it.",
+      "no_company": "You need a company to buy a world.",
+      "not_for_sale": "{owner} owns this world. It is not for sale.",
+      "neutral": "{worldName} is neutral territory. No company can own it.",
+      "short": "{companyName} is {short} cr short, even with everything the bank will lend.",
+      "not_confirmed": "Confirm the price before buying.",
+      "terms_changed": "The price or the loan has changed. Nothing was paid; check the new figures."
     }
   }
 }

@@ -328,6 +328,19 @@ class Corporation {
   }
 
   /**
+   * Drop everything recorded at a world, stock and hold settings, when the company stops owning it (src/ownership.js).
+   * @param {number|string} worldId - Stellar object id.
+   * @returns {Object<string, number>} The units it held there, by good id.
+   * @example
+   * company.clearStockAt(3); // { wheat: 120 }
+   */
+  clearStockAt(worldId) {
+    const goods = this.getStockAt(worldId);
+    delete this.stock[String(worldId)];
+    return goods;
+  }
+
+  /**
    * Whether the company holds a good's output at a world instead of selling it (D-95).
    * @param {number|string} worldId - Stellar object id.
    * @param {string} goodName - Good id.

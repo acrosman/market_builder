@@ -14,6 +14,7 @@
   let _closeModal;
   let _openTradeModal;
   let _openBuildingsModal;
+  let _openBuyWorldModal;
   let _openStockModal;
 
   // True while an action (jump, jump sequence, dock, land, take off, wait) is in flight. Buttons
@@ -45,6 +46,7 @@
    * @param {Function} context.closeModal - Close the currently open modal.
    * @param {Function} context.openTradeModal - Open the trade modal for an object.
    * @param {Function} context.openBuildingsModal - Open the buildings modal for an object.
+   * @param {Function} context.openBuyWorldModal - Open the purchase window for the world the ship is at (M3.1).
    * @param {Function} [context.openStockModal] - Open the company stock modal for an object (M2.2).
    */
   function init(context) {
@@ -59,6 +61,7 @@
     _closeModal = context.closeModal;
     _openTradeModal = context.openTradeModal;
     _openBuildingsModal = context.openBuildingsModal;
+    _openBuyWorldModal = context.openBuyWorldModal;
     _openStockModal = context.openStockModal;
     _busy = false;
     _pendingJumpResolve = null;
@@ -585,6 +588,10 @@
           addActionButton(localButtons, 'company-stock', 'navigation.actions.company_stock', {},
             () => _openStockModal(currentObject));
         }
+      }
+
+      if (currentObject?.forSale) {
+        addActionButton(localButtons, 'buy-world', 'navigation.actions.buy_world', {}, () => _openBuyWorldModal());
       }
 
       addActionButton(localButtons, 'takeoff', 'navigation.actions.take_off', {}, handleTakeOff);

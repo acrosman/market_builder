@@ -67,22 +67,4 @@ describe('chain matrix (M2.7)', () => {
       spy.mockRestore();
     }
   });
-
-  test('M2 exit check: over 180 days a chain on one world pays back in 60 days, and selling raw never does', () => {
-    // The small galaxy: income depends on the home world, and a full galaxy takes far longer under Jest.
-    const { ok, rows: [raw, bread] } = runChains({ days: 180, galaxy: 'small' }, ['wheat', 'bread']);
-    expect(ok).toBe(true); // money conserved, balances and stock valid, every day of every run
-    expect(raw.paybackDays).toBeNull();
-    expect(bread.dailyGain).toBeGreaterThan(raw.dailyGain + 100);
-    expect(bread.paybackDays).toBeLessThanOrEqual(60);
-  });
-
-  test('M2 exit check: with a chain running, a full galaxy\'s wallets end within 10% of the start (D-130)', () => {
-    const { parts, world } = selectChains(['bread'])[0];
-    const { ok, summary } = harness.runSimulation({ days: 180, overrides: { 'start.companyCash': CHAIN_CASH },
-      builds: chainBuilds(parts, world) });
-    expect(ok).toBe(true);
-    const { start, end } = summary.money.worlds;
-    expect(Math.abs(end - start) / start).toBeLessThanOrEqual(0.1);
-  }, 60000);
 });

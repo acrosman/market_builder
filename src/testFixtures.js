@@ -138,6 +138,19 @@ function landPlayerAt(game, worldId = 3) {
 }
 
 /**
+ * Land a game's player on a world that is for sale: the Earth-like planet of `createTestUniverse()`, moved to system 2,
+ * since System 1 is neutral territory (D-165).
+ * @param {Game} game - A game on the test universe.
+ * @returns {Object} The world.
+ * @example
+ * const world = landAtWorldForSale(createTestGame());
+ */
+function landAtWorldForSale(game) {
+  game.findStellarObject(1).location = 2;
+  return landPlayerAt(game, 1);
+}
+
+/**
  * A small, valid set of goods, buildings and recipes for recipe and catalog tests: wheat and yeast from a
  * Farm, flour from wheat, bread from flour and yeast, on a Factory whose run costs 100 ÷ 15 credits at
  * rating 5 (D-91). Fresh, unfrozen objects each call, so a test may break one part.
@@ -222,5 +235,6 @@ module.exports = {
   createTestRecipeContent,
   createTestSettings,
   createTestUniverse,
-  landPlayerAt
+  landPlayerAt,
+  landAtWorldForSale
 };

@@ -6,6 +6,7 @@ const { loadInternals } = require('./internals');
 const { loadGoods } = require('./goods');
 const { registerCompanyHandlers, describeNameRefusal } = require('./ipc/companyHandlers');
 const { registerEconomyHandlers } = require('./ipc/economyHandlers');
+const { registerAcquisitionHandlers } = require('./ipc/acquisitionHandlers');
 const { registerTimeHandlers } = require('./ipc/timeHandlers');
 const { registerStockHandlers } = require('./ipc/stockHandlers');
 const { sellCompanyCargo } = require('./stockActions');
@@ -264,6 +265,7 @@ function registerIpcHandlers(dependencies) {
   // The company window (src/ipc/companyHandlers.js) and the world economy panel (src/ipc/economyHandlers.js).
   registerCompanyHandlers({ ipcMain, getCurrentGame, getMessageText });
   registerEconomyHandlers({ ipcMain, getCurrentGame, getMessageText });
+  registerAcquisitionHandlers({ ipcMain, getCurrentGame, getMessageText });
 
   // Passing time (advance-time) lives in src/ipc/timeHandlers.js.
   registerTimeHandlers({ ipcMain, getCurrentGame, getMessageText });

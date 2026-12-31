@@ -29,6 +29,8 @@ const DAILY_STEPS = Object.freeze([
   { name: 'recirculation', run: runRecirculationStep },
   // Galaxy prices move with what companies made and used today (M2.5, D-152).
   { name: 'prices', run: runPriceIndexStep },
+  // Each week, what every world is worth at the new prices (M3.1, D-162), before anything reads a credit limit.
+  { name: 'values', run: ({ game, report }) => { if (report.weekEnded) game.updateWorldValues(); } },
   // Weekly interest on company credit lines (M1.9, src/bank.js).
   { name: 'interest', run: runInterestStep },
   // M3.2: solvency checks and seizure.

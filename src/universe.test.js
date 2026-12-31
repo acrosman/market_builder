@@ -125,67 +125,6 @@ describe('StellarObject', () => {
     obj.setOwner(null);
     expect(obj.owner).toBe('Independent');
   });
-
-  test('calculateValue returns positive number for objects with properties', () => {
-    const data = stellarObjectsData;
-    const obj = new StellarObject(
-      0,
-      "Planet",
-      "Earth-like",
-      2,
-      data.Planet,
-      "TestPlanet"
-    );
-    const value = obj.calculateValue();
-    expect(value).toBeGreaterThan(0);
-    expect(typeof value).toBe('number');
-  });
-
-  test('calculateValue uses baseValues for calculation', () => {
-    const data = stellarObjectsData;
-    const obj = new StellarObject(
-      0,
-      "Planet",
-      "Earth-like",
-      2,
-      data.Planet,
-      "TestPlanet"
-    );
-
-    const baseValues = {
-      marketValue: 10000,
-      shipyardValue: 15000,
-      buildingValue: 5000,
-      defenseValue: 1000,
-      buildingLimitValue: 500
-    };
-
-    const value = obj.calculateValue(baseValues);
-
-    // Earth-like planets have market, buildings, buildingLimit capabilities
-    // Value should reflect those properties
-    expect(value).toBeGreaterThan(0);
-
-    // With capabilities and building limits, should be substantial
-    expect(value).toBeGreaterThan(10000);
-  });
-
-  test('calculateValue accounts for market presence', () => {
-    const data = stellarObjectsData;
-
-    // Create two objects: one with market, one without
-    const withMarket = new StellarObject(0, "Planet", "Earth-like", 2, data.Planet, "MarketPlanet");
-    const withoutMarket = new StellarObject(0, "Asteroid", "Ice", 2, data.Asteroid, "IceAsteroid");
-
-    const baseValues = { marketValue: 10000 };
-
-    const valueWith = withMarket.calculateValue(baseValues);
-    const valueWithout = withoutMarket.calculateValue(baseValues);
-
-    if (withMarket.capabilities.market && !withoutMarket.capabilities.market) {
-      expect(valueWith).toBeGreaterThan(valueWithout);
-    }
-  });
 });
 
 describe('createUniverse', () => {
