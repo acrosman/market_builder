@@ -13,12 +13,12 @@ A unit's price depends on four things about the world and the good, plus the cur
 
 | Factor | Where it comes from | Effect |
 |---|---|---|
-| **Base value** | the goods catalog (`src/goods.js`): `value` in `goods.json` for raw goods, derived from `recipes.json` for made goods | The starting point |
+| **Galaxy price** | the good's value in the goods catalog (`src/goods.js`: `goods.json` for raw goods, derived from `recipes.json` for made goods) × its level in the price index (`src/economy/priceIndex.js`) | The starting point, the same on every world |
 | **Ideal stock** | The world's productivity rating for the good's category, or for goods its population consumes, `demand.idealStockDays` (10) days of that demand; never below `pricing.idealStockFloor` (5) | The stock level the market aims for |
 | **Supply factor** | Stock divided by ideal stock | 2.0× when empty, 1.0× at ideal, down to 0.6× when heavily oversupplied |
 | **Production factor** | The world's productivity rating (0-10) | 0.7× where the good is made well, up to 1.5× where it must be imported |
 
-- **Buy price** (you buy from the market): `base × supply factor × production factor`.
+- **Buy price** (you buy from the market): `galaxy price × supply factor × production factor`.
 - **Sell price** (you sell to the market): the buy price at the same stock, times a **sell ratio**. The ratio
   is 80% when the market is empty and falls to 50% when it is oversupplied.
 
@@ -32,6 +32,15 @@ wallet.
 **The stock cap.** A market buys no more of a good once its stock reaches 3 times its ideal stock
 (`pricing.stockCapMultiple`). A sale that would go past it is refused with the room left. Raw goods have no
 buyer but traders until factories, so the cap is what stops a world paying for goods that only pile up.
+
+## The galaxy price moves every day
+
+Each good's galaxy price starts at its value. Every day it moves a tenth of the way toward a target set by what
+companies make of the good and what their factories use of it, against a steady off-map industry (M2.5). A good
+companies make 10% more of gets about 20% cheaper on every world; one their factories use up gets dearer. It stays between
+half and twice the value. What a company makes and uses itself cancels out, so a whole chain moves only the price of
+what it sells. The Economy window shows every good's galaxy price and its last 30 days, in tenths of a credit since
+nobody pays it directly. The rules and tuning are in [TUNING.md](TUNING.md#galaxy-prices-priceindex).
 
 ## Stock moves every day
 
@@ -83,7 +92,7 @@ prices every trade itself when you confirm.
 
 ## Worked example
 
-Refined metal has a base value of 90.
+Take a refined metal whose galaxy price is 90.
 
 **World A** makes metal well (rating 9): ideal stock 180, production factor 0.7, so 18 per trade. It holds
 180.

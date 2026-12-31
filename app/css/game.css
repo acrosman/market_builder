@@ -1013,6 +1013,58 @@
   margin-bottom: 8px;
 }
 
+/* '42.3 (-8%, falling)' reads as one figure */
+.economy-galaxy {
+  white-space: nowrap;
+}
+
+/* A good's galaxy price over the last days (M2.5) */
+.price-chart {
+  max-width: 640px;
+}
+
+.price-chart svg {
+  display: block;
+  width: 100%;
+}
+
+.price-chart-grid,
+.price-chart-crosshair {
+  stroke: #4a5568;
+  stroke-width: 1;
+}
+
+.price-chart-usual {
+  stroke: #a0aec0;
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.price-chart-line {
+  fill: none;
+  stroke: #63b3ed;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.price-chart-dot {
+  fill: #63b3ed;
+  stroke: #232b3a;
+  stroke-width: 2;
+}
+
+.price-chart-label {
+  fill: #a0aec0;
+  font-size: 12px;
+}
+
+.price-chart-readout {
+  min-height: 1.4em;
+  margin: 0;
+  font-size: 0.9em;
+}
+
 .building-estimate {
   flex-basis: 100%;
   font-size: 0.9em;

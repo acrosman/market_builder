@@ -29,12 +29,15 @@ describe('harness report (M1.6)', () => {
     const text = formatReport(runSimulation({ days: 5, galaxy: 'small' }));
     expect(text).toContain('Checks: all passed for 5 days');
     for (const section of ['Buildings', 'Worlds owned by companies', 'Prices', 'Money by kind of holder',
-      'Company stock at the end',
+      'Company stock at the end', 'Galaxy price levels that moved',
       'Money supply']) {
       expect(text).toContain(section);
     }
     expect(text).toMatch(/Farm\s+1\s+wheat\s+[\d,]+\*/);
+    expect(text).toMatch(/wheat +0\.\d\d +0\.\d\d\.\.1\.00/); // The home Farm's
     expect(text.endsWith('\n')).toBe(true);
+    const still = formatReport(runSimulation({ days: 5, galaxy: 'small', overrides: { 'priceIndex.strength': 0 } }));
+    expect(still).toMatch(/Galaxy price levels[^\n]*\n +none/);
   });
 
   test('a run with debt reports the credit line, and one without leaves it out (M1.9)', () => {

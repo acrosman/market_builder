@@ -106,8 +106,8 @@ class Game {
     this.ticks = 0; // Track game time in ticks
     this.exploredSystems = []; // List of system ids the player has explored
     this.eventBus = new EventBus(); // Event system for tick events
-    this.market = new Market(universe, settings, internals, () => this.getMoney()); // Market management
-    this.economy = createGameMoney(); // Money totals, bank and galaxy (src/economy/gameMoney.js)
+    this.market = new Market(universe, settings, internals, () => this.getMoney(), () => this.getPriceIndex()); // Market management
+    this.economy = createGameMoney(); // Money totals, bank, galaxy and galaxy prices (src/economy/gameMoney.js)
   }
 
   /**
@@ -141,8 +141,18 @@ class Game {
   }
 
   /**
+   * What each good is worth across the galaxy today (M2.5). See `src/economy/priceIndex.js`.
+   * @returns {PriceIndex} The price index.
+   * @example
+   * game.getPriceIndex().getLevel('bread'); // 0.92
+   */
+  getPriceIndex() {
+    return this.economy.priceIndex;
+  }
+
+  /**
    * Adopt a saved money state. Only `loadGame()` calls this. See `src/economy/gameMoney.js`.
-   * @param {{money: Money, bank: Reserve, galaxy: Reserve}} state - From `restoreGameMoney()`.
+   * @param {{money: Money, bank: Reserve, galaxy: Reserve, priceIndex: PriceIndex}} state - From `restoreGameMoney()`.
    * @returns {void}
    * @throws {TypeError} When any part is the wrong type.
    * @example

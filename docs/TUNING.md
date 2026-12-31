@@ -7,7 +7,7 @@ behind the simulation. You don't need to change any code.
 
 | File | What it holds | Translated? |
 |---|---|---|
-| `data/game_internals.json` | Simulation tuning: pricing, money, the new game galaxy, the starting package, the calendar, production, demand, drift, recirculation and money growth now, and more as the economy grows | No, one copy for every language |
+| `data/game_internals.json` | Simulation tuning: pricing, money, the new game galaxy, the starting package, the calendar, production, demand, drift, recirculation, galaxy prices and money growth now, and more as the economy grows | No, one copy for every language |
 | `data/default/en-us/game_settings.json` | Starting setup: ship, credits, the home system, and some older tuning values | Each language pack has its own |
 | `data/default/en-us/goods.json`, `buildings.json`, `ships.json`, `stellarObjects.json` | Game content: what exists and what it is worth | Each language pack has its own |
 
@@ -49,7 +49,7 @@ How prices work is explained in [DYNAMIC_PRICING.md](DYNAMIC_PRICING.md). These 
 |---|---|---|---|---|
 | `idealStockFloor` | 5 | units | 5-50 | The lowest stock any market aims for. Raising it makes goods a world can't produce dearer and steadier, and raises their per-trade limit (`tradeLimitShare` × floor, at least 1): 1 unit at 5, 2 at 20, 5 at 50. 0 or below is ignored. |
 | `tradeLimitShare` | 0.1 | fraction of ideal stock | 0.05-0.15 | The most one transaction may trade, as a share of the market's ideal stock (at least 1 unit). Larger orders take several trades, each at the price the last one left. Raise it for fewer clicks per big order; lower it to make prices react more often. Outside (0, 1] it's ignored. |
-| `importPremium` | 1.5 | × the good's base value | 1.25-2 | What one unit costs when construction imports it from the wider galaxy because the local market is short, rounded up. At 1 there's no penalty for building far from supply; much above 2, building away from supply worlds gets hard. Below 1 it's ignored. |
+| `importPremium` | 1.5 | × the good's galaxy price (its value until companies move it, see [Galaxy prices](#galaxy-prices-priceindex)) | 1.25-2 | What one unit costs when construction imports it from the wider galaxy because the local market is short, rounded up. At 1 there's no penalty for building far from supply; much above 2, building away from supply worlds gets hard. Below 1 it's ignored. |
 | `stockCapMultiple` | 3 | × ideal stock | 2-5 | A market buys no more of a good once its stock reaches this many times its ideal stock (D-79): producers there make nothing more (they still pay wages and energy) and traders can't sell it there. Raw goods have no other way out until factories, so this sets how much a market absorbs. Lower makes production stall sooner; higher lets a world's wallet pay for stock that only piles up, near the bottom of the price curve. Below 1 it's ignored. |
 
 **Watch `tradeLimitShare`.** One trade happens at a single price, so the limit is what stops round trips
@@ -268,6 +268,32 @@ them further (about 18% with two mills and a Retail Center).
 | Key | Default | Units | Range | What changing it does |
 |---|---|---|---|---|
 | `rate` | 0.6 | share of the gap per day | 0.1-0.8 | Raised from 0.1 in M2.4 and 0.3 in M2.7 (D-120), each time for a bigger basket. Lower lets money pool in the galaxy while world wallets drain and their prices fall; higher passes every swing straight to the worlds. |
+
+## Galaxy prices (`priceIndex`)
+
+What each good is worth across the galaxy (M2.5, decisions D-62, D-152, D-155). A good's galaxy price is its value ×
+a level that starts at 1. Market prices, off-map deliveries (drift) and construction imports all start from it. Every
+day the level closes `adjustRate` of its gap to
+
+    ((off-map + used) ÷ (off-map + made)) ^ strength
+
+where *made* and *used* are what companies' buildings made and their factories used that day, and *off-map* is the
+industry outside the simulation. Making a good lowers its price everywhere, using it raises it, and goods passed between a
+company's own buildings cancel out. What people buy sets the size of off-map industry but doesn't move prices (D-152),
+and nothing moves by chance (D-153). Building values and credit limits stay on the fixed value (D-141).
+
+Off-map industry is each market's ideal stock ÷ `offMapStockDays`, without what company factories add to it, and
+always enough inputs for its own output: about 1,660 bread and 2,640 flour a day in a default galaxy, where one bakery makes
+about 60-70. The harness lists every level that moved.
+
+| Key | Default | Units | Range | What changing it does |
+|---|---|---|---|---|
+| `strength` | 2 | exponent | 1-3 | How hard prices answer. At 2, 10% more made is about 20% cheaper; one bread chain takes bread to 0.92 of its value, three to 0.79, six to 0.64. A bread chain pays back in 38-43 days at 2, 34-39 at 1 and 32-35 at 0, which turns the index off. Higher makes copying one chain pay less and slows new companies. |
+| `adjustRate` | 0.1 | share of the gap per day | 0.03-0.3 | How fast. At 0.1 a price is half way after a week and 95% there after a month. Lower gives a company weeks at the old price; higher makes prices jump. |
+| `min` | 0.5 | × value | 0.3-0.8 | The lowest a galaxy price goes, however much is made. |
+| `max` | 2 | × value | 1.5-3 | The highest, however much factories use. |
+| `offMapStockDays` | 10 | days | 5-20 | The size of off-map industry: the days it would take to make every market's ideal stock. Higher means a smaller one, so companies move prices more. |
+| `minMarkets` | 40 | markets | 20-60 | A galaxy with fewer markets counts as if it had this many like its own, so one Factory can't swing a small galaxy's prices. A default galaxy has about 48. |
 
 ## Money growth (`moneyGrowth`)
 

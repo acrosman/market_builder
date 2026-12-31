@@ -78,7 +78,7 @@ function formatReport(result) {
   const { summary } = result;
   const lines = [`Harness run: ${describeOptions(result.options)}`];
   lines.push(result.ok
-    ? `Checks: all passed for ${summary.days} days (conservation, balances, stock, company stock, P&L)`
+    ? `Checks: all passed for ${summary.days} days (conservation, balances, stock, company stock, price index, P&L)`
     : `Checks: ${result.failureCount} FAILED`);
   for (const failure of result.failures) {
     lines.push(`  day ${failure.day} ${failure.check}: ${failure.detail}`);
@@ -115,6 +115,12 @@ function formatReport(result) {
     Object.entries(summary.prices).map(([goodName, row]) => [goodName, formatRange(row.home), row.galaxyStart,
       row.galaxyEnd])
   ).map((line) => `  ${line}`));
+
+  const level = (value) => value.toFixed(2);
+  const indexRows = Object.entries(summary.priceIndex || {}).map(([goodName, { end, min, max }]) =>
+    [goodName, level(end), `${level(min)}..${level(max)}`]);
+  lines.push('', 'Galaxy price levels that moved (M2.5; 1.00 is the good\'s value)');
+  lines.push(...(indexRows.length > 0 ? table(['good', 'end', 'low..high'], indexRows) : ['none']).map((line) => `  ${line}`));
 
   lines.push('', 'Money by kind of holder');
   lines.push(...table(

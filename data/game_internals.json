@@ -5,7 +5,7 @@
       "_block": "Market pricing (src/pricing.js). A market quotes one flat unit price per transaction, from its stock before the trade; the price moves after the trade. See docs/TUNING.md and docs/DYNAMIC_PRICING.md.",
       "idealStockFloor": "Units, above 0. The lowest stock level any market aims for, whatever its productivity. Price depends on stock against this level, so raising the floor makes goods a world cannot produce dearer and steadier. It also sets their trade limit (tradeLimitShare x this, at least 1): at 5 that is 1 unit per transaction. Range 5-50. Values of 0 or below are ignored and the default (5) is used.",
       "tradeLimitShare": "Fraction of ideal stock (0-1). The most one transaction may trade, as a share of the market's ideal stock, at least 1 unit. Larger orders take several transactions, each at the price the last one left. Range 0.05-0.15. Above about 0.2, buying a good and selling it straight back stops losing money and can pay, because one trade moves the price too far. Values outside (0, 1] are ignored and the default (0.1) is used.",
-      "importPremium": "Multiple of a good's base value (1 or more). What one unit costs when construction imports it from the wider galaxy because the local market can't supply it, rounded up to whole credits. Range 1.25-2. At 1 importing would cost no more than buying locally, so building far from supply would carry no penalty; much above 2 makes building away from supply worlds hard. Values below 1 are ignored and the default (1.5) is used.",
+      "importPremium": "Multiple of a good's galaxy price (1 or more; its value until companies move it, priceIndex). What one unit costs when construction imports it from the wider galaxy because the local market can't supply it, rounded up to whole credits. Range 1.25-2. At 1 importing would cost no more than buying locally, so building far from supply would carry no penalty; much above 2 makes building away from supply worlds hard. Values below 1 are ignored and the default (1.5) is used.",
       "stockCapMultiple": "Multiple of ideal stock (1 or more). A market buys no more of a good once its stock reaches this many times its ideal stock (D-79): producers there make nothing more (they still pay wages and energy) and traders can't sell it there. Raw goods have no other way out until factories, so this sets how much a world's market absorbs. Range 2-5. Lower makes production stall sooner; higher lets a world's wallet pay for stock that only piles up, at prices near the bottom of the curve. Values below 1 are ignored and the default (3) is used."
     },
     "idealStockFloor": 5,
@@ -152,6 +152,23 @@
       "rate": "Share of the gap per day, more than 0 and at most 1. At 0.6 a galaxy 50,000 over its target pays out 30,000 that day. Range 0.1-0.8. Raised from 0.3 in M2.7 (D-120): the finished-goods basket sends tens of thousands a day of drift to the galaxy, and what the galaxy holds back is missing from world wallets; at 0.6 they end within 10% of the start over 180 days with one chain running (D-130). Lower lets money pool in the galaxy while world wallets drain and their prices fall; higher passes every swing straight to the worlds."
     },
     "rate": 0.6
+  },
+  "priceIndex": {
+    "comment": {
+      "_block": "What each good is worth across the galaxy (src/economy/priceIndex.js, M2.5, D-62, D-152). A good's galaxy price is its value x a level that starts at 1; every market price, delivery from off-map and construction import starts from it. Each day the level moves toward ((off-map + used) / (off-map + made)) ^ strength, where made and used are what companies' buildings made and their factories used that day. Goods passed between a company's own buildings cancel out. See docs/TUNING.md.",
+      "strength": "Exponent, 0 or more. How hard a price answers: at 2, a good companies make 10% more of gets about 20% cheaper everywhere, and one bread chain (4% of the galaxy's bread) takes bread to 0.92 of its value. Range 1-3. Higher makes copying one chain pay less and variety pay more, but slows a new company: a bread chain pays back in about 36 days at 1, 45 at 2 and 63 at 3 (D-155). 0 turns the index off.",
+      "adjustRate": "Share of the gap to the target a level closes each day, more than 0 and at most 1. At 0.1 a price is half way after a week and 95% there after a month. Range 0.03-0.3. Lower gives a company weeks of good prices before a crowd is felt; higher makes prices jump.",
+      "min": "Lowest level, more than 0 and at most 1. At 0.5 no good's galaxy price falls below half its value, however much is made. Range 0.3-0.8.",
+      "max": "Highest level, 1 or more. At 2 no good's galaxy price rises above twice its value, however much factories use. Range 1.5-3.",
+      "offMapStockDays": "Days, above 0. The size of the industry outside the simulation, as the days it would take to make every market's ideal stock (leaving out what company factories add to it), and never less than the inputs that output needs: about 1,660 bread and 2,640 flour a day in a default galaxy. Range 5-20. Higher means a smaller off-map industry, so companies move prices more; lower drowns them out.",
+      "minMarkets": "Markets, 0 or more. A galaxy with fewer counts as if it had this many like its own when sizing the off-map industry, so one Factory can't swing prices from min to max in a small galaxy. A default galaxy has about 48. Range 20-60."
+    },
+    "strength": 2,
+    "adjustRate": 0.1,
+    "min": 0.5,
+    "max": 2,
+    "offMapStockDays": 10,
+    "minMarkets": 40
   },
   "moneyGrowth": {
     "comment": {

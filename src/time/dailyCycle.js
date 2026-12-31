@@ -12,6 +12,7 @@
  */
 const { getCalendarTuning, weekOfDay, dayOfWeek, isLastDayOfWeek } = require('./calendar');
 const { runWorldsStep, runMoneyGrowthStep, runRecirculationStep, runInterestStep } = require('../economy/dailyEconomy');
+const { runPriceIndexStep } = require('../economy/priceIndex');
 const { runSummariesStep } = require('../economy/companyReports');
 
 /**
@@ -26,6 +27,8 @@ const DAILY_STEPS = Object.freeze([
   { name: 'growth', run: runMoneyGrowthStep },
   // The galaxy's gap to its target, to or from world wallets (M1.4, D-53).
   { name: 'recirculation', run: runRecirculationStep },
+  // Galaxy prices move with what companies made and used today (M2.5, D-152).
+  { name: 'prices', run: runPriceIndexStep },
   // Weekly interest on company credit lines (M1.9, src/bank.js).
   { name: 'interest', run: runInterestStep },
   // M3.2: solvency checks and seizure.

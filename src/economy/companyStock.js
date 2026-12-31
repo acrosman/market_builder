@@ -4,7 +4,7 @@
  * Pure functions; the stock itself lives on the company (`Corporation.getStock()`, `addStock()`, ...), and the
  * daily rules that fill and empty it are in `worldDay.js`.
  */
-const { pricingContext, unitPrice, toWholeCredits } = require('../pricing');
+const { galaxyPrice, pricingContext, unitPrice, toWholeCredits } = require('../pricing');
 const { goodMass } = require('../goods');
 
 /** Absorbs floating-point noise when comparing tons. */
@@ -71,7 +71,7 @@ function unitsThatFit(good, tons) {
 
 /**
  * What one unit of stock at a world is worth: the price the world's market would pay for it now (the sell side
- * of `unitPrice()`, rounded as a sale is), or the good's value where the world has no market.
+ * of `unitPrice()`, rounded as a sale is), or the good's galaxy price where the world has no market.
  * @param {Object} world - Stellar object.
  * @param {string} goodName - Good id.
  * @param {Object} goodsData - The goods catalog.
@@ -87,7 +87,7 @@ function stockUnitValue(world, goodName, goodsData, internals = {}) {
   }
   const ctx = world?.marketState ? pricingContext(world, goodName, goodsData, internals) : null;
   if (!ctx) {
-    return Math.max(0, Math.floor(good.value || 0));
+    return Math.max(0, Math.floor(galaxyPrice(good) || 0));
   }
   return toWholeCredits(unitPrice(world.getMarketStock(goodName), ctx, 'sell'), 'sell');
 }
