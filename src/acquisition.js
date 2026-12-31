@@ -1,6 +1,7 @@
 /**
- * Buying worlds (M3.1, D-137, D-157 to D-160). Any world nobody owns is for sale at its value plus its buildings at
- * build cost, so a purchase leaves the buyer's net worth unchanged. The people who live there are paid.
+ * Buying worlds (M3.1, D-137, D-157 to D-160). Any world nobody owns is for sale, except in the neutral starting system
+ * (D-165). It costs its value plus its buildings at build cost, so a purchase leaves the buyer's net worth unchanged. The
+ * people who live there are paid.
  *
  * The company pays from its cash, topped up from the player's credits as for a build, then borrows the rest; the world
  * being bought counts toward its credit limit, like a mortgage (D-160). `quoteWorld()` and `purchaseWorld()` work for any
@@ -10,7 +11,7 @@ const bank = require('./bank');
 const { createBuildingPricer } = require('./companyValue');
 const { REASONS } = require('./economy/money');
 const { companyCashReserve } = require('./economy/factoryTuning');
-const { isUnowned, transferWorld } = require('./ownership');
+const { isForSale, isNeutral, transferWorld } = require('./ownership');
 
 /**
  * What a world costs: its value and its finished buildings at build cost.
@@ -72,7 +73,7 @@ function quoteWorld(game, company, world, investor = null) {
  * purchaseWorld(game, company, world, game.getPlayer());
  */
 function purchaseWorld(game, company, world, investor = null) {
-  if (!isUnowned(world)) {
+  if (!isForSale(world)) {
     return { success: false, reason: 'not_for_sale' };
   }
   const quote = quoteWorld(game, company, world, investor);
@@ -131,7 +132,10 @@ function getWorldOffer(game) {
   if (!company) {
     return refuse(game, 'no_company', 'You need a company to buy a world');
   }
-  if (!isUnowned(world)) {
+  if (isNeutral(world)) {
+    return refuse(game, 'neutral', 'This world is neutral territory', { worldName: world.name });
+  }
+  if (!isForSale(world)) {
     return refuse(game, 'not_for_sale', 'This world is not for sale', { owner: world.owner });
   }
   const quote = quoteWorld(game, company, world, player);

@@ -1,4 +1,4 @@
-const { transferWorld, isUnowned } = require('./ownership');
+const { transferWorld, isUnowned, isNeutral, isForSale } = require('./ownership');
 const { Corporation } = require('./corporation');
 const { createTestGame } = require('./testFixtures');
 
@@ -17,7 +17,7 @@ describe('world ownership (M3.1)', () => {
   });
 
   test('the owner\'s name and the companies\' lists change together', () => {
-    const world = game.getUniverse().stellarObjects.find(isUnowned);
+    const world = game.getUniverse().stellarObjects.find(isForSale);
     transferWorld(game, world, rival);
     expect(world.owner).toBe('Rival Co');
     expect(rival.stellarObjects).toEqual([world.id]);
@@ -48,6 +48,17 @@ describe('world ownership (M3.1)', () => {
     expect(isUnowned(home)).toBe(true);
     expect(company.stellarObjects).toEqual([]);
     expect(company.getStockAt(home.id)).toEqual({});
+  });
+
+  test('nobody can own a world in the starting system (D-165)', () => {
+    const terra = game.findStellarObject(1);
+    expect([isNeutral(terra), isUnowned(terra), isForSale(terra)]).toEqual([true, true, false]);
+    expect([isNeutral(home), isForSale(home)]).toEqual([false, false]);
+    for (const buyer of [company, rival]) {
+      expect(() => transferWorld(game, terra, buyer)).toThrow('neutral territory');
+    }
+    expect(terra.owner).toBe('Independent');
+    expect(company.stellarObjects).toEqual([home.id]);
   });
 
   test('giving a world to its owner changes nothing', () => {

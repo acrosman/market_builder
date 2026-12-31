@@ -6,7 +6,7 @@
 const bank = require('../bank');
 const { quoteWorld, purchaseWorld } = require('../acquisition');
 const { companyCashReserve } = require('../economy/factoryTuning');
-const { isUnowned } = require('../ownership');
+const { isForSale } = require('../ownership');
 const { estimateBuildCost, placeBuilds } = require('./scenario');
 
 /**
@@ -15,7 +15,7 @@ const { estimateBuildCost, placeBuilds } = require('./scenario');
  * @param {string|null} className - Class of the world to buy, or null for none.
  * @returns {{beforeDay: Function, getPurchase: Function}} `beforeDay(day)` buys when it can; `getPurchase()` is
  *   `{ day, worldName, price, buildCost, borrowed }`, or null while nothing was bought.
- * @throws {Error} When the galaxy has no unowned world of the class.
+ * @throws {Error} When the galaxy has no world of the class for sale.
  * @example
  * const buyer = createBuyer(scenario, 'Earth-like');
  * buyer.beforeDay(1);
@@ -26,9 +26,9 @@ function createBuyer(scenario, className) {
   if (!className) {
     return { beforeDay: () => {}, getPurchase: () => null };
   }
-  const world = game.getUniverse().stellarObjects.find((candidate) => candidate.className === className && isUnowned(candidate));
+  const world = game.getUniverse().stellarObjects.find((candidate) => candidate.className === className && isForSale(candidate));
   if (!world) {
-    throw new Error(`No unowned ${className} to buy in this galaxy`);
+    throw new Error(`No ${className} for sale in this galaxy`);
   }
 
   const beforeDay = (day) => {

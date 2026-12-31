@@ -108,7 +108,7 @@ system joined" and "every pair joined", enough objects for System 1 plus a home 
 
 What the player's company starts with. The player's own credits are `starting_credits` in
 `game_settings.json`. The company's home world is always a Farm World outside System 1; the player starts in
-System 1 and travels there.
+System 1 and travels there. System 1's worlds are neutral: no company can own them, so they are never for sale.
 
 | Key | Default | Units | Range | What changing it does |
 |---|---|---|---|---|

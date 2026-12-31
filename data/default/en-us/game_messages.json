@@ -698,6 +698,7 @@
       "not_here": "You must be docked or landed at a world to buy it.",
       "no_company": "You need a company to buy a world.",
       "not_for_sale": "{owner} owns this world. It is not for sale.",
+      "neutral": "{worldName} is neutral territory. No company can own it.",
       "short": "{companyName} is {short} cr short, even with everything the bank will lend.",
       "not_confirmed": "Confirm the price before buying.",
       "terms_changed": "The price or the loan has changed. Nothing was paid; check the new figures."

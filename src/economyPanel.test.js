@@ -11,8 +11,8 @@ describe('economyPanel (M1.10, D-146)', () => {
   test('lists only worlds in explored systems, nearest first, and grows as the player explores', () => {
     const game = createTestGame();
     const { worlds, goods } = getEconomyOverview(game);
-    // Only a world nobody owns has a price (M3.1).
-    expect(worlds.map(({ isOwn, askingPrice }) => [isOwn, askingPrice > 0])).toEqual([[false, true], [true, false]]);
+    // Neither a neutral world (D-165) nor their own has a price.
+    expect(worlds.map(({ askingPrice }) => askingPrice)).toEqual([null, null]);
     expect(worlds.map(({ id, distanceTicks, isOwn }) => ({ id, distanceTicks, isOwn }))).toEqual([
       { id: 1, distanceTicks: 0, isOwn: false },
       { id: HOME, distanceTicks: 8, isOwn: true }
@@ -20,7 +20,8 @@ describe('economyPanel (M1.10, D-146)', () => {
     expect(goods.map(({ label }) => label)).toEqual(goods.map(({ label }) => label).sort((a, b) => a.localeCompare(b)));
 
     game.addExploredSystem(2);
-    expect(getEconomyOverview(game).worlds.map(({ id }) => id)).toContain(UNEXPLORED);
+    const added = getEconomyOverview(game).worlds.find(({ id }) => id === UNEXPLORED);
+    expect(added.askingPrice).toBeGreaterThan(0);
   });
 
   test('refuses an unexplored or unknown world in every request', () => {

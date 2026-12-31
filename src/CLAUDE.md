@@ -188,7 +188,8 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
 
 - **src/ownership.js** - `transferWorld(game, world, company|null)` is the only way a world changes hands (M3.1): it keeps the
   world's owner name and the companies' lists in step and moves stock; buildings stay and run for the new owner. It moves no
-  money. `isUnowned(world)`: for sale (D-159)
+  money. System 1 is neutral territory: no company ever owns a world there, and `transferWorld()` throws if asked (D-165).
+  Use `isForSale(world)` (unowned and not neutral) before buying or handing out a world, not `isUnowned()`
 
 - **src/acquisition.js** - Buying worlds (M3.1): `askingPrice()`, `quoteWorld()` and `purchaseWorld()` for any company;
   `getWorldOffer(game)` and `buyWorldAtCurrentObject(game, { worldId, agreedPrice, agreedLoan })` for the player, whose ship

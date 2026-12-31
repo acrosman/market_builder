@@ -3,8 +3,9 @@ const bank = require('./bank');
 const { grantBuilding } = require('./construction');
 const { REASONS } = require('./economy/money');
 const { createBuildingPricer } = require('./companyValue');
+const { Corporation } = require('./corporation');
 const { Game } = require('./game');
-const { createTestGame } = require('./testFixtures');
+const { createTestGame, landAtWorldForSale, landPlayerAt } = require('./testFixtures');
 
 describe('buying worlds (M3.1)', () => {
   let game;
@@ -22,9 +23,7 @@ describe('buying worlds (M3.1)', () => {
     game = createTestGame();
     player = game.getPlayer();
     company = player.corporation;
-    world = game.getUniverse().stellarObjects.find(({ className, owner }) => className === 'Earth-like' && owner === 'Independent');
-    player.location = world.location;
-    player.landedOn = world.id;
+    world = landAtWorldForSale(game);
   });
 
   test('costs its value and its buildings, which net worth then counts, so buying changes no net worth', () => {
@@ -88,6 +87,20 @@ describe('buying worlds (M3.1)', () => {
     player.landedOn = world.id;
     player.corporation = null;
     expect(getWorldOffer(game).reason).toBe('You need a company to buy a world.');
+  });
+
+  test('the starting system is neutral territory, for the player and any other company (D-165)', () => {
+    world.location = 1;
+    landPlayerAt(game, world.id);
+    endow(company, 100000);
+    expect(getWorldOffer(game)).toEqual({ success: false, reason: `${world.name} is neutral territory. No company can own it.` });
+    expect(buyWorldAtCurrentObject(game, { worldId: world.id, agreedPrice: 100000 }).success).toBe(false);
+    const rival = new Corporation('Rival Co', 'Competition');
+    game.addCorporation(rival);
+    endow(rival, 100000);
+    expect(purchaseWorld(game, rival, world)).toEqual({ success: false, reason: 'not_for_sale' });
+    expect(world.owner).toBe('Independent');
+    expect(rival.getBalance()).toBe(100000);
   });
 
   test('nothing is bought on terms the player didn\'t see', () => {

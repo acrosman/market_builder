@@ -1,5 +1,5 @@
 const { registerAcquisitionHandlers } = require('./acquisitionHandlers');
-const { createTestGame } = require('../testFixtures');
+const { createTestGame, landAtWorldForSale } = require('../testFixtures');
 
 describe('acquisition IPC (M3.1)', () => {
   let game;
@@ -16,8 +16,7 @@ describe('acquisition IPC (M3.1)', () => {
   });
 
   test('offers the world the ship is at, then sells it on those terms', () => {
-    const world = game.getUniverse().stellarObjects.find(({ owner }) => owner === 'Independent');
-    game.getPlayer().landedOn = world.id;
+    const world = landAtWorldForSale(game);
     const offer = handlers['get-world-offer']({});
     expect(offer).toMatchObject({ success: true, worldId: world.id, affordable: true });
     expect(JSON.parse(JSON.stringify(offer))).toEqual(offer);

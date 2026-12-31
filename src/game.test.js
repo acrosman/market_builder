@@ -271,7 +271,7 @@ describe('Game Module', () => {
       const listed = mockUniverse.stellarObjects[1];
       expect(state.objects).toEqual([{
         ...listed,
-        forSale: true,
+        forSale: false,
         buildingSummary: [],
         constructionSummary: [],
         buildingSlots: { used: 0, limit: listed.buildingLimit || 0 }

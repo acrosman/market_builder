@@ -5,7 +5,7 @@
  * Every request about a world is checked here against the explored systems. Read only.
  */
 const { askingPrice } = require('./acquisition');
-const { isUnowned } = require('./ownership');
+const { isForSale } = require('./ownership');
 const { pricingContext, unitPrice, toWholeCredits, marketRoom } = require('./pricing');
 const { dailyDemand, factoryDailyUse } = require('./economy/demand');
 const { estimateNewBuilding, estimateSwitch } = require('./economy/estimates');
@@ -55,7 +55,7 @@ function describeWorld(game, world) {
     systemName: universe.systems.find(system => system.id === world.location)?.name || String(world.location),
     distanceTicks: universe.findShortestPath(game.getPlayer().location, world.location)?.cost ?? null,
     isOwn: Boolean(findControllingCorporation(world, game.getPlayer(), game.getCorporations())),
-    askingPrice: isUnowned(world) ? askingPrice(game, world) : null
+    askingPrice: isForSale(world) ? askingPrice(game, world) : null
   };
 }
 

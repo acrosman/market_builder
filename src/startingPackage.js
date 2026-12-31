@@ -8,7 +8,7 @@
 const { createLogger } = require('./logger');
 const { REASONS } = require('./economy/money');
 const { grantBuilding } = require('./construction');
-const { transferWorld } = require('./ownership');
+const { transferWorld, isForSale } = require('./ownership');
 
 const logger = createLogger('StartingPackage');
 
@@ -59,7 +59,7 @@ function findHomeWorld(universe, startingSystemId = 1) {
   return universe.stellarObjects.find(obj =>
     obj.className === HOME_WORLD_CLASS &&
     obj.location !== startingSystemId &&
-    obj.owner === 'Independent' &&
+    isForSale(obj) &&
     obj.capabilities?.market === true &&
     obj.capabilities?.buildings === true &&
     obj.buildingLimit > 0

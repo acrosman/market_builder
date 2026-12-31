@@ -21,7 +21,7 @@ const { loadContent } = require('../contentCache');
 const { constructBuilding, getBuildOptions } = require('../construction');
 const { createConstructionPayment } = require('../economy/companyFinance');
 const bank = require('../bank');
-const { transferWorld } = require('../ownership');
+const { transferWorld, isForSale } = require('../ownership');
 const { createTestUniverse } = require('../testFixtures');
 
 const SETTINGS_DIRECTORY = 'data/default/en-us';
@@ -119,7 +119,7 @@ function estimateBuildCost(game, world, type) {
 function grantWorld(game, company, className) {
   const world = game.getUniverse().stellarObjects.find((candidate) =>
     candidate.className === className &&
-    candidate.owner === 'Independent' &&
+    isForSale(candidate) &&
     candidate.capabilities?.market === true &&
     candidate.capabilities?.buildings === true &&
     candidate.buildingLimit > 0);
