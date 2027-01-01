@@ -227,7 +227,7 @@
           const item = document.createElement('li');
           const vars = { buildingType: building.label, buildingId: building.id, productLabel: building.productLabel };
           item.textContent = await resolveMessageText(
-            building.marketFull ? 'company_stock.market_full' : 'company_stock.building_line', vars);
+            `company_stock.${building.mothballed ? 'mothballed' : building.marketFull ? 'market_full' : 'building_line'}`, vars);
           item.classList.toggle('market-full', building.marketFull);
           buildingsList.appendChild(item);
         }

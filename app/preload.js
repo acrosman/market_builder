@@ -94,6 +94,8 @@ contextBridge.exposeInMainWorld('api', {
       'set-company-cash-reserve',
       'advance-time',
       'set-building-product',
+      'get-mothball-preview',
+      'set-building-mothballed',
       'get-build-quote',
       'construct-building',
       'get-company-worlds',

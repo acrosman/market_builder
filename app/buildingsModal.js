@@ -345,13 +345,114 @@
         watchSwitchEstimate(row, instance, select, worldId);
       }
     }
+    if (instance.built) {
+      if (instance.mothballed) {
+        const status = row.querySelector('.building-instance-status');
+        status.textContent = await resolveMessageText('construction.menu.instance_mothballed');
+        status.classList.remove('hidden');
+      }
+      setUpMothball(row, instance, resolveMessageText);
+    }
     return row;
   }
 
   /**
-   * Ask the main process to switch what one finished building makes, close the build menu, and show the result
-   * in the console. A switch redraws the location, which fetches the build menu's data again: the Buildings
-   * button would otherwise reopen the menu with the old choice until the next day.
+   * Describe what mothballing or reopening a building would do, from the main process's preview (M3.3).
+   * @param {Object} preview - `{ perDay, sellsTons, losesExperience }` from `get-mothball-preview`.
+   * @param {boolean} mothballed - True when it would be mothballed, false when reopened.
+   * @param {Function} resolveMessageText - Message resolver.
+   * @returns {Promise<string>} Localized text.
+   * @example
+   * await describeMothball({ perDay: 35, sellsTons: 0 }, true, resolveMessageText); // 'Mothballing would add about 35 cr a day.'
+   */
+  async function describeMothball({ perDay, sellsTons, losesExperience }, mothballed, resolveMessageText) {
+    const outcome = { 1: 'gain', '-1': 'loss', 0: 'none' }[Math.sign(perDay)];
+    const parts = [await resolveMessageText(`construction.menu.${mothballed ? 'mothball' : 'reopen'}_${outcome}`,
+      { perDay: Math.abs(perDay).toLocaleString() })];
+    if (sellsTons > 0) {
+      parts.push(await resolveMessageText('construction.menu.mothball_sells', { tons: sellsTons.toLocaleString() }));
+    }
+    if (losesExperience) {
+      parts.push(await resolveMessageText('construction.menu.mothball_experience'));
+    }
+    return parts.join(' ');
+  }
+
+  /**
+   * Show a finished building's Mothball or Reopen button (M3.3). The first click shows what it would do and turns the
+   * button into Confirm; the second does it. Without that answer there is nothing to confirm.
+   * @param {HTMLElement} row - The building's row.
+   * @param {Object} instance - Build menu instance (`id`, `mothballed`).
+   * @param {Function} resolveMessageText - Message resolver.
+   * @returns {void}
+   * @example
+   * setUpMothball(row, instance, resolveMessageText);
+   */
+  function setUpMothball(row, instance, resolveMessageText) {
+    const button = row.querySelector('.building-instance-mothball');
+    const previewEl = row.querySelector('.building-instance-mothball-preview');
+    const request = { buildingId: instance.id, mothballed: !instance.mothballed };
+    let confirming = false;
+    button.dataset.message = `construction.menu.${request.mothballed ? 'mothball' : 'reopen'}`;
+    button.classList.remove('hidden');
+
+    button.addEventListener('click', async () => {
+      if (confirming) {
+        await changeBuilding('set-building-mothballed', request, 'construction.mothball_error');
+        return;
+      }
+      button.disabled = true;
+      let text;
+      try {
+        const preview = await _ctx.api.invoke('get-mothball-preview', request);
+        confirming = Boolean(preview?.success);
+        text = confirming
+          ? await describeMothball(preview, request.mothballed, resolveMessageText)
+          : preview?.reason || await resolveMessageText('construction.mothball_error');
+      } catch (error) {
+        window.gameHelpers.logClientError('Error loading a mothball preview:', error);
+        text = await resolveMessageText('construction.mothball_error');
+      }
+      previewEl.textContent = text;
+      previewEl.classList.remove('hidden');
+      if (confirming) {
+        button.textContent = await resolveMessageText(`construction.menu.${request.mothballed ? 'mothball' : 'reopen'}_confirm`);
+      }
+      button.disabled = false;
+    });
+  }
+
+  /**
+   * Ask the main process to change one finished building, close the build menu, and show the result in the console.
+   * A change redraws the location, which fetches the build menu's data again: the Buildings
+   * button would otherwise reopen the menu as it was until the next day.
+   * @param {string} channel - Channel to invoke.
+   * @param {Object} request - What to send.
+   * @param {string} errorKey - Message key for a failed call.
+   * @returns {Promise<void>}
+   * @example
+   * await changeBuilding('set-building-product', { buildingId: 2, product: 'cotton' }, 'construction.product_error');
+   */
+  async function changeBuilding(channel, request, errorKey) {
+    _ctx.closeModal();
+    let result;
+    try {
+      result = await _ctx.api.invoke(channel, request);
+      _ctx.addMessage(result?.success ? result.message : result?.reason);
+    } catch (error) {
+      window.gameHelpers.logClientError('Error changing a building:', error);
+      _ctx.addMessage(await _ctx.resolveMessageText(errorKey));
+    }
+    if (!result?.success || !_ctx.updateLocationDisplay) return;
+    try {
+      await _ctx.updateLocationDisplay();
+    } catch (error) {
+      window.gameHelpers.logClientError('Error redrawing the location after changing a building:', error);
+    }
+  }
+
+  /**
+   * Switch what one finished building makes.
    * @param {number} buildingId - The building's instance id at this world.
    * @param {string} product - Good id to make from tomorrow.
    * @returns {Promise<void>}
@@ -359,21 +460,7 @@
    * await switchBuildingProduct(2, 'cotton');
    */
   async function switchBuildingProduct(buildingId, product) {
-    _ctx.closeModal();
-    let result;
-    try {
-      result = await _ctx.api.invoke('set-building-product', { buildingId, product });
-      _ctx.addMessage(result?.success ? result.message : result?.reason);
-    } catch (error) {
-      window.gameHelpers.logClientError('Error switching building product:', error);
-      _ctx.addMessage(await _ctx.resolveMessageText('construction.product_error'));
-    }
-    if (!result?.success || !_ctx.updateLocationDisplay) return;
-    try {
-      await _ctx.updateLocationDisplay();
-    } catch (error) {
-      window.gameHelpers.logClientError('Error redrawing the location after a switch:', error);
-    }
+    await changeBuilding('set-building-product', { buildingId, product }, 'construction.product_error');
   }
 
   /**

@@ -21,6 +21,7 @@ const { REASONS } = require('./money');
 const { pricingContext, unitPrice, toWholeCredits, quote } = require('../pricing');
 const { tradeWithMarket } = require('./marketTrade');
 const { companyCashReserve } = require('./factoryTuning');
+const { runningBuildings } = require('../buildings');
 
 /** Used when `game_internals.json` has no `retail` block. Keep in step with that file. */
 const DEFAULT_RETAIL_TUNING = Object.freeze({ priceMarkup: 1.1 });
@@ -94,8 +95,7 @@ function retailUnitPrice(world, goodName, ctx) {
 function planRetail(world, basket, ctx) {
   const centers = [];
   const total = {};
-  const instances = typeof world?.buildings?.list === 'function' ? world.buildings.list() : [];
-  for (const instance of instances) {
+  for (const instance of runningBuildings(world)) {
     const share = retailShare(ctx.buildingsData?.[instance.type]);
     if (share <= 0) continue;
     const capacity = {};

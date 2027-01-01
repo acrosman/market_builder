@@ -65,6 +65,19 @@ function maxPerWorld(buildingData) {
 }
 
 /**
+ * A world's finished buildings that are running: all but the mothballed ones (M3.3, D-172). Ask this for what a world
+ * makes, uses, stores or sells, and `world.buildings.list()` for what stands there.
+ * @param {Object} world - Stellar object.
+ * @returns {Object[]} Copies of the running instances, oldest first; empty for a world without buildings.
+ * @example
+ * runningBuildings(homeWorld).length; // 1 while the other Farm is mothballed
+ */
+function runningBuildings(world) {
+  const instances = typeof world?.buildings?.list === 'function' ? world.buildings.list() : [];
+  return instances.filter(({ mothballed }) => !mothballed);
+}
+
+/**
  * Copy an instance or queue entry so callers can't change the stored one.
  * @param {Object} entry - Stored instance or queue entry.
  * @returns {Object} Copy, with its own `upkeepCarry` and `switchedFrom`.
@@ -82,9 +95,10 @@ function copyEntry(entry) {
  * The buildings on one world: finished instances, the construction queue, and the next id to hand out. Ids are
  * unique within the world and given when a building is queued, so it keeps its id once built.
  *
- * Instance: `{ id, type, product, outputCarry, upkeepCarry, experienceDays, switchedFrom }` (product null for a
+ * Instance: `{ id, type, product, outputCarry, upkeepCarry, experienceDays, switchedFrom, mothballed }` (product null for a
  * building that makes nothing; the last two are a Factory's experience, M2.6, and stay 0 and null on other
- * buildings; saves from before M2.6 lack them, so read them through src/economy/factoryExperience.js). Queue entry: `{ id, type, label, product, ticksRemaining }`.
+ * buildings; saves from before M2.6 lack them, so read them through src/economy/factoryExperience.js).
+ * `mothballed` (M3.3) is missing in older saves, which means running. Queue entry: `{ id, type, label, product, ticksRemaining }`.
  */
 class WorldBuildings {
   /**
@@ -218,7 +232,7 @@ class WorldBuildings {
    */
   finish({ id, type, product }) {
     const instance = { id, type, product: product || null, outputCarry: 0, upkeepCarry: {}, experienceDays: 0,
-      switchedFrom: null };
+      switchedFrom: null, mothballed: false };
     this.instances.push(instance);
     return copyEntry(instance);
   }
@@ -339,6 +353,42 @@ class WorldBuildings {
   }
 
   /**
+   * Take a day off a mothballed Factory's experience, down to none (D-174), and off what switching back would restore.
+   * @param {number} id - Instance id.
+   * @returns {void}
+   * @example
+   * world.buildings.fadeExperienceDay(2);
+   */
+  fadeExperienceDay(id) {
+    const instance = this.instances.find(entry => entry.id === id);
+    if (!instance) {
+      return;
+    }
+    instance.experienceDays = Math.max(0, (instance.experienceDays || 0) - 1);
+    if (instance.switchedFrom) {
+      const experienceDays = instance.switchedFrom.experienceDays - 1;
+      instance.switchedFrom = experienceDays > 0 ? { ...instance.switchedFrom, experienceDays } : null;
+    }
+  }
+
+  /**
+   * Mothball a finished building, or reopen it (M3.3). The daily cycle reads it, so it counts from the next one.
+   * @param {number} id - Instance id.
+   * @param {boolean} mothballed - True to mothball, false to reopen.
+   * @returns {boolean} True when the building exists.
+   * @example
+   * world.buildings.setMothballed(1, true);
+   */
+  setMothballed(id, mothballed) {
+    const instance = this.instances.find(entry => entry.id === id);
+    if (!instance) {
+      return false;
+    }
+    instance.mothballed = Boolean(mothballed);
+    return true;
+  }
+
+  /**
    * Serialize for a save file: every own field.
    * @returns {Object} Plain data.
    * @example
@@ -365,5 +415,6 @@ module.exports = {
   getBuildingTuning,
   worldBuildingLimit,
   maxPerWorld,
+  runningBuildings,
   WorldBuildings
 };

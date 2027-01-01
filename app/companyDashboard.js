@@ -39,12 +39,12 @@
     set('building', await resolveMessageText(
       building.productLabel ? 'company_dashboard.building_making' : 'company_dashboard.building', building));
     if (building.days === 0) {
-      set('running', await resolveMessageText('company_dashboard.no_days'));
+      set('running', await resolveMessageText(`company_dashboard.${building.mothballed ? 'mothballed' : 'no_days'}`));
       return row;
     }
-    set('running', building.running === null
-      ? await resolveMessageText('company_dashboard.not_running')
-      : await resolveMessageText('company_dashboard.running', building));
+    const running = building.running === null ? 'not_running' : 'running';
+    set('running', await resolveMessageText(
+      `company_dashboard.${building.mothballed ? 'mothballed' : running}`, building));
     set('sales', credits(building.sales));
     set('inputs', credits(building.inputs));
     set('upkeep', credits(building.upkeep));

@@ -46,7 +46,7 @@ function runWorldsStep({ game, report }) {
       player.revenue += summary.revenue;
       player.upkeep += summary.upkeep;
       player.inputs += summary.inputs || 0;
-      player.buildings += summary.production.length;
+      player.buildings += summary.production.filter(({ mothballed }) => !mothballed).length;
     }
   }
 

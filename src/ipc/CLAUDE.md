@@ -4,7 +4,7 @@ IPC handlers by feature. Each module exports `register<Feature>Handlers(deps)`, 
 ## Rules
 
 - **New channels go here, never in `src/windowManager.js`** (D-150, #50). Channels still there (saves, universe, navigation,
-  trade, buildings, new game setup) move here a group at a time, when a change touches that group. In the end
+  trade, new game setup) move here a group at a time, when a change touches that group. In the end
   `windowManager.js` keeps only windows and the setup session.
 - **Take the game through a getter**: `register*Handlers({ ipcMain, getCurrentGame, getMessageText })`. The game is
   replaced on every new game and load, so call `getCurrentGame()` inside each handler and never keep what it returns.
@@ -30,6 +30,9 @@ IPC handlers by feature. Each module exports `register<Feature>Handlers(deps)`, 
   switch). Only worlds in explored systems (`src/economyPanel.js`); goods carry their galaxy price (`galaxy`, M2.5).
 - **acquisitionHandlers.js** (M3.1): `get-world-offer` (the world the ship is at) and `buy-world` (`{ worldId, agreedPrice,
   agreedLoan }`), which answers `changed: true` with a new `offer` when it would now cost or borrow more.
+- **buildingHandlers.js** (moved here in M3.3): `get-buildable-buildings`, `get-build-quote`, `construct-building`,
+  `set-building-product`, and for mothballing `get-mothball-preview` and `set-building-mothballed` (both `{ buildingId,
+  mothballed }`).
 - **stockHandlers.js** (M2.2): `get-company-stock`, `set-stock-hold`, `load-company-stock`, `unload-to-company-stock`. Selling
   company cargo is `trade-goods` with `action: 'sell_company'`.
 - **timeHandlers.js**: `advance-time`, returning `{ success, stopReason, daysAdvanced, notices, days, clock }` or

@@ -194,8 +194,8 @@ describe('construction rules', () => {
 
       expect(option).toEqual(expect.objectContaining({ count: 2, maxPerWorld: 4, canBuild: true, refusal: null }));
       expect(option.instances).toEqual([
-        { id: farm.id, number: 1, product: 'cotton', built: true, ticksRemaining: 0 },
-        { id: queued.id, number: 2, product: 'yeast', built: false, ticksRemaining: 7 }
+        { id: farm.id, number: 1, product: 'cotton', built: true, mothballed: false, ticksRemaining: 0 },
+        { id: queued.id, number: 2, product: 'yeast', built: false, mothballed: false, ticksRemaining: 7 }
       ]);
       expect(option.products.map(product => product.label)).toEqual(['Wheat', 'Yeast', 'Cotton', 'Wood']);
     });
@@ -264,7 +264,7 @@ describe('construction rules', () => {
 
       expect(grantBuilding(world, 'Farm', realBuildings)).toBe(true);
       expect(world.buildings.list()).toEqual([{ id: 1, type: 'Farm', product: 'wheat', outputCarry: 0, upkeepCarry: {},
-        experienceDays: 0, switchedFrom: null }]);
+        experienceDays: 0, switchedFrom: null, mothballed: false }]);
       expect(world.buildings.queued()).toEqual([]);
       expect(world.buildingCredits).toBe(creditsBefore);
     });

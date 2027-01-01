@@ -303,6 +303,9 @@
   },
   "construction": {
     "product_set": "{buildingType} at {objectName} will make {productLabel} from tomorrow.",
+    "mothballed": "{buildingType} at {objectName} will be mothballed from tomorrow.",
+    "reopened": "{buildingType} at {objectName} will run again from tomorrow.",
+    "mothball_error": "Unable to change that building right now.",
     "product_error": "Unable to change what it makes right now.",
     "build_error": "Unable to build right now.",
     "reasons": {
@@ -318,6 +321,7 @@
       "not_confirmed": "Confirm the cost before building.",
       "price_risen": "The price rose from {agreedTotal} cr to {total} cr. Nothing was paid; check the new price.",
       "invalid_product": "{buildingType} can't make that.",
+      "mothball_not_docked_or_landed": "You must be docked or landed there to mothball or reopen a building.",
       "product_not_built": "There is no such building here to change.",
       "product_invalid_product": "{buildingType} can't make that."
     },
@@ -356,6 +360,19 @@
       "cost_goods_imported": "{credits} cr, {goods} (about {goodsTotal} cr, {importTotal} cr of it imported)",
       "cost_goods_unavailable": "{credits} cr, {goods} (price unknown)",
       "product_label": "Makes:",
+      "mothball": "Mothball",
+      "reopen": "Reopen",
+      "mothball_confirm": "Confirm Mothball",
+      "reopen_confirm": "Confirm Reopen",
+      "instance_mothballed": "Mothballed",
+      "mothball_gain": "Mothballing would add about {perDay} cr a day.",
+      "mothball_loss": "Mothballing would lose about {perDay} cr a day.",
+      "mothball_none": "Mothballing would change nothing.",
+      "reopen_gain": "Reopening would add about {perDay} cr a day.",
+      "reopen_loss": "Reopening would lose about {perDay} cr a day.",
+      "reopen_none": "Reopening would change nothing.",
+      "mothball_sells": "{tons} tons stored here, held or not, would be put up for sale at the end of the day.",
+      "mothball_experience": "It loses a day of experience for each day off.",
       "change_product": "Switch",
       "no_benefits": "No direct production bonuses",
       "benefits": {
@@ -432,6 +449,7 @@
       "center_line": "{label} {id}: sold {units} units for {revenue} cr; {fromMarket} of them bought from the market for {cost} cr",
       "no_centers": "No Retail Center here. Build one from the Buildings menu to sell to this world's people."
     },
+    "mothballed": "{buildingType} {buildingId} ({productLabel}): mothballed",
     "market_full": "{buildingType} {buildingId} ({productLabel}): the market is full, so output that isn't held isn't made",
     "results": {
       "loaded": "Loaded {quantity} {goodName} from {companyName} stock at {objectName}",
@@ -551,6 +569,7 @@
     "building_slots": "Buildings Used:",
     "building_slots_value": "{used} of {limit}",
     "buildings": "Buildings:",
+    "building_mothballed": "{building} (mothballed)",
     "building_entry": "{label}",
     "building_making": "{label}, making {productLabel}",
     "building_entry_count": "{count} × {label}",
@@ -612,6 +631,7 @@
     "building": "{label} {number}",
     "building_making": "{label} {number}: {productLabel}",
     "running": "{running}%",
+    "mothballed": "Mothballed",
     "not_running": "-",
     "no_days": "No full day yet",
     "headings": {

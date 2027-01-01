@@ -811,14 +811,16 @@
 .building-refusal,
 .building-recipe-details,
 .building-instance-recipe,
-.building-instance-experience {
+.building-instance-experience,
+.building-instance-mothball-preview {
   font-size: 0.9em;
   color: #a0aec0;
 }
 
 /* A Factory's recipe details (M2.3) and experience (M2.6) sit on their own lines under its row */
 .building-instance-recipe,
-.building-instance-experience {
+.building-instance-experience,
+.building-instance-mothball-preview {
   flex-basis: 100%;
 }
 

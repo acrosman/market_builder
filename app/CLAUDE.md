@@ -40,8 +40,11 @@ All interface code lives in this directory tree.
   confirmation; a building's Switch invokes `set-building-product` with
   `{ buildingId, product }`, then calls `updateLocationDisplay()`: the Buildings button holds the list fetched when
   the location was last drawn, so anything that changes buildings must redraw it. A type that can't be built shows the main process's `refusal` instead of Build.
-  World properties list `buildingSummary` (grouped by type and product, with a count), `constructionSummary`
+  World properties list `buildingSummary` (grouped by type and product, mothballed ones apart, with a count), `constructionSummary`
   and `buildingSlots`
+  - **Mothballing (M3.3):** each finished building's row has a Mothball or Reopen button (`setUpMothball()`). The first click
+    shows `get-mothball-preview` (income a day, stored goods that would sell, fading experience) and turns the button into
+    Confirm; the second invokes `set-building-mothballed`. `changeBuilding()` is the shared way to send a change and redraw
   - **Confirming a build (M1.8, D-139, #70):** `buildConfirmModal.js` shows `get-build-quote` (each good's local and
     imported cost, the total, who pays). Confirm invokes `construct-building` with that total as `agreedTotal`; when
     the price has risen the window shows the new quote and waits for another Confirm. Cancel reopens the build menu

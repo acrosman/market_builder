@@ -15,6 +15,7 @@ const { demandScale, healthyWallet } = require('./wallets');
 const { recipeRating, runsPerDay } = require('../recipes');
 const { getProductionTuning } = require('./production');
 const { experienceFactor } = require('./factoryExperience');
+const { runningBuildings } = require('../buildings');
 
 /** The basket's tiers, from what every world buys to what only rich worlds buy (D-116). */
 const TIERS = Object.freeze(['basic', 'comfort', 'premium']);
@@ -217,9 +218,9 @@ function basketByTier(world, internals = {}) {
  */
 function factoryDailyUse(world, good, internals = {}) {
   const uses = Array.isArray(good?.usedBy) ? good.usedBy : [];
-  if (uses.length === 0 || typeof world?.buildings?.list !== 'function') return 0;
+  if (uses.length === 0) return 0;
   let total = 0;
-  for (const instance of world.buildings.list()) {
+  for (const instance of runningBuildings(world)) {
     for (const use of uses) {
       if (use.recipe === instance.product && use.building === instance.type) {
         total += use.perRun * runsPerDay({ manufactorUnits: use.manufactorUnits }, recipeRating(world, use), internals)
@@ -243,11 +244,11 @@ function factoryDailyUse(world, good, internals = {}) {
  */
 function ownDailyCapacity(world, good, internals = {}) {
   const makers = Array.isArray(good?.madeBy) ? good.madeBy : [];
-  if (makers.length === 0 || typeof world?.buildings?.list !== 'function') return 0;
+  if (makers.length === 0) return 0;
   const { unitsPerRatePoint } = getProductionTuning(internals);
   const extractionRating = Math.max(0, Number(world?.productivityModifiers?.[good.category]) || 0);
   let total = 0;
-  for (const instance of world.buildings.list()) {
+  for (const instance of runningBuildings(world)) {
     for (const maker of makers) {
       if (maker.building !== instance.type) continue;
       if (maker.recipe === null && instance.product === maker.good) {

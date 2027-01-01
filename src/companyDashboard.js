@@ -29,7 +29,7 @@ function perDay(records, pick) {
  * @param {Object} instance - The building.
  * @param {number} number - Its number among its type on the world, from 1.
  * @param {Object[]} records - Its records in the ledger, oldest first.
- * @returns {Object} `{ id, label, number, productLabel, days, running, sales, upkeep, inputs, passedIn, passedOut, net }`.
+ * @returns {Object} `{ id, label, number, productLabel, mothballed, days, running, sales, upkeep, inputs, passedIn, passedOut, net }`.
  *   Amounts are credits a day; `running` is the percent of its capacity it made, null for a building that makes and
  *   sells nothing; `productLabel` is null for those and for Retail Centers.
  * @example
@@ -45,6 +45,7 @@ function describeBuilding(game, instance, number, records) {
     label: game.getBuildingsData()[instance.type]?.label || instance.type,
     number,
     productLabel: instance.product ? made?.label || instance.product : null,
+    mothballed: Boolean(instance.mothballed),
     days: records.length,
     running: capacity > 0 ? Math.round((output / capacity) * 100) : null,
     sales: perDay(records, ({ revenue }) => revenue),

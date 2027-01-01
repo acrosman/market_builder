@@ -6,21 +6,23 @@
  */
 const { galaxyPrice, pricingContext, unitPrice, toWholeCredits } = require('../pricing');
 const { goodMass } = require('../goods');
+const { runningBuildings } = require('../buildings');
 
 /** Absorbs floating-point noise when comparing tons. */
 const TON_EPSILON = 1e-9;
 
 /**
- * Tons a world's buildings can store: the sum of each finished building's `storage` (buildings.json, D-101). Every
+ * Tons a world's buildings can store: the sum of each running building's `storage` (buildings.json, D-101); a mothballed
+ * one stores nothing (D-173). Every
  * building on a world works for its owner, so this is the owner's capacity there.
  * @param {Object} world - Stellar object with `buildings`.
  * @param {Object} buildingsData - Building definitions keyed by type.
+ * @param {Object[]} [instances] - Buildings to count instead of those running.
  * @returns {number} Tons, 0 or more.
  * @example
  * storageCapacity(farmWorld, buildingsData); // 300 with one Farm (D-97)
  */
-function storageCapacity(world, buildingsData) {
-  const instances = typeof world?.buildings?.list === 'function' ? world.buildings.list() : [];
+function storageCapacity(world, buildingsData, instances = runningBuildings(world)) {
   return instances.reduce((sum, instance) => sum + Math.max(0, buildingsData?.[instance.type]?.storage || 0), 0);
 }
 

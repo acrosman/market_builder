@@ -7,6 +7,7 @@ const { loadGoods } = require('./goods');
 const { registerCompanyHandlers, describeNameRefusal } = require('./ipc/companyHandlers');
 const { registerEconomyHandlers } = require('./ipc/economyHandlers');
 const { registerAcquisitionHandlers } = require('./ipc/acquisitionHandlers');
+const { registerBuildingHandlers } = require('./ipc/buildingHandlers');
 const { registerTimeHandlers } = require('./ipc/timeHandlers');
 const { registerStockHandlers } = require('./ipc/stockHandlers');
 const { sellCompanyCargo } = require('./stockActions');
@@ -266,6 +267,7 @@ function registerIpcHandlers(dependencies) {
   registerCompanyHandlers({ ipcMain, getCurrentGame, getMessageText });
   registerEconomyHandlers({ ipcMain, getCurrentGame, getMessageText });
   registerAcquisitionHandlers({ ipcMain, getCurrentGame, getMessageText });
+  registerBuildingHandlers({ ipcMain, getCurrentGame, getMessageText });
 
   // Passing time (advance-time) lives in src/ipc/timeHandlers.js.
   registerTimeHandlers({ ipcMain, getCurrentGame, getMessageText });
@@ -560,65 +562,6 @@ function registerIpcHandlers(dependencies) {
       return currentGame.getMarket().getGoodsData();
     }
     return loadGoods(gameSettings.data_directory || 'data/default/en-us');
-  });
-
-  // IPC: Return list of buildings available at current location.
-  ipcMain.handle('get-buildable-buildings', () => {
-    const currentGame = getCurrentGame();
-    if (!currentGame) {
-      return [];
-    }
-    return currentGame.getBuildableBuildingsForCurrentObject();
-  });
-
-  /**
-   * Answer a build request at the player's current world, turning a missing game or an exception into a refusal.
-   * @param {Function} action - `(game) => result`.
-   * @returns {Object} The result, or `{ success: false, reason }`.
-   * @example
-   * return answerBuild(game => game.quoteBuildAtCurrentObject(request));
-   */
-  function answerBuild(action) {
-    const currentGame = getCurrentGame();
-    if (!currentGame) {
-      return { success: false, reason: getMessageText('errors.no_active_game', {}, 'No active game') };
-    }
-    try {
-      return action(currentGame);
-    } catch (error) {
-      logger.error('Error handling a build:', error);
-      return { success: false, reason: getMessageText('construction.build_error', {}, 'Unable to build right now') };
-    }
-  }
-
-  // IPC: What a build at the current location would cost, for the confirmation window (#70). Takes
-  // `{ buildingType, product }`.
-  ipcMain.handle('get-build-quote', (event, request) =>
-    answerBuild(game => game.quoteBuildAtCurrentObject(request || {})));
-
-  // IPC: Build at the current location at the price the player confirmed. Takes `{ buildingType, product, agreedTotal }`.
-  ipcMain.handle('construct-building', (event, request) =>
-    answerBuild(game => game.confirmBuildAtCurrentObject(request || {})));
-
-  // IPC: Set what a built production building at the current location makes, from the next day (D-50).
-  ipcMain.handle('set-building-product', (event, request = {}) => {
-    const currentGame = getCurrentGame();
-    if (!currentGame) {
-      return { success: false, reason: getMessageText('errors.no_active_game', {}, 'No active game') };
-    }
-    const { buildingId, product } = request || {};
-    if (!Number.isInteger(buildingId) || typeof product !== 'string') {
-      return {
-        success: false,
-        reason: getMessageText('construction.reasons.product_not_built', {}, 'There is no such building here to change')
-      };
-    }
-    try {
-      return currentGame.setBuildingProductAtCurrentObject(buildingId, product);
-    } catch (error) {
-      logger.error('Error setting building product:', error);
-      return { success: false, reason: getMessageText('construction.product_error', {}, 'Unable to change what it makes') };
-    }
   });
 
   // IPC: Price an order at a stellar object without carrying it out.

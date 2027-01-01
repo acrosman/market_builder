@@ -158,11 +158,29 @@ function estimateSwitch(game, world, company, buildingId, product) {
   return Math.round(after - before);
 }
 
+/**
+ * What mothballing a building, or reopening it, would change in the world's net a day (M3.3).
+ * @param {Object} game - The game.
+ * @param {Object} world - The world it stands on.
+ * @param {Object} company - The company that runs it.
+ * @param {number} buildingId - A finished building.
+ * @param {boolean} mothballed - True to mothball it, false to reopen it.
+ * @returns {number} Whole credits a day more (or fewer) than now.
+ * @example
+ * estimateMothball(game, homeWorld, company, 1, true); // 35 for a Farm losing 35 a day
+ */
+function estimateMothball(game, world, company, buildingId, mothballed) {
+  const before = settledWorldNet(game, world, company);
+  const after = settledWorldNet(game, world, company, (copy) => copy.buildings.setMothballed(buildingId, mothballed));
+  return Math.round(after - before);
+}
+
 module.exports = {
   SETTLE_DAYS,
   MEASURE_DAYS,
   settledNet,
   settledWorldNet,
   estimateNewBuilding,
-  estimateSwitch
+  estimateSwitch,
+  estimateMothball
 };

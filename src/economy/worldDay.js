@@ -35,6 +35,7 @@ const { pricingContext, quotePurchase, marketRoom } = require('../pricing');
 const { dailyBasket, getDemandTuning, factoryDailyDemand } = require('./demand');
 const { storageCapacity, stockMass, stockRoom, unitsThatFit } = require('./companyStock');
 const { goodMass } = require('../goods');
+const { runningBuildings } = require('../buildings');
 const {
   isProducer,
   resolveProduct,
@@ -196,7 +197,8 @@ function unitsMadeToday(results) {
 /**
  * Run the world's buildings for the day (D-60, M2.3, M2.4): plan the factories (counting what the Retail Centers
  * can sell as an own need), run each extraction building (own consumers first), run the factories in stage order,
- * run the Retail Centers, then pay every building's upkeep. Nothing runs on a world no company owns.
+ * run the Retail Centers, then pay every running building's upkeep. A mothballed building (M3.3, D-172) makes, uses and
+ * costs nothing, and its result is all zeros. Nothing runs on a world no company owns.
  * @param {Object} world - Stellar object.
  * @param {Object} ctx - Day context.
  * @param {Object} [retailPlan] - `planRetail()`'s result; none by default.
@@ -220,7 +222,7 @@ function runBuildings(world, ctx, retailPlan = { centers: [], total: {} }) {
   const plan = planFactories(world, ctx, retailPlan.total);
   const results = new Map();
   const shares = new Map();
-  for (const instance of world.buildings.list()) {
+  for (const instance of runningBuildings(world)) {
     const buildingData = ctx.buildingsData?.[instance.type];
     if (!buildingData || !isProducer(buildingData)) continue;
     const output = produce(world, buildingData, instance, ctx, plan.need);
@@ -250,7 +252,12 @@ function runBuildings(world, ctx, retailPlan = { centers: [], total: {} }) {
     if (!buildingData) continue;
     const result = { buildingId: instance.id, buildingType: instance.type, product: null, capacity: 0, made: 0,
       stocked: 0, revenue: 0, inputs: 0, upkeep: 0, full: false, fullGood: null, cashShort: false,
-      outputs: {}, ownOut: {}, ownIn: {}, ...results.get(instance.id) };
+      outputs: {}, ownOut: {}, ownIn: {}, ownUpkeep: {}, mothballed: Boolean(instance.mothballed), ...results.get(instance.id) };
+    if (instance.mothballed) {
+      world.buildings.fadeExperienceDay(instance.id);
+      production.push(result);
+      continue;
+    }
 
     const wages = dailyUpkeepCredits(buildingData, ctx.internals);
     if (wages > 0) {

@@ -11,6 +11,7 @@
 
 const { createScenario } = require('./scenario');
 const { createBuyer } = require('./purchase');
+const { createMothballer } = require('./mothballs');
 const { createTracker } = require('./metrics');
 // Called through the module object so tests can stand in for the checks with jest.spyOn.
 const checks = require('./checks');
@@ -33,6 +34,7 @@ const MAX_FAILURES_KEPT = 50;
  * @param {string[]} [options.worlds=[]] - Classes of extra worlds handed to the company (D-81).
  * @param {{good: string, world?: string}[]} [options.holds=[]] - Goods the company holds (M2.2, D-95), on the
  *   home world or on the extra world of the class named in `world`.
+ * @param {{type: string, day: number, world?: string}[]} [options.mothballs=[]] - Building types to mothball, and when (M3.3).
  * @param {number} [options.borrow=0] - Credits the company borrows before day 1, before the builds are paid (M1.9).
  * @param {string|null} [options.buy=null] - Class of a world to buy once the company can pay for it and its builds (M3.1).
  * @param {{type: string, product?: string, world?: string}[]} [options.builds=[]] - Buildings to queue, on the
@@ -53,6 +55,7 @@ function runSimulation(options = {}) {
     worlds: options.worlds ?? [],
     builds: options.builds ?? [],
     holds: options.holds ?? [],
+    mothballs: options.mothballs ?? [],
     borrow: options.borrow ?? 0,
     buy: options.buy ?? null
   };
@@ -65,12 +68,14 @@ function runSimulation(options = {}) {
     const { game } = scenario;
     const tracker = createTracker(scenario);
     const buyer = createBuyer(scenario, run.buy);
+    const mothballer = createMothballer(scenario, run.mothballs);
     const { ticksPerDay } = getCalendarTuning(game.getInternals());
     const failures = [];
     let failureCount = 0;
 
     for (let day = 1; day <= run.days; day++) {
       buyer.beforeDay(day); // before the day's cash is counted, so the P&L check covers only the day itself
+      mothballer.beforeDay(day);
       const cashBefore = checks.snapshotCash(game);
       const { days } = game.advanceTicks(ticksPerDay, 'wait');
       for (const report of days) {

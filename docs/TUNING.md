@@ -145,6 +145,8 @@ world values.
 
 ## Company storage (`storage` in `buildings.json`)
 
+A mothballed building's storage doesn't count (M3.3, D-173).
+
 Not a game_internals key: each building's `storage` is content, in `buildings.json`. A company keeps goods at
 a world it owns up to the sum of its buildings' storage there (M2.2, D-97), measured in metric tons like a
 ship's hold (D-101): 300 t holds 300 wheat or 30,000 jewelry. Held goods (a per-good setting at
