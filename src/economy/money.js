@@ -47,7 +47,9 @@ const REASONS = Object.freeze({
   // M1.9: a week's interest on a company's credit line, paid to the bank (src/bank.js, D-140)
   INTEREST: 'interest',
   // M3.1: a company buys a world from the people who live there (src/acquisition.js)
-  WORLD_PURCHASE: 'world_purchase'
+  WORLD_PURCHASE: 'world_purchase',
+  // M3.2: the bank pays back what a seized world was worth beyond the debt (src/solvency.js, D-168)
+  SEIZURE_SURPLUS: 'seizure_surplus'
 });
 
 const KNOWN_REASONS = new Set(Object.values(REASONS));

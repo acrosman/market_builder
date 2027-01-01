@@ -158,6 +158,13 @@ function formatReport(result) {
     lines.push(...table(['company', 'owed', 'limit', 'rating', 'weekly rate', 'interest paid'], creditRows)
       .map((line) => `  ${line}`));
   }
+  const solvencyRows = (summary.solvency || []).map((event) => [event.day, event.companyName, event.type,
+    event.worldName || '-', event.amount ?? event.credited ?? event.writtenOff ?? '-', event.surplus ?? '-', event.debt ?? '-']);
+  if (solvencyRows.length > 0) {
+    lines.push('', 'The bank and companies that owe too much (M3.2)');
+    lines.push(...table(['day', 'company', 'event', 'world', 'credits', 'paid back', 'owed after'], solvencyRows)
+      .map((line) => `  ${line}`));
+  }
   return `${lines.join('\n')}\n`;
 }
 

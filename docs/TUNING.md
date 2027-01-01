@@ -91,6 +91,19 @@ Each tier has:
 **Compare rates with what chains earn.** A bread chain earns about 20% of its cost a week and a glassware chain about
 7%, so at 2-3% borrowing pays for either, but takes about a third of the glassware chain's income.
 
+## Solvency (`solvency`)
+
+What the bank does about a company that owes too much (M3.2, decisions D-166 to D-170), at the end of each week. First, cash
+below zero becomes debt. Then a company whose debt is more than `maxDebtShare` of everything it owns, cash included, is
+warned; if it is still over after the warnings, the bank takes its cash, then its worlds, cheapest first, until the debt is
+within the share. A company left with debt and no worlds is dissolved.
+
+| Key | Default | Units | Range | What changing it does |
+|---|---|---|---|---|
+| `maxDebtShare` | 0.75 | debt ÷ everything owned | 0.6-0.8 | How deep in debt a company may be. Close to `credit.limitShare` (0.5), a dip in galaxy prices costs a world to a company that only borrowed what it was allowed. Must be below 1. |
+| `warningWeeks` | 2 | week's ends | 1-4 | Warnings before the bank acts at the next week's end: at 2, 14 days from the first warning. 0 acts at once. A losing company's debt grows about 4% a week meanwhile. |
+| `seizureShare` | 1 | fraction of a world's worth | 0.9-1 | What a seized world takes off the debt; anything beyond the debt is paid to the company. Below 1 the rest is a penalty. Once debt passes this share, each seizure leaves the rest deeper in debt: at 0.8, every company that ignored its warnings lost all its worlds in test runs. |
+
 ## New game galaxy (`galaxy`)
 
 The galaxy a new game generates. The three counts are what the New Universe form starts with; players can

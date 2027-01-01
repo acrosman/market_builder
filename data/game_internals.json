@@ -194,6 +194,17 @@
       { "rating": "CCC", "maxLeverage": null, "weeklyRate": 0.035 }
     ]
   },
+  "solvency": {
+    "comment": {
+      "_block": "What the bank does about a company that owes too much (src/solvency.js, M3.2; D-166 to D-170), at the end of each week: cash below zero becomes debt; then a company whose debt is too large a share of everything it owns is warned, and after that loses its cash and its worlds, cheapest first, until the debt is within the share. See docs/TUNING.md.",
+      "maxDebtShare": "Fraction above 0 and below 1. The most a company may owe of what it owns: worlds, finished buildings, stock and cash. Keep it well above credit.limitShare (0.5), or a dip in galaxy prices costs a world to a company that only borrowed what it was allowed, and well below seizureShare: once debt passes that share, each seizure leaves the rest deeper in debt, so one leads to the next. A losing company's debt grows about 4% a week, so it is higher by the time the bank acts. Range 0.6-0.8.",
+      "warningWeeks": "Week's ends, whole number, 0 or more. How often the bank warns before it acts at the next week's end. At 2 a company has 14 days from the first warning. Range 1-4. 0 acts at once.",
+      "seizureShare": "Fraction above 0, up to 1. How much of a seized world's worth (its price and the company's goods there) comes off the debt; anything beyond the debt is paid to the company. Below 1 the rest is a penalty, and more worlds go for the same debt: at 0.8 every company that ignored its warnings lost all its worlds in test runs. Range 0.9-1."
+    },
+    "maxDebtShare": 0.75,
+    "warningWeeks": 2,
+    "seizureShare": 1
+  },
   "worldValue": {
     "comment": {
       "_block": "What a world is worth (src/worldValue.js, M3.1; D-157 to D-163): its asking price, and its part of a company's value and credit limit. value = earningsShare x earningsDays x what its chains would net a day, worked out for each class of world at today's galaxy prices when a game starts and at the end of each week, and scaled by how many people live there. Buildings already on the world are added at build cost. See docs/TUNING.md.",

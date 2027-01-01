@@ -169,6 +169,39 @@
       }
 
       /**
+       * Fill the Credit tab's part about solvency (M3.2): how much of what the company owns it owes, what the bank does
+       * about too much, and its warning while one stands.
+       * @param {Object} [solvency] - `solvency` from the company state (`describeSolvency()` in src/solvency.js).
+       * @returns {Promise<void>}
+       * @example
+       * await renderSolvency(companyState.solvency);
+       */
+      async function renderSolvency(solvency) {
+        const warning = document.getElementById('company-bank-warning');
+        warning?.classList.toggle('hidden', !(solvency?.warnings > 0));
+        if (!solvency) {
+          return;
+        }
+        const vars = {
+          maxShare: Math.round(solvency.maxShare * 100),
+          warningWeeks: solvency.warningWeeks,
+          weeksLeft: solvency.weeksLeft
+        };
+        const share = document.getElementById('company-debt-share');
+        if (share) {
+          // Null when the company owns nothing to set the debt against
+          share.textContent = `${solvency.share === null ? '>100' : Math.round(solvency.share * 100)}%`;
+        }
+        const help = document.getElementById('company-solvency-help');
+        if (help) {
+          help.textContent = await _ctx.resolveMessageText('company_management.loans.debt_share_help', vars);
+        }
+        if (warning) {
+          warning.textContent = await _ctx.resolveMessageText('company_management.loans.bank_warning', vars);
+        }
+      }
+
+      /**
        * Show the result of an action in the company window's status line and in the game console, so it
        * is seen whichever the player is looking at. Refusals and failures use the error style.
        * @param {string} text - Localized message.
@@ -267,6 +300,7 @@
         await renderWorlds();
         await renderFleetList(companyState.ships || []);
         await renderCredit(companyState.credit);
+        await renderSolvency(companyState.solvency);
 
         if (typeof _ctx.refreshCompanyManagementButtons === 'function') {
           await _ctx.refreshCompanyManagementButtons();

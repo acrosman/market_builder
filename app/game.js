@@ -481,7 +481,8 @@ document.addEventListener(
       openTradeModal: (obj) => window.modalManager.openTradeModal(obj),
       openBuildingsModal: (obj, buildableBuildings) => window.modalManager.openBuildingsModal(obj, buildableBuildings),
       openBuyWorldModal: () => window.modalManager.openBuyWorldModal(),
-      openStockModal: (obj) => window.modalManager.openStockModal(obj)
+      openStockModal: (obj) => window.modalManager.openStockModal(obj),
+      refreshCompanyManagementButtons
     });
 
     window.modalManager.init({

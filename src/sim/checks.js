@@ -137,7 +137,7 @@ function checkPriceIndex(game, day) {
 
 /**
  * Each company's cash changed by its worlds' revenue less upkeep and factory inputs (M2.3) for the day, less any
- * interest it paid the bank (M1.9), and the numbers are finite.
+ * interest it paid the bank (M1.9) and with what the bank lent, took or paid back at a week's end (M3.2), and the numbers are finite.
  * Construction and borrowing happen before day 1, so nothing else moves a company's cash during a run.
  * @param {Object} game - The game.
  * @param {Object} report - The day's report from the daily cycle.
@@ -159,6 +159,9 @@ function checkProfitAndLoss(game, report, cashBefore) {
   }
   for (const { companyName, amount } of report.interest || []) {
     netByOwner.set(companyName, (netByOwner.get(companyName) || 0) - amount);
+  }
+  for (const { companyName, cashChange } of report.solvency || []) {
+    netByOwner.set(companyName, (netByOwner.get(companyName) || 0) + cashChange);
   }
   for (const company of game.getCorporations()) {
     const change = company.getBalance() - (cashBefore.get(company.name) ?? 0);

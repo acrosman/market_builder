@@ -5,8 +5,8 @@
  *   stock, never cash; D-141, src/companyValue.js), and nothing can be lent beyond the bank's reserves.
  * - Interest is taken once a week, on the average owed over the week's days, so paying off just before the week
  *   ends doesn't make borrowing free. The rate comes from leverage: what is owed against the collateral.
- * - A company can't refuse interest: it may overdraw its cash. Overdrafts themselves cost nothing until M3.2
- *   (D-142).
+ * - A company can't refuse interest: it may overdraw its cash. At the week's end an overdraft becomes debt
+ *   (`coverOverdraft()`, D-166), and src/solvency.js decides what happens to a company that owes too much.
  * - The bank keeps the interest and takes no part in recirculation (D-140).
  *
  * The debt lives on the company (`Corporation.debt`); credits move only through `money.transfer()`. Results carry
@@ -168,6 +168,23 @@ function repay(game, company, amount) {
 }
 
 /**
+ * Lend a company what its cash is below zero, so an overdraft becomes debt that pays interest (M3.2, D-166). The company
+ * can't refuse and its credit limit doesn't matter; only the bank's reserves can fall short.
+ * @param {Object} game - The game.
+ * @param {Object} company - Corporation.
+ * @returns {number} Credits lent, 0 when it isn't overdrawn.
+ * @example
+ * coverOverdraft(game, company); // 1200, leaving its cash at 0
+ */
+function coverOverdraft(game, company) {
+  const amount = Math.min(Math.max(0, -company.getBalance()), Math.max(0, game.getBank().getBalance()));
+  if (amount <= 0) return 0;
+  game.getMoney().transfer(game.getBank(), company, amount, REASONS.LOAN_DRAWN);
+  company.addDebt(amount);
+  return amount;
+}
+
+/**
  * The day's interest work for every company: count the day's debt, and when the week ends take the week's interest,
  * at the rate the week's average debt earns against today's collateral.
  * @param {Object} game - The game.
@@ -200,5 +217,6 @@ module.exports = {
   describeCredit,
   borrow,
   repay,
+  coverOverdraft,
   runInterest
 };

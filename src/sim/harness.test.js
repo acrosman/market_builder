@@ -1,5 +1,6 @@
 const { runSimulation, MAX_FAILURES_KEPT } = require('./harness');
 const checks = require('./checks');
+const { formatReport } = require('./report');
 
 describe('balance harness (M1.6)', () => {
   test('a run on the small galaxy passes every check and conserves money', () => {
@@ -28,6 +29,17 @@ describe('balance harness (M1.6)', () => {
     expect(credit.debt).toBe(10000);
     expect(credit.interest).toBeGreaterThan(0);
     expect(() => runSimulation({ days: 1, galaxy: 'small', borrow: 10000000 })).toThrow(/Can't borrow 10000000: credit_limit \(\d+ available\)/);
+  });
+
+  test('a losing company is warned, loses its world and is dissolved, and the run plays on and still passes every check (M3.2)', () => {
+    const result = runSimulation({ days: 91, galaxy: 'small', borrow: 20000, overrides: { 'production.energyUnitCost': 80 } });
+    expect(result.failures).toEqual([]);
+    const types = result.summary.solvency.map(({ type }) => type);
+    expect(types).toContain('overdraft_covered');
+    expect(types.filter((type) => type === 'bank_warning')).toHaveLength(2);
+    expect(types.slice(-2)).toEqual(['world_seized', 'company_dissolved']);
+    expect(result.summary.solvency.at(-1).day).toBeLessThan(91);
+    expect(formatReport(result)).toContain('The bank and companies that owe too much (M3.2)');
   });
 
   test('the same seed gives the same run on a generated galaxy, and another seed a different galaxy', () => {
