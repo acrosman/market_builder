@@ -64,7 +64,7 @@ All interface code lives in this directory tree.
     filled from `factoryCashReserve` in the company state; Set Reserve invokes `set-company-cash-reserve`
     through `runMoneyAction()`
   - **Credit tab (M1.9):** `renderCredit()` fills it from `credit` in the company state (owed, limit, available, rating,
-    weekly rate and interest). Borrow invokes `borrow-from-bank`; Repay and Pay Off in Full, shown only while something
+    weekly rate and interest, and while something is owed the reason for the rate). Borrow invokes `borrow-from-bank`; Repay and Pay Off in Full, shown only while something
     is owed, invoke `repay-bank` with `amount` or `payOff: true`. The week's interest is part of the weekly summary
   - **Dashboard tab (M1.10):** the first tab, filled by `companyDashboard.render()` from `get-company-dashboard` on every
     refresh. The dividend and share controls sit in `#company-shares-section`, hidden until the stock market (D-149, #11)

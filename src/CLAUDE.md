@@ -131,10 +131,12 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
 
 - **src/bank.js** - The bank's lending (M1.9, #51, D-140 to D-143). A company asks, the bank decides
   - `describeCredit(game, company)`: debt, limit (`credit.limitShare` × collateral), available (also capped by the bank's
-    reserves), rating, weekly rate and a week's interest. `borrow()` / `repay()` move the money and the debt together;
+    reserves), rating, weekly rate, a week's interest, and `owedShare` / `lentShare`, which say why the rate is what it is. `borrow()` / `repay()` move the money and the debt together;
     a repayment never takes more than is owed
-  - `creditTier(debt, collateral, internals)`: rating and rate from leverage. The company's debt and collateral are facts
-    about it; the rating and the rate are the bank's
+  - **Rates are worked out, never looked up (M3.4, D-176, D-178):** `loanRate()` raises `credit.rate.lowest` with leverage
+    (squared), with the loan's share of the bank's money and with what others have borrowed. There is no cap to add.
+    `priceLoan(game, company, debt, collateral)` gives the rating and rate for any debt, a planned one included; use it rather
+    than `loanRate()`. `creditTier()` only names the leverage
   - `runInterest(game, weekEnded)`: run every day by the daily cycle. It adds up the debt each day and at the week's end
     charges the average, so paying off just before the week ends isn't free. Interest may overdraw the company
   - `coverOverdraft()` (M3.2, D-166): cash below zero becomes debt at the week's end, whatever the limit
@@ -142,12 +144,13 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     out of recirculation
 
 - **src/solvency.js** - What happens to a company that owes too much (M3.2, D-166 to D-170), rivals included. The daily cycle's
-  `solvency` step settles every company at the week's end: overdraft into debt, then two weekly warnings
-  (`company.getBankWarnings()`) while debt is over 75% of all it owns, then its cash, then its worlds, cheapest first, through
-  `transferWorld(game, world, null)`. What a world is worth beyond the debt is paid back. With no worlds and still owing, it is
-  dissolved: **`player.corporation` can be null in a running game**, and company cargo becomes the player's
-  - `describeSolvency(game, company)`: debt, value, share, warnings, weeks left. **This share counts cash; the credit limit and
-    the interest tiers don't (D-141, D-170)**
+  `solvency` step settles every company at the week's end. Cash below zero is a **missed payment** and becomes debt. Over
+  `warningDebtShare` (65%) of all it owns it is warned every week (`company.getBankWarnings()`). A warned company that misses a
+  payment while over `seizureDebtShare` (75%) loses worlds, cheapest first, through `transferWorld(game, world, null)`, until it is
+  back within 75% (D-180, D-182). Cash is never taken. What a world is worth beyond the debt is paid back. With no worlds and still
+  owing, it is dissolved: **`player.corporation` can be null in a running game**, and company cargo becomes the player's
+  - `describeSolvency(game, company)`: debt, value, share, `inTrouble` (over 65%), `atRisk` (over 75%), warnings. **This share
+    counts cash; the credit limit and the loan rate don't (D-141, D-170)**
   - Events go in `report.solvency` (`SOLVENCY_EVENTS`, each with a `time.solvency.*` message and a stop reason, except covered
     overdrafts). Every event has `cashChange`, which the harness's P&L check adds up
 
@@ -489,13 +492,19 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     goods and scenario products, galaxy price levels that moved (M2.5), money by kind of holder, the money supply. `report.js` prints it as text. Nets
     subtract factory `inputs` (M2.3); own supply moves no money, so in a chain read the world's net.
     `--build Factory:recipe` builds a Factory set to a recipe. `--borrow N` borrows before the builds are paid (M1.9);
-    `--buy Class` (`purchase.js`, M3.1) buys a world on the first day the company can pay for it and its `--build @Class`; the summary's `purchase` says when and for how much. The summary's `credit` has each company's debt and interest, which the building and world nets leave out
+    `--buy Class` (`purchase.js`, M3.1) buys a world on the first day the company can pay for it and its `--build @Class`; the summary's `purchase` says when and for how much. `--repay` (M3.4) pays loans down from spare cash; without it a loan and its interest stay at their largest. The summary's `credit` has each company's debt and interest, which the building and world nets leave out
   - `chains.js` (M2.7): `CHAINS`, the chain matrix, and `runChains(options, names)`: each chain's cost, daily gain
     over the same game with nothing built, payback and world wallet change. `--chains` prints it, `--chain name`
     picks parts (run parts side by side; the whole matrix takes most of a minute). It reads the company's whole
     net, so own supply doesn't mislead it. Run it after changing anything that moves prices, demand, costs or
     money; `chainPayback.test.js` and `chainWallets.test.js` pin the M2 exit check, one long run to a file so Jest runs them side by side (targets D-127, D-130). Keep full-galaxy runs in tests few:
     they are about four times slower under Jest
+  - `credit.js` (M3.4): `CREDIT_CASES` and `runCredit(options, names)`, one short game for each thing the bank can do, with what
+    should come of it. `--credit` runs them all (about 20 seconds) and fails if one doesn't hold; `--credit-case name` shows one
+    week by week with the messages a player would read. **Check a change to lending or seizure here, not in the app;** add a case for
+    a new rule. For any other situation use `--weekly` with `--borrow N|limit`, `--debt-share F` (starts in debt for money already
+    spent), `--others-owe F`, `--buy`, `--build` and `--repay`. Bank messages are worded by `describeBankEvent()` in
+    `shared/messageUtils.js`, for the app and the harness alike
   - `random.js`: a seeded `Math.random` swapped in for the length of a run (`withRandom()`), because the game
     draws from `Math.random` directly. Only the harness does this; the game's own seeded RNG comes in M4.1
   - Add a metric to `metrics.js` and a check to `checks.js` as the economy grows (rivals)

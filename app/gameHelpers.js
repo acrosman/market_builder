@@ -1,5 +1,5 @@
 (function () {
-  const { replaceMessageVariables } = typeof module !== 'undefined' && module.exports
+  const { replaceMessageVariables, describeBankEvent } = typeof module !== 'undefined' && module.exports
     ? require('../shared/messageUtils')
     : window.messageUtils;
 
@@ -208,6 +208,7 @@
     formatSigned,
     formatList,
     describeAlerts,
+    describeBankEvent,
     selectTab,
     resolveMessageText,
     calculateCargoMass,

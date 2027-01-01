@@ -21,7 +21,10 @@ const { loadContent } = require('../contentCache');
 const { constructBuilding, getBuildOptions } = require('../construction');
 const { createConstructionPayment } = require('../economy/companyFinance');
 const bank = require('../bank');
+const { Corporation } = require('../corporation');
+const { REASONS } = require('../economy/money');
 const { transferWorld, isForSale } = require('../ownership');
+const { describeSolvency } = require('../solvency');
 const { createTestUniverse } = require('../testFixtures');
 
 const SETTINGS_DIRECTORY = 'data/default/en-us';
@@ -169,6 +172,67 @@ function placeBuilds(game, company, homeWorld, builds, extraWorlds = new Map()) 
 }
 
 /**
+ * A company that only borrows. It owns no worlds but counts as well covered, so it pays a low rate; at a high one its interest
+ * would soon swell the bank's money and hide what its loan does to everyone else's rate.
+ */
+class OtherBorrower extends Corporation {
+  /**
+   * What backs its loan: twenty times what it owes.
+   * @returns {number} Credits.
+   */
+  calculateCollateral() {
+    return this.getOutstandingDebt() * 20;
+  }
+}
+
+/**
+ * Lend part of the bank's money to a company of its own, which holds ten times what it owes, so it always pays and is never
+ * warned. Loan rates rise with what others owe (harness only, M3.4).
+ * @param {Object} game - Started game.
+ * @param {number} share - Fraction of all the bank's money, below 1.
+ * @returns {Object} The company.
+ * @throws {Error} For a share that isn't a fraction from 0 up to 1.
+ * @example
+ * addOtherBorrower(game, 0.4);
+ */
+function addOtherBorrower(game, share) {
+  if (!(share > 0 && share < 1)) {
+    throw new Error(`The share others owe must be between 0 and 1, got ${share}`);
+  }
+  const other = new OtherBorrower('Other Borrower', 'Owes the bank in harness runs', false);
+  game.addCorporation(other);
+  const debt = Math.round(bank.describeLending(game).funds * share);
+  game.getMoney().transfer(game.getBank(), other, debt, REASONS.LOAN_DRAWN);
+  other.addDebt(debt);
+  game.getMoney().transfer(game.getGalaxy(), other, debt * 9, REASONS.OWNER_INVESTMENT);
+  return other;
+}
+
+/**
+ * Put a company in debt for money it has already spent, past its credit limit if need be (harness only, M3.4).
+ * @param {Object} game - Started game.
+ * @param {Object} company - Corporation.
+ * @param {number} share - Debt ÷ everything it owns, cash included. Above 1 it owes more than it owns.
+ * @returns {number} Credits it owes.
+ * @throws {Error} When the share isn't a positive number, or the bank doesn't hold that much.
+ * @example
+ * giveDebt(game, company, 0.7);
+ */
+function giveDebt(game, company, share) {
+  if (!(Number.isFinite(share) && share > 0)) {
+    throw new Error(`The debt share must be more than 0, got ${share}`);
+  }
+  const debt = Math.ceil(describeSolvency(game, company).value * share) - company.getOutstandingDebt();
+  if (debt <= 0) return company.getOutstandingDebt();
+  const lent = game.getMoney().transfer(game.getBank(), game.getGalaxy(), debt, REASONS.LOAN_DRAWN);
+  if (!lent.success) {
+    throw new Error(`The bank can't lend ${debt} for a debt share of ${share}`);
+  }
+  company.addDebt(debt);
+  return company.getOutstandingDebt();
+}
+
+/**
  * Build a scenario: a started game, its company and home world, the starting buildings with an estimated
  * cost, and any extra buildings queued. Call inside `withRandom()` for a repeatable game.
  * @param {Object} [options={}] - Scenario.
@@ -179,7 +243,10 @@ function placeBuilds(game, company, homeWorld, builds, extraWorlds = new Map()) 
  *   home world or on the extra world of the class named in `world`.
  * @param {{good: string, world?: string}[]} [options.holds=[]] - Goods the company holds from day 1 (M2.2,
  *   D-95), on the home world or on the extra world of the class named in `world`.
- * @param {number} [options.borrow=0] - Credits the company borrows before the builds are paid (M1.9).
+ * @param {number|string} [options.borrow=0] - Credits the company borrows before the builds are paid (M1.9), or `limit` for all it may.
+ * @param {number} [options.debtShare=0] - Debt to start day 1 with, as a fraction of everything the company owns (M3.4). The money
+ *   it borrowed is already spent, so its cash stays as it is.
+ * @param {number} [options.othersOwe=0] - Fraction of the bank's money lent to another company that always pays (M3.4).
  * @param {string|null} [options.buy=null] - Class of a world the company buys during the run (M3.1). Builds naming that class
  *   wait for it (`waiting`).
  * @returns {{game: Game, company: Object, homeWorld: Object, extraWorlds: Object[], buildings: Object[],
@@ -188,7 +255,8 @@ function placeBuilds(game, company, homeWorld, builds, extraWorlds = new Map()) 
  * const { game, homeWorld } = createScenario({ galaxy: 'small', builds: [{ type: 'Farm', product: 'cotton' }] });
  * createScenario({ worlds: ['Metal World'], builds: [{ type: 'Mine', world: 'Metal World' }] });
  */
-function createScenario({ galaxy = 'default', overrides = {}, worlds = [], builds = [], holds = [], borrow = 0, buy = null } = {}) {
+function createScenario({ galaxy = 'default', overrides = {}, worlds = [], builds = [], holds = [], borrow = 0, debtShare = 0, othersOwe = 0,
+  buy = null } = {}) {
   if (buy && worlds.includes(buy)) {
     throw new Error(`${buy} can't be both granted and bought: builds couldn't tell the two apart`);
   }
@@ -210,14 +278,20 @@ function createScenario({ galaxy = 'default', overrides = {}, worlds = [], build
     granted: true
   }));
   const extraWorlds = new Map([...new Set(worlds)].map((className) => [className, grantWorld(game, company, className)]));
+  if (othersOwe) {
+    addOtherBorrower(game, othersOwe);
+  }
   if (borrow) {
-    const loan = bank.borrow(game, company, borrow);
+    const loan = bank.borrow(game, company, borrow === 'limit' ? bank.describeCredit(game, company).available : borrow);
     if (!loan.success) {
       throw new Error(`Can't borrow ${borrow}: ${loan.reason}${loan.vars.available === undefined ? '' : ` (${loan.vars.available} available)`}`);
     }
   }
   const placed = placeBuilds(game, company, homeWorld, builds.filter(build => !waiting.includes(build)), extraWorlds)
     .map((entry) => ({ ...entry, granted: false }));
+  if (debtShare) {
+    giveDebt(game, company, debtShare);
+  }
   for (const { good, world: className } of holds) {
     const world = className ? extraWorlds.get(className) : homeWorld;
     if (!world || !game.getMarket().getGoodsData()[good]) {
@@ -235,5 +309,7 @@ module.exports = {
   estimateBuildCost,
   grantWorld,
   placeBuilds,
+  addOtherBorrower,
+  giveDebt,
   createScenario
 };

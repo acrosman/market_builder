@@ -1,6 +1,7 @@
 const { runSimulation } = require('./harness');
 const { createScenario } = require('./scenario');
-const { createBuyer } = require('./purchase');
+const { createBuyer, createRepayer } = require('./purchase');
+const { REASONS } = require('../economy/money');
 const { formatReport } = require('./report');
 const { parseCommandLine } = require('./cli');
 
@@ -27,6 +28,29 @@ describe('buying a world during a run (M3.1)', () => {
     expect(buyer.getPurchase().borrowed).toBeGreaterThan(20000);
     expect(scenario.game.auditMoney().balanced).toBe(true);
   });
+
+  test('repays from cash beyond twice the Factories\' reserve, only when told to (M3.4)', () => {
+    const run = { days: 1, galaxy: 'small', borrow: 5000 };
+    expect(runSimulation(run).summary.credit[0].debt).toBe(5000);
+    const repaid = runSimulation({ ...run, repay: true });
+    expect(repaid.ok).toBe(true);
+    expect(repaid.summary.credit).toEqual([]); // only companies that owe are listed
+    expect(formatReport(repaid)).toContain('repays from spare cash');
+    expect(parseCommandLine(['--repay']).options.repay).toBe(true);
+    expect(() => parseCommandLine(['--chains', '--repay'])).toThrow('--repay');
+
+    const { game, company } = createScenario({ galaxy: 'small', borrow: 5000 });
+    game.getMoney().transfer(company, game.getGalaxy(), company.getBalance() - 2300, REASONS.UPKEEP);
+    createRepayer({ game, company }, true).beforeDay();
+    expect([company.getBalance(), company.getOutstandingDebt()]).toEqual([2000, 4700]);
+  });
+
+  test('bought with a loan before the company earns anything, it costs the company both worlds (M3.4)', () => {
+    const { ok, summary } = runSimulation({ days: 80, buy: 'Farm World', repay: true });
+    expect(ok).toBe(true);
+    expect(summary.purchase.day).toBe(1);
+    expect(summary.solvency.filter(({ type }) => type === 'world_seized')).toHaveLength(2);
+  }, 60000);
 
   test('buys nothing it can\'t afford, and says so', () => {
     const result = runSimulation({ days: 3, galaxy: 'default', buy: 'Earth-like', overrides: { 'start.companyCash': 0 },

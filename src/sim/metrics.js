@@ -17,6 +17,8 @@ const { getDemandTuning } = require('../economy/demand');
 const { experienceDays } = require('../economy/factoryExperience');
 const { storageCapacity, stockMass } = require('../economy/companyStock');
 const { describeCredit } = require('../bank');
+const { describeBankEvent } = require('../../shared/messageUtils');
+const { describeSolvency } = require('../solvency');
 
 /** Days at the end of a run averaged for each building's late daily net, once prices have settled. */
 const LATE_WINDOW_DAYS = 30;
@@ -106,6 +108,8 @@ function createTracker(scenario) {
   const supply = { growth: 0, capped: 0, recirculationPaid: 0, recirculationCollected: 0, endowedAtStart: 0 };
   const interestPaid = new Map();
   const solvency = [];
+  const creditWeeks = [];
+  let weekInterest = 0;
   supply.endowedAtStart = game.getMoney().getTotalEndowed();
   let days = 0;
 
@@ -180,6 +184,7 @@ function createTracker(scenario) {
     for (const { companyName, amount } of report.interest || []) {
       interestPaid.set(companyName, (interestPaid.get(companyName) || 0) + amount);
     }
+    recordCredit(report);
     solvency.push(...(report.solvency || []).map((event) => ({ day: report.day, ...event })));
     for (const goodName of goods) {
       prices[goodName].home = extendRange(prices[goodName].home, buyPrice(homeWorld, goodName, game));
@@ -189,6 +194,39 @@ function createTracker(scenario) {
     }
     recordMoney();
   };
+
+  /**
+   * At a week's end, how the company stands with the bank (M3.4) and what the player was told about it.
+   * @param {Object} report - The day's report.
+   * @returns {void}
+   */
+  function recordCredit(report) {
+    const { company } = scenario;
+    const own = list => (list || []).filter(({ companyName }) => companyName === company.name);
+    weekInterest += own(report.interest).reduce((sum, { amount }) => sum + amount, 0);
+    const events = own(report.solvency);
+    // A company the bank dissolved has one last line, the week it ended.
+    if (!report.weekEnded || (events.length === 0 && !game.findCorporation(company.name))) return;
+    const { debt, limit, rating, weeklyRate, owedShare } = describeCredit(game, company);
+    creditWeeks.push({
+      week: report.week,
+      cash: company.getBalance(),
+      debt,
+      limit,
+      owedShare,
+      rating,
+      weeklyRate,
+      interest: weekInterest,
+      assetShare: describeSolvency(game, company).share,
+      worlds: company.stellarObjects.length,
+      events: events.map(({ type }) => type),
+      messages: events.map((event) => {
+        const { messageKey, vars } = describeBankEvent(event);
+        return game.getMessage(messageKey, vars, event.type);
+      })
+    });
+    weekInterest = 0;
+  }
 
   /**
    * Each company's stock at each world, where it holds goods or has hold settings.
@@ -220,9 +258,10 @@ function createTracker(scenario) {
 
   /**
    * The run's summary.
-   * @returns {Object} `{ days, buildings, worlds, prices, priceIndex, money, supply, stock, credit, solvency }`, with `priceIndex` the
+   * @returns {Object} `{ days, buildings, worlds, prices, priceIndex, money, supply, stock, credit, creditWeeks, solvency }`, with `priceIndex` the
    *   galaxy price level range of each good that moved (M2.5), `stock` each company's
    *   goods at each world at the end (M2.2) and `credit` its debt and interest (M1.9);
+   *   `creditWeeks` is the player's company's standing with the bank at each week's end (M3.4);
    *   `solvency` is every event of src/solvency.js with its `day` (M3.2).
    */
   const summarize = () => {
@@ -279,6 +318,7 @@ function createTracker(scenario) {
       supply: { ...supply, endowedAtEnd: game.getMoney().getTotalEndowed() },
       stock: stockAtEnd(),
       credit: creditAtEnd(),
+      creditWeeks,
       solvency
     };
   };

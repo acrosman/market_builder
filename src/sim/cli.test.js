@@ -39,11 +39,12 @@ describe('harness command line (M1.6)', () => {
       help: false,
       json: true,
       chains: null,
+      credit: null,
       options: { days: 30, seed: 4, galaxy: 'small', worlds: ['Earth-like'],
         builds: [{ type: 'Farm', product: 'cotton' }, { type: 'Farm' }, { type: 'Mine', world: 'Earth-like' }],
         holds: [], mothballs: [], overrides: { 'drift.rate': 0.1 } }
     });
-    expect(parseCommandLine([])).toEqual({ help: false, json: false, chains: null, options: { worlds: [], builds: [], holds: [], mothballs: [], overrides: {} } });
+    expect(parseCommandLine([])).toEqual({ help: false, json: false, chains: null, credit: null, options: { worlds: [], builds: [], holds: [], mothballs: [], overrides: {} } });
     expect(parseCommandLine(['--hold', 'wheat', '--hold', 'cotton@Earth-like']).options.holds)
       .toEqual([{ good: 'wheat' }, { good: 'cotton', world: 'Earth-like' }]);
     expect(parseCommandLine(['--borrow', '15000']).options.borrow).toBe(15000);
@@ -55,6 +56,21 @@ describe('harness command line (M1.6)', () => {
     expect(parseCommandLine(['--chain', 'bread', '--chain', 'meals']).chains).toEqual(['bread', 'meals']);
     expect(() => parseCommandLine(['--chains', '--build', 'Farm'])).toThrow('--chains sets its own');
     expect(() => parseCommandLine(['--chains', '--borrow', '10'])).toThrow('--chains sets its own');
+    expect(() => parseCommandLine(['--chains', '--debt-share', '0.7'])).toThrow('--chains sets its own');
+  });
+
+  test('--credit and --credit-case ask for the credit cases, which set up their own games (M3.4)', () => {
+    expect(parseCommandLine(['--credit', '--seed', '2', '--set', 'credit.limitShare=0.4'])).toMatchObject({ credit: [],
+      options: { seed: 2, overrides: { 'credit.limitShare': 0.4 } } });
+    expect(parseCommandLine(['--credit-case', 'idle-limit']).credit).toEqual(['idle-limit']);
+    expect(() => parseCommandLine(['--credit', '--days', '10', '--borrow', '5'])).toThrow('leave out --days, --borrow');
+  });
+
+  test('reads how a company starts with the bank (M3.4)', () => {
+    expect(parseCommandLine(['--borrow', 'limit', '--debt-share', '0.7', '--others-owe', '0.4', '--weekly']).options)
+      .toMatchObject({ borrow: 'limit', debtShare: 0.7, othersOwe: 0.4, weekly: true });
+    expect(() => parseCommandLine(['--debt-share', 'lots'])).toThrow('--debt-share needs a number above 0');
+    expect(() => parseCommandLine(['--others-owe', '0'])).toThrow('--others-owe needs a number above 0');
   });
 
   test('main prints the matrix, and exits 2 for a chain it does not know', () => {

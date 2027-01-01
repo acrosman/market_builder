@@ -62,4 +62,23 @@ function createBuyer(scenario, className) {
   return { beforeDay, getPurchase: () => purchase };
 }
 
-module.exports = { createBuyer };
+/**
+ * Set up paying the company's loan down during the run, as a sensible player would: each day, all cash beyond twice the
+ * reserve its Factories keep (M3.4). Without it a loan stays as large as it was drawn, and its interest with it.
+ * @param {{game: Object, company: Object}} scenario - From `createScenario()`.
+ * @param {boolean} repays - Whether the run repays at all.
+ * @returns {{beforeDay: Function}} `beforeDay()` repays what the company can spare.
+ * @example
+ * createRepayer(scenario, true).beforeDay();
+ */
+function createRepayer({ game, company }, repays) {
+  const beforeDay = () => {
+    const spare = company.getBalance() - 2 * companyCashReserve(company, game.getInternals());
+    if (repays && spare > 0 && company.getOutstandingDebt() > 0) {
+      bank.repay(game, company, spare);
+    }
+  };
+  return { beforeDay };
+}
+
+module.exports = { createBuyer, createRepayer };

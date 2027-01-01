@@ -181,45 +181,47 @@
   },
   "credit": {
     "comment": {
-      "_block": "The bank's lending (src/bank.js, M1.9; D-140 to D-143). Each company has one credit line and pays interest at the end of each week on its average debt over the week. The bank keeps the interest. What it can lend in all is money.bankReserves. See docs/TUNING.md.",
-      "limitShare": "Fraction of a company's collateral it may owe, 0 or more. Collateral is its worlds, their finished buildings at build cost and its stock, never cash (D-141). At 0.5 a new company (one Farm World, about 48,000) can borrow about 23,900, more than twice its starting cash. Range 0.25-0.75. Lower makes growth wait for profits; higher lets one bad build leave more debt than a company can earn back.",
-      "tiers": "What a debt costs, as a list from the safest to the riskiest. rating: the name players see. maxLeverage: the most debt / collateral the tier covers, rising from one tier to the next; null for the last, which takes everything above, reached when collateral falls after borrowing. weeklyRate: the week's interest as a fraction of the debt, 0 or more; 0.0225 on 15,000 owed is about 338 a week, 48 a day. A tier applies to the whole debt, not just the part above the last one. Range for weeklyRate 0.005-0.05: a good chain earns 10-20% of its cost a week, so rates far below that make borrowing an easy choice and rates near it make it a trap."
+      "_block": "The bank's lending (src/bank.js, M1.9 and M3.4; D-140 to D-143, D-175 to D-178). Each company has one credit line and pays interest at the end of each week on its average debt over the week. The bank keeps the interest. What it can lend in all is money.bankReserves. See docs/TUNING.md.",
+      "limitShare": "Fraction of a company's collateral it may owe, 0 or more. Collateral is its worlds, their finished buildings at build cost and its stock, never cash (D-141). At 0.5 a new company (one Farm World, about 71,000) can borrow about 35,500, more than three times its starting cash. Range 0.25-0.75. Lower makes growth wait for profits; higher lets one bad build leave more debt than a company can earn back.",
+      "rate": "What a loan costs a week, worked out from three things (M3.4, D-178): lowest x (1 + leverageWeight x over squared) x (1 + sizeWeight x the company's loan / all the bank's money) x (1 + lentWeight x the share of that money lent to other companies). over is debt / collateral beyond freeLeverage. There is no top rate: it follows from the weights. Every number is 0 or more. lowest: the rate for a small loan, as a fraction of the debt; range 0.005-0.02. freeLeverage: the leverage up to which debt adds nothing, kept at the AAA tier's maxLeverage; range 0-0.2. leverageWeight: how steeply debt raises the rate; at 25 it is about 1.3% at 0.2, 2.6% at 0.35, 5% at 0.5 and 12% at 0.75; range 10-30, and the higher it is the faster a company in trouble sinks. sizeWeight: at 2 a loan of 100,000 from a bank with 500,000 costs 1.4 times as much; range 0-4. lentWeight: at 1 every rate is 1.4 times as high once others have borrowed 40% of the bank's money; range 0-3.",
+      "tiers": "The names players see for how deep in debt a company is, as a list from the safest to the riskiest. They don't set the rate. rating: the name. maxLeverage: the most debt / collateral the tier covers, rising from one tier to the next; null for the last, which takes everything above, reached when collateral falls after borrowing."
     },
     "limitShare": 0.5,
+    "rate": { "lowest": 0.01, "freeLeverage": 0.1, "leverageWeight": 25, "sizeWeight": 2, "lentWeight": 1 },
     "tiers": [
-      { "rating": "AAA", "maxLeverage": 0.1, "weeklyRate": 0.01 },
-      { "rating": "AA", "maxLeverage": 0.2, "weeklyRate": 0.015 },
-      { "rating": "A", "maxLeverage": 0.35, "weeklyRate": 0.0225 },
-      { "rating": "BBB", "maxLeverage": 0.5, "weeklyRate": 0.03 },
-      { "rating": "CCC", "maxLeverage": null, "weeklyRate": 0.035 }
+      { "rating": "AAA", "maxLeverage": 0.1 },
+      { "rating": "AA", "maxLeverage": 0.2 },
+      { "rating": "A", "maxLeverage": 0.35 },
+      { "rating": "BBB", "maxLeverage": 0.5 },
+      { "rating": "CCC", "maxLeverage": null }
     ]
   },
   "solvency": {
     "comment": {
-      "_block": "What the bank does about a company that owes too much (src/solvency.js, M3.2; D-166 to D-170), at the end of each week: cash below zero becomes debt; then a company whose debt is too large a share of everything it owns is warned, and after that loses its cash and its worlds, cheapest first, until the debt is within the share. See docs/TUNING.md.",
-      "maxDebtShare": "Fraction above 0 and below 1. The most a company may owe of what it owns: worlds, finished buildings, stock and cash. Keep it well above credit.limitShare (0.5), or a dip in galaxy prices costs a world to a company that only borrowed what it was allowed, and well below seizureShare: once debt passes that share, each seizure leaves the rest deeper in debt, so one leads to the next. A losing company's debt grows about 4% a week, so it is higher by the time the bank acts. Range 0.6-0.8.",
-      "warningWeeks": "Week's ends, whole number, 0 or more. How often the bank warns before it acts at the next week's end. At 2 a company has 14 days from the first warning. Range 1-4. 0 acts at once.",
+      "_block": "What the bank does about a company that owes too much (src/solvency.js, M3.2 and M3.4; D-166 to D-170, D-180, D-182), at the end of each week: cash below zero is a missed payment and becomes debt; a company whose debt is too large a share of everything it owns is warned; and a warned one that misses a payment while deeper still loses worlds. See docs/TUNING.md.",
+      "warningDebtShare": "Fraction above 0 and below 1. The bank warns a company every week its debt is more than this share of what it owns: worlds, finished buildings, stock and cash. Keep it well above credit.limitShare (0.5), so a company that only borrowed what it was allowed isn't warned over a dip in galaxy prices. Ordinary expansion peaks at about 0.52. Range 0.55-0.7.",
+      "seizureDebtShare": "Fraction above 0 and below 1, at least warningDebtShare. A warned company that misses a payment (its cash is below zero at the week's end) with its debt over this share loses worlds, cheapest first, until the debt is back within it. A company that keeps paying keeps its worlds. Keep it well below seizureShare: once debt passes that share, each seizure leaves the rest deeper in debt, so one leads to the next. At today's rates debt goes from 0.65 to 0.75 in about a week once cash has run out, so the gap is the time a player has to react. Range 0.7-0.85.",
       "seizureShare": "Fraction above 0, up to 1. How much of a seized world's worth (its price and the company's goods there) comes off the debt; anything beyond the debt is paid to the company. Below 1 the rest is a penalty, and more worlds go for the same debt: at 0.8 every company that ignored its warnings lost all its worlds in test runs. Range 0.9-1."
     },
-    "maxDebtShare": 0.75,
-    "warningWeeks": 2,
+    "warningDebtShare": 0.65,
+    "seizureDebtShare": 0.75,
     "seizureShare": 1
   },
   "worldValue": {
     "comment": {
-      "_block": "What a world is worth (src/worldValue.js, M3.1; D-157 to D-163): its asking price, and its part of a company's value and credit limit. value = earningsShare x earningsDays x what its chains would net a day, worked out for each class of world at today's galaxy prices when a game starts and at the end of each week, and scaled by how many people live there. Buildings already on the world are added at build cost. See docs/TUNING.md.",
-      "earningsShare": "Fraction, 0 or more, of what the world could earn over earningsDays. This is the discount for risk: prices may fall, and the chains still have to be built. At 0.4 a Farm World costs about 50,000 and pays back in about 65 days with all its chains, or 115 with only a bread chain and a Retail Center. Range 0.2-0.7. Lower makes expanding easy and shrinks every credit limit, since worlds are most of a company's collateral; higher does the opposite.",
+      "_block": "What a world is worth (src/worldValue.js, M3.1 and M3.4; D-157 to D-163, D-177, D-179): its asking price, and its part of a company's value and credit limit. value = earningsShare x earningsDays x what its chains would net a day, worked out for each class of world at today's galaxy prices when a game starts and at the end of each week, and scaled by how many people live there. Buildings already on the world are added at build cost. See docs/TUNING.md.",
+      "earningsShare": "Fraction, 0 or more, of what the world could earn over earningsDays. This is the discount for risk: prices may fall, and the chains still have to be built. At 0.6 a Farm World costs about 67,000; bought with a loan and given three chains, it leaves a company better off than staying home after about 125 days (about 90 at 0.4, 160 at 0.8). Range 0.4-0.8. Lower makes expanding easy and shrinks every credit limit, since worlds are most of a company's collateral; higher does the opposite.",
       "earningsDays": "Days of earnings the share is taken of, 0 or more. It only multiplies earningsShare; change one or the other.",
       "peopleWealth": "How rich the people are taken to be, as a fraction of their healthy wallet, above 0. Company worlds settle at about half to two thirds. 0.4 also stands in for the company's own output pushing galaxy prices down, which the appraisal leaves out. Above 0.5 people start to buy comfort goods and the chains below stop being the best ones; at 1 an Earth-like world looks about three times too good.",
-      "valuePerSlot": "Credits per building slot, 0 or more. The least a world is worth, for places that can't earn anything: a Trading Post 5,500, a Battle Station 4,000.",
+      "valuePerSlot": "Credits per building slot, 0 or more. The least a world is worth, for places that can't earn anything: a Trading Post 8,250, a Battle Station 6,000.",
       "minimumValue": "Credits, whole number, 0 or more. No world is worth less, an Abandoned Station with no slots included.",
       "chains": "What each class of world is appraised as running: buildings as Type or Type:product (a Factory's product is its recipe id). One of each chain that people of ordinary means buy from, and a Retail Center. A test fails when adding or dropping a whole chain would earn clearly more, so update the list after changing recipes, demand or building costs. A class that isn't listed is worth its slots."
     },
-    "earningsShare": 0.4,
+    "earningsShare": 0.6,
     "earningsDays": 90,
     "peopleWealth": 0.4,
-    "valuePerSlot": 500,
-    "minimumValue": 1000,
+    "valuePerSlot": 750,
+    "minimumValue": 1500,
     "chains": {
       "Farm World": ["Farm:wheat", "Farm:yeast", "Well:water", "Factory:flour", "Factory:bread", "Farm:cotton", "Factory:fabric", "Factory:clothing", "Mine:silica", "Factory:glass", "Factory:glassware", "Retail Center"],
       "Earth-like": ["Farm:wheat", "Farm:yeast", "Well:water", "Factory:flour", "Factory:bread", "Farm:cotton", "Factory:fabric", "Factory:clothing", "Mine:silica", "Factory:glass", "Factory:glassware", "Retail Center"],

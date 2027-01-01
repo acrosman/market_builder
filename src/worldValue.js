@@ -16,11 +16,11 @@ const { demandScale, healthyWallet } = require('./economy/wallets');
 
 /** Used when `game_internals.json` has no `worldValue` block, key by key. Without `chains` every world is worth its slots. */
 const DEFAULT_WORLD_VALUE_TUNING = Object.freeze({
-  earningsShare: 0.4,
+  earningsShare: 0.6,
   earningsDays: 90,
   peopleWealth: 0.4,
-  valuePerSlot: 500,
-  minimumValue: 1000,
+  valuePerSlot: 750,
+  minimumValue: 1500,
   chains: Object.freeze({})
 });
 
@@ -36,7 +36,7 @@ const remembered = new Map();
  * @returns {{earningsShare: number, earningsDays: number, peopleWealth: number, valuePerSlot: number,
  *   minimumValue: number, chains: Object<string, string[]>}} World value tuning.
  * @example
- * getWorldValueTuning(game.getInternals()).earningsShare; // 0.4
+ * getWorldValueTuning(game.getInternals()).earningsShare; // 0.6
  */
 function getWorldValueTuning(internals = {}) {
   const block = internals?.worldValue || {};
