@@ -77,9 +77,18 @@ describe('clock', () => {
         objectId: 3,
         objectName: 'Harvest',
         systemId: 3,
+        owner: 'Test Corp',
         buildingType: 'Warehouse',
         buildingLabel: 'Warehouse'
       }]);
+    });
+
+    test('says nothing about construction finishing on another company\'s world (M4.1)', () => {
+      const game = createTestGame();
+      queueConstruction(game, 3);
+      game.findStellarObject(3).setOwner('Rival Co');
+
+      expect(game.advanceTicks(5, 'test').notices).toEqual([]);
     });
 
     test('refuses a call from a tick listener while the clock is advancing', () => {

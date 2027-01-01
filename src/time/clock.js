@@ -22,20 +22,13 @@ const {
 const dailyCycle = require('./dailyCycle');
 const { ALERT_TYPES } = require('../economy/companyReports');
 const { SOLVENCY_EVENTS } = require('../solvency');
+const { NOTICE_TYPES } = require('./notices');
 
 /**
  * Games whose clock is advancing right now; the re-entrancy guard.
  * @type {WeakSet<Game>}
  */
 const advancing = new WeakSet();
-
-/**
- * Notice types a tick subscriber may report through `notify()`.
- * @type {Readonly<{CONSTRUCTION_COMPLETE: string}>}
- */
-const NOTICE_TYPES = Object.freeze({
-  CONSTRUCTION_COMPLETE: 'construction_complete'
-});
 
 /**
  * Advance-time modes the interface may ask for.
@@ -76,7 +69,7 @@ function stopOnSolvency(type) {
 
 /**
  * What stops "until something happens", checked in order after each day, the gravest first. Later milestones add
- * theirs: a rival acquisition (M4.1). Each `test` receives that day's `{ notices, days }`.
+ * theirs: a rival acquisition (M4.2). Each `test` receives that day's `{ notices, days }`.
  * @type {ReadonlyArray<{reason: string, test: Function}>}
  */
 const STOP_CONDITIONS = Object.freeze([
@@ -125,8 +118,12 @@ function advanceTicks(game, numTicks = 1, action = 'unknown') {
   const eventBus = game.getEventBus();
   const notices = [];
   const days = [];
+  const ownNames = new Set((game.getPlayer()?.getOwnedCorporations?.(game.getCorporations()) || []).map(c => c.name));
   const notify = (notice) => {
-    notices.push(notice);
+    // What finishes on another company's world is its business, not a notice for the player (M4.1).
+    if (notice.owner === undefined || ownNames.has(notice.owner)) {
+      notices.push(notice);
+    }
   };
   let lastTickData = { ticks: game.getTicks(), delta: 0, action };
 

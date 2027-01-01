@@ -259,6 +259,7 @@ See also Code Style Section above.
 - `src/worldValue.js`, `src/ownership.js`, `src/acquisition.js` - What worlds are worth, who owns them, and buying them — see `src/CLAUDE.md`
 - `src/player.js` - Player character (extends `Trader`)
 - `src/npc.js` - AI traders (extends `Trader`)
+- `src/rivals/` - Rival companies: setup, ships, actions and strategies — see `src/CLAUDE.md`
 - `src/corporation.js` - Economic entities: owned assets and asset valuation
 - `src/universe.js` - World generation and graph algorithms
 - `src/market.js` - Market initialization, trading, and dynamic pricing

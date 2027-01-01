@@ -287,7 +287,7 @@ describe('windowManager IPC registration', () => {
 
     const summary = handleHandlers['get-universe-summary']();
 
-    expect(createUniverse).toHaveBeenCalledWith(5, 8, 20, DEFAULT_GALAXY_TUNING.typeWeights);
+    expect(createUniverse).toHaveBeenCalledWith(5, 8, 20, DEFAULT_GALAXY_TUNING.typeWeights, { farmWorlds: 4 });
     expect(summary).toEqual({
       typeTotals: { Planet: 1 },
       typeCountsBySystem: { 1: { Planet: 1 } }
@@ -865,14 +865,18 @@ describe('windowManager IPC registration', () => {
       expect(handleHandlers['get-galaxy-defaults']()).toEqual({
         systemCount: 30,
         connectionCount: 75,
-        stellarObjectCount: 60
+        stellarObjectCount: 60,
+        rivalCount: 3,
+        maxRivalCount: 6
       });
 
       loadInternals.mockReturnValueOnce({ galaxy: { systemCount: 12, connectionCount: 20, stellarObjectCount: 25 } });
       expect(handleHandlers['get-galaxy-defaults']()).toEqual({
         systemCount: 12,
         connectionCount: 20,
-        stellarObjectCount: 25
+        stellarObjectCount: 25,
+        rivalCount: 3,
+        maxRivalCount: 6
       });
     });
 
@@ -880,15 +884,24 @@ describe('windowManager IPC registration', () => {
       const { onHandlers } = registerWithStartingSystem();
       onHandlers['create-universe']({}, { systemCount: 5, connectionCount: 500, stellarObjectCount: 1 });
 
-      // 5 systems have 10 pairs; System 1's two objects plus the home Farm World need 3 objects.
-      expect(createUniverse).toHaveBeenCalledWith(5, 10, 3, DEFAULT_GALAXY_TUNING.typeWeights);
+      // 5 systems have 10 pairs; System 1's two objects plus a Farm World for the player and 3 rivals need 6 objects.
+      expect(createUniverse).toHaveBeenCalledWith(5, 10, 6, DEFAULT_GALAXY_TUNING.typeWeights, { farmWorlds: 4 });
+    });
+
+    test('create-universe keeps the rival count within its limits (M4.1)', () => {
+      const { onHandlers } = registerWithStartingSystem();
+      onHandlers['create-universe']({}, { systemCount: 5, connectionCount: 6, stellarObjectCount: 20, rivalCount: 0 });
+      expect(createUniverse).toHaveBeenLastCalledWith(5, 6, 20, DEFAULT_GALAXY_TUNING.typeWeights, { farmWorlds: 1 });
+
+      onHandlers['create-universe']({}, { systemCount: 5, connectionCount: 6, stellarObjectCount: 20, rivalCount: 50 });
+      expect(createUniverse).toHaveBeenLastCalledWith(5, 6, 20, DEFAULT_GALAXY_TUNING.typeWeights, { farmWorlds: 7 });
     });
 
     test('create-universe uses the defaults for missing or non-numeric input', () => {
       const { onHandlers } = registerWithStartingSystem();
       onHandlers['create-universe']({}, { systemCount: 'many', connectionCount: null });
 
-      expect(createUniverse).toHaveBeenCalledWith(30, 75, 60, DEFAULT_GALAXY_TUNING.typeWeights);
+      expect(createUniverse).toHaveBeenCalledWith(30, 75, 60, DEFAULT_GALAXY_TUNING.typeWeights, { farmWorlds: 4 });
     });
 
     test('create-universe passes the tuned type weights', () => {
@@ -897,7 +910,7 @@ describe('windowManager IPC registration', () => {
       const { onHandlers } = registerWithStartingSystem();
       onHandlers['create-universe']({}, { systemCount: 4, connectionCount: 3, stellarObjectCount: 6 });
 
-      expect(createUniverse).toHaveBeenCalledWith(4, 3, 6, typeWeights);
+      expect(createUniverse).toHaveBeenCalledWith(4, 3, 6, typeWeights, { farmWorlds: 4 });
     });
   });
 
@@ -944,7 +957,7 @@ describe('windowManager IPC registration', () => {
 
       expect(mockGame.initializeGame).toHaveBeenCalledWith(expect.objectContaining({
         corporation: { name: 'Acme Hauling', description: 'Test corporation' }
-      }));
+      }), { rivals: 3 });
     });
   });
 });

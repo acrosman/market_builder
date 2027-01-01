@@ -72,12 +72,13 @@ function applyOverrides(internals, overrides = {}) {
  * @param {string|Object} galaxy - `default`, `small`, or counts.
  * @param {Object} internals - Tuning in effect.
  * @param {Object} settings - Parsed `game_settings.json`.
+ * @param {number} [rivals=0] - Rival companies, each needing a Farm World (M4.1). `small` has none to spare.
  * @returns {Universe} A new universe.
  * @throws {Error} For an unknown galaxy name.
  * @example
  * const universe = buildUniverse('default', internals, settings);
  */
-function buildUniverse(galaxy, internals, settings) {
+function buildUniverse(galaxy, internals, settings, rivals = 0) {
   if (galaxy === 'small') {
     return createTestUniverse();
   }
@@ -87,8 +88,9 @@ function buildUniverse(galaxy, internals, settings) {
   const tuning = getGalaxyTuning(internals);
   const required = settings.starting_system?.required_objects;
   const counts = normalizeGalaxyParams(galaxy === 'default' ? {} : galaxy, tuning,
-    Array.isArray(required) ? required.length : 0);
-  return createUniverse(counts.systemCount, counts.connectionCount, counts.stellarObjectCount, tuning.typeWeights);
+    Array.isArray(required) ? required.length : 0, 1 + rivals);
+  return createUniverse(counts.systemCount, counts.connectionCount, counts.stellarObjectCount, tuning.typeWeights,
+    { farmWorlds: 1 + rivals });
 }
 
 /**
@@ -249,6 +251,7 @@ function giveDebt(game, company, share) {
  * @param {number} [options.othersOwe=0] - Fraction of the bank's money lent to another company that always pays (M3.4).
  * @param {string|null} [options.buy=null] - Class of a world the company buys during the run (M3.1). Builds naming that class
  *   wait for it (`waiting`).
+ * @param {number} [options.rivals=0] - Rival companies playing alongside (M4.1).
  * @returns {{game: Game, company: Object, homeWorld: Object, extraWorlds: Object[], buildings: Object[],
  *   waiting: Object[]}} The scenario, where `buildings` lists every building's `{ worldId, buildingId, type, product, cost, granted }`.
  * @example
@@ -256,16 +259,16 @@ function giveDebt(game, company, share) {
  * createScenario({ worlds: ['Metal World'], builds: [{ type: 'Mine', world: 'Metal World' }] });
  */
 function createScenario({ galaxy = 'default', overrides = {}, worlds = [], builds = [], holds = [], borrow = 0, debtShare = 0, othersOwe = 0,
-  buy = null } = {}) {
+  buy = null, rivals = 0 } = {}) {
   if (buy && worlds.includes(buy)) {
     throw new Error(`${buy} can't be both granted and bought: builds couldn't tell the two apart`);
   }
   const waiting = builds.filter(({ world }) => buy && world === buy);
   const internals = applyOverrides(loadInternals(), overrides);
   const settings = loadContent('game_settings', SETTINGS_DIRECTORY);
-  const universe = buildUniverse(galaxy, internals, settings);
+  const universe = buildUniverse(galaxy, internals, settings, rivals);
   const game = new Game(universe, structuredClone(settings), internals);
-  game.initializeGame(structuredClone(SIM_PLAYER));
+  game.initializeGame(structuredClone(SIM_PLAYER), { rivals });
 
   const company = game.getPlayer().corporation;
   const homeWorld = game.findStellarObject(company.getHomeWorldId());

@@ -326,8 +326,8 @@ function getUniqueName(type, typeDetails, dataDirectory = 'data/default/en-us') 
 
 /**
  * Generate a universe: systems joined in one connected chain plus random extra connections, System 1's
- * required objects from `game_settings.json`, a guaranteed Farm World outside System 1, and the remaining
- * objects placed at random outside System 1. Types follow `typeWeights` exactly across the whole galaxy
+ * required objects from `game_settings.json`, a guaranteed Farm World outside System 1 for each company
+ * (one unless told otherwise), and the remaining objects placed at random outside System 1. Types follow `typeWeights` exactly across the whole galaxy
  * (`planObjectTypes()`); classes are chosen evenly within a type.
  *
  * Counts are used as given; validate player input with `normalizeGalaxyParams()` first. Extra connections
@@ -336,11 +336,14 @@ function getUniqueName(type, typeDetails, dataDirectory = 'data/default/en-us') 
  * @param {number} connectionCount - Total connections, including the chain.
  * @param {number} objectsCount - Total stellar objects, including System 1's required ones.
  * @param {Object<string, number>} [typeWeights=DEFAULT_GALAXY_TUNING.typeWeights] - Weight per type id.
+ * @param {Object} [options={}] - More options.
+ * @param {number} [options.farmWorlds=1] - Farm Worlds to guarantee outside System 1: the player's and one a rival (M4.1).
  * @returns {Universe} The generated universe.
  * @example
  * const universe = createUniverse(30, 75, 60, getGalaxyTuning(loadInternals()).typeWeights);
  */
-function createUniverse(systemCount, connectionCount, objectsCount, typeWeights = DEFAULT_GALAXY_TUNING.typeWeights) {
+function createUniverse(systemCount, connectionCount, objectsCount, typeWeights = DEFAULT_GALAXY_TUNING.typeWeights,
+  { farmWorlds = 1 } = {}) {
   resetUsedNames();
   const universe = new Universe();
   const settings = loadDataFile('game_settings');
@@ -420,7 +423,8 @@ function createUniverse(systemCount, connectionCount, objectsCount, typeWeights 
   const remainingObjects = objectsCount - objectId;
 
   // Check if we need to ensure a Farm World exists outside system 1
-  const needsFarmWorld = systemCount > 1 && remainingObjects > 0;
+  // One for the player, and one for each rival (M4.1).
+  const homeWorlds = systemCount > 1 ? Math.max(0, Math.min(farmWorlds, remainingObjects)) : 0;
 
   // The whole galaxy matches the type weights exactly (D-37): System 1's objects and the Farm World count
   // toward their types, and the rest are planned by quota and shuffled.
@@ -428,26 +432,26 @@ function createUniverse(systemCount, connectionCount, objectsCount, typeWeights 
   universe.stellarObjects.forEach(obj => {
     fixedCounts[obj.type] = (fixedCounts[obj.type] || 0) + 1;
   });
-  if (needsFarmWorld) {
-    fixedCounts.Planet = (fixedCounts.Planet || 0) + 1;
+  if (homeWorlds > 0) {
+    fixedCounts.Planet = (fixedCounts.Planet || 0) + homeWorlds;
   }
   const plannedTypes = planObjectTypes({
     types: stellarTypes,
     typeWeights,
-    slots: remainingObjects - (needsFarmWorld ? 1 : 0),
+    slots: remainingObjects - homeWorlds,
     fixedCounts
   });
 
   for (let i = 0; i < remainingObjects; i++) {
     let type, className;
 
-    // On the first iteration, create a Farm World if needed
-    if (needsFarmWorld && i === 0) {
+    // Farm Worlds to start companies on come first
+    if (i < homeWorlds) {
       type = 'Planet';
       className = 'Farm World';
     } else {
       // Type from the plan; class chosen evenly within the type
-      type = plannedTypes[needsFarmWorld ? i - 1 : i];
+      type = plannedTypes[i - homeWorlds];
       const typeDetails = stellarObjectsData[type];
       const classNames = Object.keys(typeDetails.classes);
       className = classNames[Math.floor(Math.random() * classNames.length)];

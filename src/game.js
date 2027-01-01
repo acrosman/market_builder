@@ -2,6 +2,7 @@ const { Corporation } = require('./corporation');
 const { EventBus } = require('./eventBus');
 const { Player } = require('./player');
 const { NPC } = require('./npc');
+const { createRivals } = require('./rivals/state');
 const { Market } = require('./market');
 const { getLocalizedGameMessage } = require('./gameMessages');
 const { createLogger } = require('./logger');
@@ -473,11 +474,13 @@ class Game {
   /**
    * Initialize a new game.
    * @param {Object} playerData - Player information from the creation screen.
+   * @param {Object} [options={}] - Game options.
+   * @param {number} [options.rivals=0] - Rival companies to add (M4.1).
    * @returns {void}
    * @example
-   * game.initializeGame({ name: 'Captain', pronouns, description, corporation });
+   * game.initializeGame({ name: 'Captain', pronouns, description, corporation }, { rivals: 3 });
    */
-  initializeGame(playerData) {
+  initializeGame(playerData, { rivals = 0 } = {}) {
     // Create player with proper starting location (location 1, set in the constructor)
     const player = new Player(playerData.name, this.getSettings());
     player.pronouns = playerData.pronouns;
@@ -495,6 +498,7 @@ class Game {
 
     // Starting cash, and a home Farm World outside the starting system with its Farm built
     applyStartingPackage(this, playerCorp);
+    createRivals(this, rivals);
 
     // Create NPCs (one trader per system for now)
     this.getUniverse().systems.forEach((system) => {

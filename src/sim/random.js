@@ -3,9 +3,8 @@
  *
  * The game draws from `Math.random` directly (galaxy generation, starting populations, market stock), so the
  * harness swaps a seeded source in for the length of a run with `withRandom()`. Only the harness does this,
- * never the game itself.
- * TODO(M4.1): replace the swap with the game's own seeded RNG (salvage `54a6665`) once galaxy generation and
- * markets take a random source.
+ * never the game itself. The game's own seeded source (src/economy/rng.js, M4.1) runs the rivals only.
+ * TODO: replace the swap with it once galaxy generation and markets take a random source.
  */
 
 /**

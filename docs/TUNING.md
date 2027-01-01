@@ -153,6 +153,18 @@ System 1 and travels there. System 1's worlds are neutral: no company can own th
 | `companyCash` | 10000 | credits | 3000-20000 | The company's cash at the start. A Farm or Mine costs about 1,000-1,500 with its goods, a Factory about 4,500 or more. Much lower and the company can't build until it trades; much higher and the first choices stop mattering. |
 | `homeWorldBuildings` | `["Farm"]` | building type ids | | Buildings already standing on the home world, free. Each must be one a Farm World can have; others are skipped. `[]` starts the home world empty. |
 
+## Rivals (`rivals`)
+
+Rival companies. Each starts like the player's: a home Farm World with the `start` buildings, and `start.companyCash` plus
+`starting_credits` in company cash. They fly at the player's speed and pay the same prices and loan rates.
+
+| Key | Default | Units | Range | What changing it does |
+|---|---|---|---|---|
+| `count` | 3 | companies | 0 to `maxCount` | What the New Universe form starts with. More rivals compete for worlds and push down the galaxy price of what they all make. |
+| `maxCount` | 6 | companies | 1-10 | The most the form accepts. The galaxy gets one more guaranteed Farm World for each, so many more crowd out other classes. |
+| `cashBuffer` | [1500, 3000] | credits, lowest and highest | 1000-5000 | Cash a rival keeps back when it spends; each draws its own. Below `factories.cashReserve` its Factories stop buying after every build. Higher makes rivals slower and safer. |
+| `maxDebtShare` | [0.25, 0.4] | share of collateral, lowest and highest | 0.1-0.5 | The most a rival will owe; each draws its own. `credit.limitShare` caps it anyway. Loan rates climb steeply past 0.35, so higher makes rivals grow faster and fail more often. |
+
 ## Buildings (`buildings`)
 
 How many buildings a world may hold, counting those under construction. A world's limit is `limitPerDecade`

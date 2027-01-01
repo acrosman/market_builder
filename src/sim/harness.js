@@ -39,6 +39,7 @@ const MAX_FAILURES_KEPT = 50;
  *   it may.
  * @param {number} [options.debtShare=0] - Debt to start with, as a fraction of everything the company owns (M3.4).
  * @param {number} [options.othersOwe=0] - Fraction of the bank's money another company has borrowed (M3.4).
+ * @param {number} [options.rivals=0] - Rival companies playing alongside (M4.1).
  * @param {string|null} [options.buy=null] - Class of a world to buy once the company can pay for it and its builds (M3.1).
  * @param {boolean} [options.repay=false] - Whether the company pays its loan down from spare cash every day (M3.4).
  * @param {boolean} [options.weekly=false] - Whether the text report shows each week's standing with the bank (M3.4).
@@ -64,6 +65,7 @@ function runSimulation(options = {}) {
     borrow: options.borrow ?? 0,
     debtShare: options.debtShare ?? 0,
     othersOwe: options.othersOwe ?? 0,
+    rivals: options.rivals ?? 0,
     buy: options.buy ?? null,
     repay: options.repay ?? false,
     weekly: options.weekly ?? false

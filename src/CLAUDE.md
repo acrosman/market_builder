@@ -52,11 +52,27 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - Overrides `moveTo()` to keep `currentSystem` synchronized
   - Inherits all Trader methods for movement and cargo management
 
+- **src/rivals/** - Rival companies (M4.1, D-183 to D-190). A rival's company is an ordinary `Corporation`, under the player's money,
+  credit and seizure rules
+  - `state.js`: `getRivalState(game)` (`{ rivals, random }` on `game.rivalry`), `createRivals(game, count)` (called by
+    `initializeGame(playerData, { rivals })`), and the save data (`rivalry`; older saves have none). `random` is the seeded
+    `RandomSource` of src/economy/rng.js: rivals draw from it, never from `Math.random()`, so a loaded game goes on the same way
+  - `rival.js`: `Rival`, a `Trader` with its ship's place (`location`, `at`, `destination`, `travelTicks`), the systems it knows
+    and its `traits`. Its own `credits` stay 0: everything is company money
+  - `step.js`: the daily cycle's `rivals` step. Each rival spends the day's ticks flying at the player's costs (`travel.js`) and
+    acts on each world it reaches. `report.rivals` lists what they did, each event with its `cashChange`, which the harness adds up
+  - `actions.js`: **the only way a strategy acts.** It holds rivals to the player's rules (ship at the world to build or buy, D-136).
+    A new kind of action goes here, and returns an event
+  - `strategies/`: how a rival plays (D-185); `index.js` says what a strategy module provides and lists them. `chainBuilder.js`
+    builds each world's `worldValue.chains`, then buys or explores. Keep estimates (`estimates.js`, 100 ms each) out of a daily decision
+  - **Nothing a rival does may reach the player as a notice, alert, stop or summary**: notices name the world's `owner` and the clock
+    drops those of other companies
+
 - **src/universe.js** - World generation
   - `Universe`: Container for systems and stellar objects
   - `System`: Star systems with connections (jump routes graph)
-  - `createUniverse(systems, connections, objects, typeWeights)`: Procedural generation. The galaxy's types
-    match the weights exactly (quota, then shuffled; D-37), classes evenly within a type; a Farm World is always placed outside System 1. Counts are used as
+  - `createUniverse(systems, connections, objects, typeWeights, { farmWorlds })`: Procedural generation. The galaxy's types
+    match the weights exactly (quota, then shuffled; D-37), classes evenly within a type; `farmWorlds` Farm Worlds (1, plus one a rival) are always placed outside System 1. Counts are used as
     given, so pass player input through `normalizeGalaxyParams()` first. Each call starts the name pools
     afresh (`resetUsedNames()`)
   - Graph algorithms: `findShortestPath()` for jump route planning
@@ -65,8 +81,8 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   process uses them without loading data files)
   - `getGalaxyTuning(internals)`: the `galaxy` block of `game_internals.json`, defaults key by key
   - `normalizeGalaxyParams(params, tuning, requiredObjectCount)`: makes form input safe to generate: at
-    least 2 systems, connections between `systems - 1` and one per pair, enough objects for System 1 plus the
-    home world. `create-universe` always goes through it
+    least 2 systems, connections between `systems - 1` and one per pair, enough objects for System 1 plus a
+    home world for each company. `create-universe` always goes through it
   - `planObjectTypes({ types, typeWeights, slots, fixedCounts })`: the exact type quota for the generated
     objects, counting fixed ones (System 1, the Farm World); `allocateByWeight()` and `shuffle()` behind it
 
@@ -76,6 +92,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - **The player starts in System 1; the home world is a Farm World elsewhere** (an inheritance story: the
     player travels to the company's world). `findHomeWorld()` only hands out unowned worlds with a market
   - Company cash comes from tuning, never from the renderer's player data
+  - Rivals get the same package (`{ cash, explore: false }`), with the player's own starting credits added to the cash (D-184)
 
 - **src/stellarObject.js** - Stellar object class (planets, stations, asteroids)
   - `StellarObject`: Full state tracking for each location
@@ -424,12 +441,12 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - This replaces hand-written field lists, which silently dropped any field nobody added to them (#39).
     **Don't write a field list for a persisted class.** The round-trip tests in `src/persistence.test.js`
     fail if a field is lost
-  - Persisted classes: `Player`, `NPC`, `Corporation`, `CompanyLedger` (inside a `Corporation`), `System`, `StellarObject`, `PriceIndex`, `WorldBuildings` (inside a
+  - Persisted classes: `Player`, `NPC`, `Corporation`, `CompanyLedger` (inside a `Corporation`), `System`, `StellarObject`, `PriceIndex`, `Rival`, `RandomSource`, `WorldBuildings` (inside a
     `StellarObject`, which excludes `buildings` from `restoreFields` and rebuilds it with `WorldBuildings.fromJSON`)
 
 - **src/testFixtures.js** - Shared test fixtures from real classes: `createTestPlayerData()`,
   `createTestSettings()`, `createTestUniverse()` (three real systems and stellar objects),
-  `createTestGame(internalsOverrides)` (a started game on that universe), and for daily-cycle tests
+  `createTestGame(internalsOverrides)` (a started game on that universe), `createRivalGame()` (one with a rival, M4.1), and for daily-cycle tests
   `createDayContext(game, world)`, `setMarketStock(world, good, units)` and `productionEntry(summary, id)`. Prefer these to plain-object mocks
   in tests that save, load or tick
 
@@ -466,11 +483,11 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     `time.stop_reasons.*` message (a test checks every reason has one). It stops for what the bank did about a
     company that owes too much (M3.2), finished construction, each new warning (D-144) and the week's end
   - `dailyCycle.js`: `DAILY_STEPS`, the day's work in order (worlds, growth, recirculation, prices, interest,
-    solvency, rivals, leaderboard, summaries; rivals and leaderboard are empty until their milestone). A
+    solvency, rivals, leaderboard, summaries; leaderboard is empty until M4.2). A
     step gets `{ game, day, report, tuning }`, may add to the report (`events`, and since M1.4 `worlds`,
     `player`, `growth`, `recirculation`, `interest` since M1.9, `alerts` and `weekly` since M1.10, `solvency` since M3.2), and moves money only through `money.js`. A step that throws stops the cycle and reaches
     the caller. Reports carry `dayOfWeek` for display
-  - Notice types live in `NOTICE_TYPES`, each with a `time.notices.*` message the renderer shows
+  - Notice types live in `NOTICE_TYPES` (`notices.js`, apart from the clock so stellarObject.js doesn't load the daily cycle), each with a `time.notices.*` message the renderer shows
 
 - **src/sim/** - The balance harness (M1.6): N days of a real game with no interface. `npm run simulate`
   (`scripts/simulate.js`, a thin wrapper over `cli.js`) runs it from the terminal; `--help` lists the options
@@ -506,8 +523,10 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     spent), `--others-owe F`, `--buy`, `--build` and `--repay`. Bank messages are worded by `describeBankEvent()` in
     `shared/messageUtils.js`, for the app and the harness alike
   - `random.js`: a seeded `Math.random` swapped in for the length of a run (`withRandom()`), because the game
-    draws from `Math.random` directly. Only the harness does this; the game's own seeded RNG comes in M4.1
-  - Add a metric to `metrics.js` and a check to `checks.js` as the economy grows (rivals)
+    draws from `Math.random` directly. Only the harness does this; the game's own seeded source is for rivals
+  - `--rivals N` (M4.1) adds rival companies and lists every company's worlds and worth at the end. Runs without it have none, so
+    the balance targets are judged alone
+  - Add a metric to `metrics.js` and a check to `checks.js` as the economy grows
 
 - **src/passengers.js** - `loadPassengers(game, objectId, count)` and `unloadPassengers(...)`, moving people
   between a world's population and the player's cargo. `Game` delegates here
