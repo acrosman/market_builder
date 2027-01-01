@@ -466,7 +466,7 @@ describe('companyModal', () => {
         expect(text('company-credit-rating')).toBe('AA');
         expect(text('company-interest-rate')).toBe('1.50%');
         expect(text('company-weekly-interest')).toBe('600');
-        expect(text('company-credit-help')).toContain('up to 50% of what your worlds');
+        expect(text('company-credit-help')).toContain('up to 50% of the value of your worlds');
         expect(messages.missingKeys).toEqual([]);
       });
 
@@ -475,8 +475,8 @@ describe('companyModal', () => {
         mockCompanyApi(createCompanyState());
         await companyModal.openCompanyManagementModal('Trade Guild');
         expect(text('company-debt-share')).toBe('16%');
-        expect(text('company-solvency-help')).toContain('Above 75% of all it owns');
-        expect(text('company-solvency-help')).toContain('for 2 weeks');
+        expect(text('company-solvency-help')).toContain('If debt tops 75% of all assets');
+        expect(text('company-solvency-help')).toContain('2 weekly warnings');
         expect(isHidden()).toBe(true);
 
         const solvency = { ...createCompanyState().solvency, share: 0.812, inTrouble: true, warnings: 1, weeksLeft: 2 };
@@ -484,7 +484,7 @@ describe('companyModal', () => {
         await companyModal.openCompanyManagementModal('Trade Guild');
         expect(text('company-debt-share')).toBe('81%');
         expect(isHidden()).toBe(false);
-        expect(text('company-bank-warning')).toContain('in 2 week(s)');
+        expect(text('company-bank-warning')).toContain('within 2 week(s)');
 
         mockCompanyApi(createCompanyState({ solvency: { ...solvency, share: null } }));
         await companyModal.openCompanyManagementModal('Trade Guild');
