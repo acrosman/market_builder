@@ -32,7 +32,7 @@ describe('balance harness (M1.6)', () => {
   });
 
   test('a losing company is warned, loses its world and is dissolved, and the run plays on and still passes every check (M3.2)', () => {
-    const result = runSimulation({ days: 91, galaxy: 'small', borrow: 20000, overrides: { 'production.energyUnitCost': 80 } });
+    const result = runSimulation({ days: 91, galaxy: 'small', borrow: 30000, overrides: { 'production.energyUnitCost': 80 } });
     expect(result.failures).toEqual([]);
     const types = result.summary.solvency.map(({ type }) => type);
     expect(types).toContain('overdraft_covered');

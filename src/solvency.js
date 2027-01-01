@@ -20,7 +20,7 @@ const { REASONS } = require('./economy/money');
 const { transferWorld } = require('./ownership');
 
 /** Used when `game_internals.json` has no usable `solvency` block. Keep in step with that file. */
-const DEFAULT_SOLVENCY_TUNING = Object.freeze({ maxDebtShare: 0.75, warningWeeks: 2, seizureShare: 1 });
+const DEFAULT_SOLVENCY_TUNING = Object.freeze({ maxDebtShare: 0.65, warningWeeks: 2, seizureShare: 1 });
 
 /**
  * What the solvency step reports. Each has a `time.solvency.*` message.

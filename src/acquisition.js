@@ -46,7 +46,7 @@ function quoteWorld(game, company, world, investor = null) {
   const credit = bank.describeCredit(game, company, price);
   const borrows = Math.min(missing, credit.available);
   const debtAfter = credit.debt + borrows;
-  const { rating, weeklyRate } = bank.creditTier(debtAfter, credit.collateral, game.getInternals());
+  const { rating, weeklyRate } = bank.priceLoan(game, company, debtAfter, credit.collateral);
   return {
     price,
     companyPays,

@@ -68,7 +68,7 @@ reference rating made goods' values are derived with (M2.1, D-64); `factories` h
 factories keep back when buying inputs (M2.3, D-110) and the experience stages (`experience`, M2.6, D-123); each tier in `demand.tiers`
 is keyed by good ids from goods.json, like the other content ids below, and holds finished goods only (populations
 consume them; planets feed themselves, so raw goods never belong in it). `pricing.stockCapMultiple` is where a
-market stops buying (M1.7). `credit` sets how much companies may borrow and at what weekly rate (M1.9).
+market stops buying (M1.7). `credit` sets how much companies may borrow and what raises the weekly rate (M1.9, M3.4).
 
 The `money` block sets every balance a new game starts with besides the player's `starting_credits` and
 the company's `start.companyCash`. All of them are endowed through `src/economy/money.js`, so the audit

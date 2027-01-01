@@ -2,18 +2,22 @@ const {
   DEFAULT_CREDIT_TUNING,
   getCreditTuning,
   creditTier,
+  loanRate,
+  describeLending,
+  priceLoan,
   describeCredit,
   borrow,
   repay,
   runInterest
 } = require('./bank');
 const { buildingBookValue, createBuildingPricer, companyCollateral } = require('./companyValue');
+const { Corporation } = require('./corporation');
 const { loadInternals } = require('./internals');
 const { REASONS } = require('./economy/money');
 const { createTestGame, giveCredits } = require('./testFixtures');
 
 /**
- * A started game and its player company, with one tier unless told otherwise, so rates are easy to work out.
+ * A started game and its player company, with the shipped tuning unless told otherwise.
  * @param {Object} [credit] - `credit` tuning block.
  * @returns {{game: Object, company: Object, bankStart: number}} The game, company and the bank's opening balance.
  * @example
@@ -24,31 +28,27 @@ function setup(credit) {
   return { game, company: game.getPlayer().corporation, bankStart: game.getBank().getBalance() };
 }
 
-const FLAT_RATE = Object.freeze({ limitShare: 0.5, tiers: [{ rating: 'A', maxLeverage: null, weeklyRate: 0.02 }] });
+/** Every loan at 2% a week, so interest is easy to work out. */
+const FLAT_RATE = Object.freeze({ limitShare: 0.5, rate: { lowest: 0.02, leverageWeight: 0, sizeWeight: 0, lentWeight: 0 },
+  tiers: [{ rating: 'A', maxLeverage: null }] });
 
 describe('credit tuning', () => {
   test('the shipped values match the defaults, and anything unusable falls back', () => {
     expect(getCreditTuning(loadInternals())).toEqual(DEFAULT_CREDIT_TUNING);
     expect(getCreditTuning()).toEqual(DEFAULT_CREDIT_TUNING);
-    expect(getCreditTuning({ credit: { limitShare: -1, tiers: [] } })).toEqual(DEFAULT_CREDIT_TUNING);
+    expect(getCreditTuning({ credit: { limitShare: -1, rate: { lowest: -1, sizeWeight: 'a' }, tiers: [] } })).toEqual(DEFAULT_CREDIT_TUNING);
   });
 
   test.each([
-    ['out of order', [{ rating: 'A', maxLeverage: 0.5, weeklyRate: 0.01 }, { rating: 'B', maxLeverage: 0.2, weeklyRate: 0.02 },
-      { rating: 'C', maxLeverage: null, weeklyRate: 0.03 }]],
-    ['with no open last tier', [{ rating: 'A', maxLeverage: 0.5, weeklyRate: 0.01 }]],
-    ['with a negative rate', [{ rating: 'A', maxLeverage: null, weeklyRate: -0.01 }]]
+    ['out of order', [{ rating: 'A', maxLeverage: 0.5 }, { rating: 'B', maxLeverage: 0.2 }, { rating: 'C', maxLeverage: null }]],
+    ['with no open last tier', [{ rating: 'A', maxLeverage: 0.5 }]],
+    ['with no name', [{ rating: '', maxLeverage: null }]]
   ])('tiers %s are refused', (_, tiers) => {
     expect(getCreditTuning({ credit: { tiers } }).tiers).toEqual(DEFAULT_CREDIT_TUNING.tiers);
   });
 });
 
-// Salvaged from closed PR #46 (bda5296): size is not risk, leverage is.
 describe('creditTier', () => {
-  test('a big debt well covered rates better than a small one that is not', () => {
-    expect(creditTier(50000, 1000000).weeklyRate).toBeLessThan(creditTier(900, 1000).weeklyRate);
-  });
-
   test.each([[0, 'AAA'], [100, 'AAA'], [101, 'AA'], [200, 'AA'], [350, 'A'], [500, 'BBB'], [501, 'CCC'], [2000, 'CCC']])(
     'owing %i against 1000 rates %s', (debt, rating) => {
       expect(creditTier(debt, 1000).rating).toBe(rating);
@@ -57,6 +57,94 @@ describe('creditTier', () => {
   test('no debt is the best tier even with nothing behind it; debt with nothing behind it is the worst', () => {
     expect(creditTier(0, 0).rating).toBe('AAA');
     expect(creditTier(1, 0).rating).toBe('CCC');
+  });
+});
+
+describe('loanRate (M3.4, D-176, D-178)', () => {
+  /**
+   * The rate for a loan out of a bank with 500,000, with nothing lent to others.
+   * @param {number} debt - Credits owed.
+   * @param {number} collateral - What backs them.
+   * @param {Object} [rest] - `funds` or `lentToOthers` to change.
+   * @returns {number} Percent a week.
+   */
+  const percent = (debt, collateral, rest = {}) => loanRate({ debt, collateral, funds: 500000, lentToOthers: 0, ...rest }) * 100;
+  /** Leverage alone: a loan too small for its size to count. */
+  const byLeverage = leverage => percent(leverage, 1);
+
+  test('a small loan to an AAA company costs the lowest rate, 1% a week', () => {
+    expect(byLeverage(0.1)).toBeCloseTo(1, 4);
+    expect(percent(1000, 70000)).toBeCloseTo(1, 1);
+  });
+
+  test('leverage raises it, faster the deeper the debt', () => {
+    expect([0.2, 0.35, 0.5, 0.75].map(leverage => Number(byLeverage(leverage).toFixed(1)))).toEqual([1.3, 2.6, 5, 11.6]);
+  });
+
+  // Salvaged from closed PR #46 (bda5296): leverage matters more than size.
+  test('a big debt well covered costs less than a small one that is not', () => {
+    expect(percent(50000, 1000000)).toBeLessThan(percent(900, 1000));
+  });
+
+  test('a larger loan costs more at the same leverage, and so does a bank that has lent to others', () => {
+    expect(percent(100000, 400000) / percent(1, 4)).toBeCloseTo(1.4, 3);
+    expect(percent(1, 4, { lentToOthers: 200000 }) / percent(1, 4)).toBeCloseTo(1.4, 5);
+  });
+
+  test('the highest rate comes out of the formula: owing more than the collateral adds only through size', () => {
+    expect(byLeverage(3)).toBeCloseTo(byLeverage(1), 3);
+    expect(percent(5, 0)).toBeCloseTo(byLeverage(1), 3);
+    expect(loanRate({ debt: 5, collateral: 0, funds: 0, lentToOthers: 0 })).toBeCloseTo(0.01 * 21.25 * 3, 5);
+    expect(percent(0, 0)).toBe(1);
+  });
+
+  test('the weights are tuning', () => {
+    const internals = { credit: { rate: { lowest: 0.02, leverageWeight: 0, sizeWeight: 0, lentWeight: 0 } } };
+    expect(loanRate({ debt: 900, collateral: 1000, funds: 1000, lentToOthers: 100 }, internals)).toBe(0.02);
+  });
+});
+
+describe('the bank\'s terms in a game (M3.4)', () => {
+  test('borrowing moves the bank\'s money from held to lent, and interest adds to it', () => {
+    const { game, company, bankStart } = setup(FLAT_RATE);
+    expect(describeLending(game)).toEqual({ funds: bankStart, lent: 0 });
+    borrow(game, company, 10000);
+    expect(describeLending(game)).toEqual({ funds: bankStart, lent: 10000 });
+    for (let day = 1; day <= 7; day++) runInterest(game, day === 7);
+    expect(describeLending(game)).toEqual({ funds: bankStart + 200, lent: 10000 });
+  });
+
+  test('another company\'s loan raises the rate, its own counts as size', () => {
+    const { game, company, bankStart } = setup();
+    borrow(game, company, 20000);
+    const alone = describeCredit(game, company);
+    expect(alone.owedShare).toBeCloseTo(20000 / alone.collateral, 5);
+    expect(alone.lentShare).toBeCloseTo(20000 / bankStart, 5);
+
+    const rival = new Corporation('Rival', '', 0, 0);
+    game.setCorporations([...game.getCorporations(), rival]);
+    game.getMoney().transfer(game.getBank(), game.getGalaxy(), 100000, REASONS.UPKEEP);
+    rival.addDebt(100000);
+    const shared = describeCredit(game, company);
+    expect(shared.weeklyRate / alone.weeklyRate).toBeCloseTo(1 + 100000 / bankStart, 5);
+    expect(shared.lentShare).toBeCloseTo(120000 / bankStart, 5);
+    expect(shared.rating).toBe(alone.rating);
+  });
+
+  test('a loan is priced before it is taken as it is after', () => {
+    const { game, company } = setup();
+    const { collateral } = describeCredit(game, company);
+    const quoted = priceLoan(game, company, 20000, collateral);
+    borrow(game, company, 20000);
+    expect(describeCredit(game, company)).toMatchObject(quoted);
+  });
+
+  test('nothing owed has no share, and a debt with nothing behind it has none to give', () => {
+    const { game, company } = setup();
+    expect(describeCredit(game, company)).toMatchObject({ owedShare: 0, lentShare: 0, weeklyRate: 0.01, weeklyInterest: 0 });
+    company.addDebt(100);
+    jest.spyOn(company, 'calculateCollateral').mockReturnValue(0);
+    expect(describeCredit(game, company)).toMatchObject({ owedShare: null, rating: 'CCC' });
   });
 });
 

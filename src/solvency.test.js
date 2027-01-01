@@ -102,8 +102,8 @@ describe('solvency (M3.2)', () => {
 
   test('warns at two week\'s ends before it acts, and recovering clears the warnings', () => {
     const { value } = describeSolvency(game, company);
-    owe(Math.ceil(value * 0.78));
-    expect(endWeek(4)).toEqual([expect.objectContaining({ type: 'bank_warning', deadline: 6, maxShare: 75, cashChange: 0 })]);
+    owe(Math.ceil(value * 0.68));
+    expect(endWeek(4)).toEqual([expect.objectContaining({ type: 'bank_warning', deadline: 6, maxShare: 65, cashChange: 0 })]);
     expect(describeSolvency(game, company)).toMatchObject({ inTrouble: true, warnings: 1, weeksLeft: 2 });
     expect(endWeek(5)).toEqual([expect.objectContaining({ type: 'bank_warning', deadline: 6 })]);
     expect(describeSolvency(game, company)).toMatchObject({ warnings: 2, weeksLeft: 1 });
@@ -118,7 +118,7 @@ describe('solvency (M3.2)', () => {
     const own = player.getBalance();
     company.setBankWarnings(2);
     game.getMoney().transfer(game.getGalaxy(), company, 20000, REASONS.PRODUCTION_SALE);
-    owe(Math.ceil(describeSolvency(game, company).value * 0.8));
+    owe(Math.ceil(describeSolvency(game, company).value * 0.7));
     const events = endWeek();
     expect(types(events)).toEqual(['cash_taken']);
     expect(events[0].cashChange).toBe(-events[0].amount);
@@ -126,7 +126,7 @@ describe('solvency (M3.2)', () => {
     expect(company.getBalance()).toBeGreaterThan(0);
     const { share, inTrouble } = describeSolvency(game, company);
     expect(inTrouble).toBe(false);
-    expect(share).toBeCloseTo(0.75, 3);
+    expect(share).toBeCloseTo(0.65, 3);
     expect(player.getBalance()).toBe(own);
   });
 
@@ -136,7 +136,7 @@ describe('solvency (M3.2)', () => {
     const worth = Math.round(askingPrice(game, second) + 100 * game.getStockPricer()(second.id, 'wheat'));
     expect(worth).toBeGreaterThan(20000);
     company.setBankWarnings(2);
-    const debt = Math.ceil(describeSolvency(game, company).value * 0.755);
+    const debt = Math.ceil(describeSolvency(game, company).value * 0.655);
     owe(debt);
 
     const events = endWeek();
@@ -231,7 +231,7 @@ describe('solvency (M3.2)', () => {
     const second = addSecondWorld(20000);
     const netWorth = () => company.calculateTotalValue(game.getUniverse(), {}, game.getStockPricer(), createBuildingPricer(game));
     company.setBankWarnings(2);
-    owe(Math.ceil(describeSolvency(game, company).value * 0.755));
+    owe(Math.ceil(describeSolvency(game, company).value * 0.655));
     const before = netWorth();
     const worth = askingPrice(game, second);
     endWeek();

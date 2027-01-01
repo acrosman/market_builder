@@ -134,8 +134,8 @@
       }
 
       /**
-       * Fill the Credit tab (M1.9): what the company owes, what it may still borrow, and what it pays. The repay
-       * controls show only while something is owed.
+       * Fill the Credit tab (M1.9): what the company owes, what it may still borrow, what it pays and why (M3.4). The
+       * repay controls and the reason for the rate show only while something is owed.
        * @param {Object} [credit] - `credit` from the company state (`describeCredit()` in src/bank.js).
        * @returns {Promise<void>}
        * @example
@@ -146,12 +146,13 @@
         if (!credit) {
           return;
         }
+        const rate = `${(credit.weeklyRate * 100).toFixed(1)}%`;
         const values = {
           'company-outstanding-debt': credit.debt.toLocaleString(),
           'company-credit-limit': credit.limit.toLocaleString(),
           'company-credit-available': credit.available.toLocaleString(),
           'company-credit-rating': credit.rating,
-          'company-interest-rate': `${(credit.weeklyRate * 100).toFixed(2)}%`,
+          'company-interest-rate': rate,
           'company-weekly-interest': credit.weeklyInterest.toLocaleString()
         };
         for (const [id, text] of Object.entries(values)) {
@@ -164,6 +165,16 @@
         if (help) {
           help.textContent = await _ctx.resolveMessageText('company_management.loans.help', {
             limitShare: Math.round(credit.limitShare * 100)
+          });
+        }
+        const reason = document.getElementById('company-rate-reason');
+        if (reason) {
+          reason.classList.toggle('hidden', !(credit.debt > 0));
+          reason.textContent = await _ctx.resolveMessageText('company_management.loans.rate_reason', {
+            rate,
+            // Null when nothing backs the debt
+            owedShare: credit.owedShare === null ? '>100' : Math.round(credit.owedShare * 100),
+            lentShare: Math.round(credit.lentShare * 100)
           });
         }
       }

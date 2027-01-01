@@ -10,7 +10,7 @@
  */
 
 const { createScenario } = require('./scenario');
-const { createBuyer } = require('./purchase');
+const { createBuyer, createRepayer } = require('./purchase');
 const { createMothballer } = require('./mothballs');
 const { createTracker } = require('./metrics');
 // Called through the module object so tests can stand in for the checks with jest.spyOn.
@@ -37,6 +37,7 @@ const MAX_FAILURES_KEPT = 50;
  * @param {{type: string, day: number, world?: string}[]} [options.mothballs=[]] - Building types to mothball, and when (M3.3).
  * @param {number} [options.borrow=0] - Credits the company borrows before day 1, before the builds are paid (M1.9).
  * @param {string|null} [options.buy=null] - Class of a world to buy once the company can pay for it and its builds (M3.1).
+ * @param {boolean} [options.repay=false] - Whether the company pays its loan down from spare cash every day (M3.4).
  * @param {{type: string, product?: string, world?: string}[]} [options.builds=[]] - Buildings to queue, on the
  *   home world or on an extra world named by class.
  * @returns {{options: Object, ok: boolean, failureCount: number, failures: Object[], summary: Object}} The
@@ -57,7 +58,8 @@ function runSimulation(options = {}) {
     holds: options.holds ?? [],
     mothballs: options.mothballs ?? [],
     borrow: options.borrow ?? 0,
-    buy: options.buy ?? null
+    buy: options.buy ?? null,
+    repay: options.repay ?? false
   };
   if (!Number.isSafeInteger(run.days) || run.days < 1) {
     throw new Error(`Days must be a whole number of 1 or more, got ${run.days}`);
@@ -68,6 +70,7 @@ function runSimulation(options = {}) {
     const { game } = scenario;
     const tracker = createTracker(scenario);
     const buyer = createBuyer(scenario, run.buy);
+    const repayer = createRepayer(scenario, run.repay);
     const mothballer = createMothballer(scenario, run.mothballs);
     const { ticksPerDay } = getCalendarTuning(game.getInternals());
     const failures = [];
@@ -75,6 +78,7 @@ function runSimulation(options = {}) {
 
     for (let day = 1; day <= run.days; day++) {
       buyer.beforeDay(day); // before the day's cash is counted, so the P&L check covers only the day itself
+      repayer.beforeDay();
       mothballer.beforeDay(day);
       const cashBefore = checks.snapshotCash(game);
       const { days } = game.advanceTicks(ticksPerDay, 'wait');

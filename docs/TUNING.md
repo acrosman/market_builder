@@ -79,17 +79,37 @@ taken at the end of each week, on the average owed over the week, and the bank k
 
 | Key | Default | Units | Range | What changing it does |
 |---|---|---|---|---|
-| `limitShare` | 0.5 | fraction of collateral | 0.25-0.75 | The most a company may owe. At 0.5 a new company can borrow about 23,900, more than twice its starting cash. Lower makes growth wait for profits; higher lets one bad build leave more debt than a company can earn back. Below 0 it's ignored. |
-| `tiers` | five, AAA to CCC | list | see below | What a debt costs, from the safest tier to the riskiest. The tier comes from debt ÷ collateral and applies to the whole debt. A list with a bad entry is ignored as a whole. |
+| `limitShare` | 0.5 | fraction of collateral | 0.25-0.75 | The most a company may owe. At 0.5 a new company can borrow about 35,500, more than three times its starting cash. Lower makes growth wait for profits; higher lets one bad build leave more debt than a company can earn back. Below 0 it's ignored. |
+| `rate.lowest` | 0.01 | fraction of the debt a week | 0.005-0.02 | What a small loan costs a company with little debt. Every other rate is a multiple of it. |
+| `rate.freeLeverage` | 0.1 | debt ÷ collateral | 0-0.2 | How deep in debt a company may be before it costs more. Keep it at the first tier's `maxLeverage`, so an AAA company pays the lowest rate. |
+| `rate.leverageWeight` | 25 | multiplier | 10-30 | How steeply debt raises the rate. Higher makes borrowing near the limit dearer, and sinks a company in trouble faster. |
+| `rate.sizeWeight` | 2 | multiplier | 0-4 | What a large loan adds. At 2, owing a fifth of all the bank's money makes the rate 1.4 times as high. |
+| `rate.lentWeight` | 1 | multiplier | 0-3 | What other companies' loans add. At 1, others owing 40% of the bank's money makes every rate 1.4 times as high. |
+| `tiers` | five, AAA to CCC | list | see below | The rating players see for debt ÷ collateral, from the safest to the riskiest. It doesn't set the rate. A list with a bad entry is ignored as a whole. |
+
+A loan's weekly rate is worked out from these (M3.4, decisions D-176 and D-178):
+
+    rate = lowest × (1 + leverageWeight × over²) × (1 + sizeWeight × own loan ÷ bank's money) × (1 + lentWeight × lent to others ÷ bank's money)
+
+`over` is debt ÷ collateral beyond `freeLeverage`, with debt ÷ collateral counted up to 1. The bank's money is what it holds
+plus what it has lent. There is no top rate to set: the highest follows from the weights. It applies to the whole debt and
+changes as the debt, the collateral and other companies' loans do. For a loan too small for its size to count:
+
+| Debt ÷ collateral | 0.1 | 0.2 | 0.35 | 0.5 | 0.75 | 1 |
+|---|---|---|---|---|---|---|
+| Rate a week | 1% | 1.3% | 2.6% | 5% | 11.6% | 21.3% |
 
 Each tier has:
 - `rating`: the name players see
 - `maxLeverage`: the most debt ÷ collateral it covers, rising from tier to tier. The last is `null` and takes
   everything above; a company lands there when its collateral falls after it borrowed
-- `weeklyRate`: a week's interest as a fraction of the debt. Shipped: 0.01, 0.015, 0.0225, 0.03, 0.035. Range 0.005-0.05
 
 **Compare rates with what chains earn.** A bread chain earns about 20% of its cost a week and a glassware chain about
-7%, so at 2-3% borrowing pays for either, but takes about a third of the glassware chain's income.
+7%. A modest loan at 1-3% pays for either; near the limit, at 5% and more, it pays for the bread chain only.
+
+**Check changes with a second world.** Borrowing to build at home should always pay. A second world on credit should pay, but
+only after about four to five months, and ruin a company that buys it before it earns anything. `npm run simulate -- --borrow
+15000 --repay --buy "Farm World"` with builds on both worlds plays it; `src/sim/expansion.test.js` holds it.
 
 ## Solvency (`solvency`)
 
@@ -100,8 +120,8 @@ within the share. A company left with debt and no worlds is dissolved.
 
 | Key | Default | Units | Range | What changing it does |
 |---|---|---|---|---|
-| `maxDebtShare` | 0.75 | debt ÷ everything owned | 0.6-0.8 | How deep in debt a company may be. Close to `credit.limitShare` (0.5), a dip in galaxy prices costs a world to a company that only borrowed what it was allowed. Must be below 1. |
-| `warningWeeks` | 2 | week's ends | 1-4 | Warnings before the bank acts at the next week's end: at 2, 14 days from the first warning. 0 acts at once. A losing company's debt grows about 4% a week meanwhile. |
+| `maxDebtShare` | 0.65 | debt ÷ everything owned | 0.6-0.75 | How deep in debt a company may be before the bank warns it. Ordinary expansion peaks at about 0.52. Higher leaves a company less after a seizure, since rates climb with debt: at 0.75 one that bought a world too early ended with debts left over. Close to `credit.limitShare` (0.5), a dip in galaxy prices costs a world to a company that only borrowed what it was allowed. Must be below 1. |
+| `warningWeeks` | 2 | week's ends | 1-4 | Warnings before the bank acts at the next week's end: at 2, 14 days from the first warning. 0 acts at once. A losing company's debt grows by its interest meanwhile, 7% a week or more this deep. |
 | `seizureShare` | 1 | fraction of a world's worth | 0.9-1 | What a seized world takes off the debt; anything beyond the debt is paid to the company. Below 1 the rest is a penalty. Once debt passes this share, each seizure leaves the rest deeper in debt: at 0.8, every company that ignored its warnings lost all its worlds in test runs. |
 
 ## New game galaxy (`galaxy`)
@@ -313,22 +333,22 @@ about 60-70. The harness lists every level that moved.
 
 ## World values (`worldValue`)
 
-What a world is worth (M3.1, decisions D-157 to D-163): its asking price, and its part of a company's value and credit limit.
+What a world is worth (M3.1 and M3.4, decisions D-157 to D-163 and D-179): its asking price, and its part of a company's value and credit limit.
 
     value = earningsShare × earningsDays × (what its chains would net a day), at least its building slots
 
 The net is worked out for each class of world by running it until its market settles, moved with today's galaxy prices, and
 scaled by how many people live there. Values are set when a game starts and at the end of each week. Finished buildings are
-added at build cost. At the defaults a Farm World or an Earth-like world is worth about 46,500 and a Metal World 13,000;
+added at build cost. At the defaults a Farm World or an Earth-like world is worth about 67,000 and a Metal World 19,000;
 stations and asteroids, whose people are too few to earn from, are worth their slots.
 
 | Key | Default | Units | Range | What changing it does |
 |---|---|---|---|---|
-| `earningsShare` | 0.4 | share of possible earnings | 0.2-0.7 | The discount for risk: prices may fall, and the chains still have to be built. Lower makes expanding easy and shrinks every credit limit, since worlds are most of a company's collateral; higher does the opposite. |
+| `earningsShare` | 0.6 | share of possible earnings | 0.4-0.8 | The discount for risk: prices may fall, and the chains still have to be built. Lower makes expanding easy and shrinks every credit limit, since worlds are most of a company's collateral; higher does the opposite. A Farm World bought with a loan overtakes staying home after about 90 days at 0.4, 125 at 0.6 and 160 at 0.8. It moves every planet class alike; stations follow `valuePerSlot`. |
 | `earningsDays` | 90 | days | 30-180 | Days of earnings the share is taken of. It only multiplies `earningsShare`; change one or the other. |
 | `peopleWealth` | 0.4 | × healthy wallet | 0.3-0.5 | How rich the people are taken to be. Company worlds settle at half to two thirds; 0.4 also stands in for the company's own output pushing prices down. Above 0.5 people start to buy comfort goods and `chains` is no longer the best set. |
-| `valuePerSlot` | 500 | credits per building slot | 0-1500 | The least a world is worth, for places that can't earn: a Trading Post 5,500, a Battle Station 4,000. |
-| `minimumValue` | 1000 | credits | 0-10000 | No world is worth less, an Abandoned Station with no slots included. |
+| `valuePerSlot` | 750 | credits per building slot | 0-1500 | The least a world is worth, for places that can't earn: a Trading Post 8,250, a Battle Station 6,000. |
+| `minimumValue` | 1500 | credits | 0-10000 | No world is worth less, an Abandoned Station with no slots included. |
 | `chains` | bread, clothing and glassware chains and a Retail Center, for the three planet classes | buildings, `Type` or `Type:product` | | What each class is appraised as running. A test fails when adding or dropping a whole chain would earn clearly more; update the list after changing recipes, demand or building costs. A class not listed is worth its slots. |
 
 ## Money growth (`moneyGrowth`)

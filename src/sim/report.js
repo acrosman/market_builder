@@ -67,6 +67,7 @@ function describeOptions(options) {
       : []),
     ...(options.borrow ? [`borrow ${options.borrow}`] : []),
     ...(options.buy ? [`buy ${options.buy}`] : []),
+    ...(options.repay ? ['repays from spare cash'] : []),
     `overrides ${overrides.length > 0 ? overrides.join(', ') : 'none'}`
   ].join(' | ');
 }

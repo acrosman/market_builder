@@ -53,16 +53,16 @@ describe('world values (M3.1, D-157 to D-163)', () => {
 
   test('a world is worth a share of what it could earn, and at least its building slots', () => {
     const farm = value('Planet', 'Farm World');
-    expect(farm).toBeGreaterThan(44000);
-    expect(farm).toBeLessThan(56000);
-    expect(value('Planet', 'Earth-like')).toBeGreaterThan(40000);
+    expect(farm).toBeGreaterThan(66000);
+    expect(farm).toBeLessThan(84000);
+    expect(value('Planet', 'Earth-like')).toBeGreaterThan(60000);
     const metal = value('Planet', 'Metal World');
-    expect(metal).toBeGreaterThan(10000);
+    expect(metal).toBeGreaterThan(15000);
     expect(metal).toBeLessThan(farm / 2);
-    expect(value('Space Station', 'Trading Post')).toBe(5500);
-    expect(value('Space Station', 'Battle Station')).toBe(4000);
-    expect(value('Asteroid', 'Ice')).toBe(1500);
-    expect(value('Space Station', 'Abandoned Station')).toBe(1000);
+    expect(value('Space Station', 'Trading Post')).toBe(8250);
+    expect(value('Space Station', 'Battle Station')).toBe(6000);
+    expect(value('Asteroid', 'Ice')).toBe(2250);
+    expect(value('Space Station', 'Abandoned Station')).toBe(1500);
   });
 
   test('values follow galaxy prices (D-162)', () => {
@@ -91,7 +91,7 @@ describe('world values (M3.1, D-157 to D-163)', () => {
     world.population.current *= 2;
     expect(appraiseWorld(world, content)).toBeGreaterThan(usual);
     world.population.current = 0;
-    expect(appraiseWorld(world, content)).toBe(18000);
+    expect(appraiseWorld(world, content)).toBe(27000);
   });
 
   test('the percentage is tuning, and bad values fall back to the defaults', () => {
@@ -135,7 +135,7 @@ describe('world values in a game', () => {
     const game = createTestGame();
     const home = game.findStellarObject(game.getPlayer().corporation.getHomeWorldId());
     const start = home.value;
-    expect(start).toBeGreaterThan(40000);
+    expect(start).toBeGreaterThan(60000);
 
     jest.spyOn(game.getPriceIndex(), 'getLevel').mockImplementation(good => (good === 'bread' ? 0.6 : 1));
     game.advanceTicks(60, 'wait');

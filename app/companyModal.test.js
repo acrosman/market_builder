@@ -30,7 +30,7 @@ describe('companyModal', () => {
       outstandingDebt: 40000,
       credit: {
         debt: 40000, collateral: 240000, limit: 120000, limitShare: 0.5, available: 80000, rating: 'AA',
-        weeklyRate: 0.015, weeklyInterest: 600
+        weeklyRate: 0.0152, weeklyInterest: 608, owedShare: 1 / 6, lentShare: 0.12
       },
       solvency: { debt: 40000, value: 250000, share: 0.16, maxShare: 0.75, inTrouble: false, warnings: 0, warningWeeks: 2, weeksLeft: 3 },
       ships: ['Freighter'],
@@ -464,10 +464,25 @@ describe('companyModal', () => {
         expect(text('company-credit-limit')).toBe('120,000');
         expect(text('company-credit-available')).toBe('80,000');
         expect(text('company-credit-rating')).toBe('AA');
-        expect(text('company-interest-rate')).toBe('1.50%');
-        expect(text('company-weekly-interest')).toBe('600');
+        expect(text('company-interest-rate')).toBe('1.5%');
+        expect(text('company-weekly-interest')).toBe('608');
+        expect(text('company-rate-reason'))
+          .toBe('1.5% a week: you owe 17% of your worlds, buildings and stock, and the bank has lent 12% of its money.');
         expect(text('company-credit-help')).toContain('up to 50% of the value of your worlds');
         expect(messages.missingKeys).toEqual([]);
+      });
+
+      test('says why the rate is what it is only while something is owed (M3.4)', async () => {
+        const reason = () => document.getElementById('company-rate-reason');
+        const { credit } = createCompanyState();
+        mockCompanyApi(createCompanyState({ credit: { ...credit, debt: 0, owedShare: 0 } }));
+        await companyModal.openCompanyManagementModal('Trade Guild');
+        expect(reason().classList.contains('hidden')).toBe(true);
+
+        mockCompanyApi(createCompanyState({ credit: { ...credit, owedShare: null } }));
+        await companyModal.openCompanyManagementModal('Trade Guild');
+        expect(reason().classList.contains('hidden')).toBe(false);
+        expect(reason().textContent).toContain('you owe >100% of');
       });
 
       test('shows how much of what it owns the company owes, and the bank\'s warning only while one stands (M3.2)', async () => {
