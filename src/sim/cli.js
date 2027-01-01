@@ -29,6 +29,7 @@ const USAGE = `Usage: npm run simulate -- [options]
                        "limit" for all the bank will lend
   --debt-share F       start the company owing this fraction of everything it owns, already spent (0.7; M3.4)
   --others-owe F       start with this fraction of the bank's money lent to another company (0.4; M3.4)
+  --rivals N           play alongside this many rival companies (M4.1)
   --buy Class          the company buys an unowned world of this class, at its price, on the first day its cash and
                        credit cover that and every --build @Class, which wait for it (M3.1)
   --repay              the company pays its loan down every day from cash beyond twice its Factories' reserve (M3.4)
@@ -36,7 +37,7 @@ const USAGE = `Usage: npm run simulate -- [options]
   --set block.key=V    override a game_internals.json value (V read as JSON, else text); repeat for more
   --chains             run the chain matrix instead of one scenario (M2.7): each chain's cost, gain and payback
                        against building nothing; can't be combined with --world, --build, --hold, --mothball,
-                       --borrow, --buy, --repay, --weekly, --debt-share or --others-owe
+                       --borrow, --buy, --repay, --weekly, --debt-share, --others-owe or --rivals
   --chain name         run only this chain of the matrix; repeat for more (implies --chains)
   --credit             run the credit cases instead (M3.4): one short game for each thing the bank can do, and whether it did
                        what it should; takes only --seed, --galaxy and --set
@@ -192,6 +193,7 @@ function parseCommandLine(argv) {
       weekly: { type: 'boolean' },
       'debt-share': { type: 'string' },
       'others-owe': { type: 'string' },
+      rivals: { type: 'string' },
       credit: { type: 'boolean' },
       'credit-case': { type: 'string', multiple: true },
       set: { type: 'string', multiple: true },
@@ -208,6 +210,7 @@ function parseCommandLine(argv) {
   const galaxy = parseGalaxy(values.galaxy);
   const borrow = values.borrow === 'limit' ? 'limit' : parseWhole(values.borrow, 'borrow');
   const debtShare = parseFraction(values['debt-share'], 'debt-share');
+  const rivals = parseWhole(values.rivals, 'rivals');
   const othersOwe = parseFraction(values['others-owe'], 'others-owe');
   if (days !== undefined) options.days = days;
   if (seed !== undefined) options.seed = seed;
@@ -218,6 +221,7 @@ function parseCommandLine(argv) {
   if (values.weekly) options.weekly = true;
   if (debtShare !== undefined) options.debtShare = debtShare;
   if (othersOwe !== undefined) options.othersOwe = othersOwe;
+  if (rivals !== undefined) options.rivals = rivals;
   options.worlds = values.world || [];
   options.builds = (values.build || []).map(parseBuild);
   options.holds = (values.hold || []).map(parseHold);
@@ -225,8 +229,8 @@ function parseCommandLine(argv) {
   options.overrides = Object.fromEntries((values.set || []).map(parseOverride));
   const matrix = values.chains || values.chain ? (values.chain || []) : null;
   if (matrix && (values.world || values.build || values.hold || values.mothball || values.borrow || values.buy || values.repay ||
-    values.weekly || values['debt-share'] || values['others-owe'])) {
-    throw new Error('--chains sets its own worlds and buildings; leave out --world, --build, --hold, --mothball, --borrow, --buy, --repay, --weekly, --debt-share and --others-owe');
+    values.weekly || values['debt-share'] || values['others-owe'] || values.rivals)) {
+    throw new Error('--chains sets its own worlds and buildings; leave out --world, --build, --hold, --mothball, --borrow, --buy, --repay, --weekly, --debt-share, --others-owe and --rivals');
   }
   const credit = values.credit || values['credit-case'] ? (values['credit-case'] || []) : null;
   const allowed = ['credit', 'credit-case', 'seed', 'galaxy', 'set', 'json', 'help'];

@@ -99,6 +99,7 @@ describe('new_game.js (integration)', () => {
           <input type="text" name="systemCount" value="10" />
           <input type="text" name="connectionCount" value="2" />
           <input type="text" name="stellarObjectCount" value="3" />
+          <input type="number" name="rivalCount" max="6" value="1" />
           <button id="generate-btn" type="submit" data-message="new_game.generate"></button>
         </form>
         <button id="close-btn" data-message="new_game.close"></button>
@@ -109,7 +110,7 @@ describe('new_game.js (integration)', () => {
     `;
 
     registeredCallbacks = {};
-    galaxyDefaults = { systemCount: 30, connectionCount: 75, stellarObjectCount: 60 };
+    galaxyDefaults = { systemCount: 30, connectionCount: 75, stellarObjectCount: 60, rivalCount: 3, maxRivalCount: 5 };
     messages = createMessageResolver();
     window.api = {
       send: jest.fn(),
@@ -146,6 +147,8 @@ describe('new_game.js (integration)', () => {
     expect(form.querySelector('[name="systemCount"]').value).toBe('30');
     expect(form.querySelector('[name="connectionCount"]').value).toBe('75');
     expect(form.querySelector('[name="stellarObjectCount"]').value).toBe('60');
+    expect(form.querySelector('[name="rivalCount"]').value).toBe('3');
+    expect(form.querySelector('[name="rivalCount"]').max).toBe('5');
   });
 
   test('keeps the markup values when the defaults cannot be read', async () => {
@@ -169,7 +172,8 @@ describe('new_game.js (integration)', () => {
     expect(window.api.send).toHaveBeenCalledWith('create-universe', {
       systemCount: 30,
       connectionCount: 75,
-      stellarObjectCount: 60
+      stellarObjectCount: 60,
+      rivalCount: 3
     });
   });
 

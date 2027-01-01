@@ -71,13 +71,18 @@ function findHomeWorld(universe, startingSystemId = 1) {
  * buildings. The home world's system is marked explored so the player can find it on the map.
  * @param {Object} game - The game being set up; its universe ownership must already be initialized.
  * @param {Object} corporation - The new company.
+ * @param {Object} [options={}] - For rivals, which start the same way (M4.1, D-184).
+ * @param {number} [options.cash] - Company cash instead of the tuning's.
+ * @param {boolean} [options.explore=true] - Whether the home system is marked explored for the player.
  * @returns {{homeWorld: Object|null, buildings: string[], companyCash: number}} What was handed out. When
  *   the galaxy has no suitable world, `homeWorld` is null and only the cash is given.
  * @example
  * const { homeWorld } = applyStartingPackage(game, playerCorporation);
  */
-function applyStartingPackage(game, corporation) {
-  const { companyCash, homeWorldBuildings } = getStartTuning(game.getInternals());
+function applyStartingPackage(game, corporation, { cash, explore = true } = {}) {
+  const tuning = getStartTuning(game.getInternals());
+  const companyCash = cash ?? tuning.companyCash;
+  const { homeWorldBuildings } = tuning;
   if (companyCash > 0) {
     game.getMoney().endow(corporation, companyCash, REASONS.OPENING_BALANCE);
   }
@@ -101,7 +106,7 @@ function applyStartingPackage(game, corporation) {
     return granted;
   });
 
-  game.addExploredSystem(homeWorld.location);
+  if (explore) game.addExploredSystem(homeWorld.location);
   return { homeWorld, buildings, companyCash };
 }
 

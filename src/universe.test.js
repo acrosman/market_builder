@@ -778,4 +778,12 @@ describe('getUniqueName', () => {
       );
     });
   });
+
+  test('guarantees a Farm World outside System 1 for every company, keeping the type mix exact (M4.1)', () => {
+    const universe = createUniverse(10, 15, 40, undefined, { farmWorlds: 7 });
+    const farmWorlds = universe.stellarObjects.filter(obj => obj.className === 'Farm World' && obj.location !== 1);
+    expect(farmWorlds.length).toBeGreaterThanOrEqual(7);
+    expect(universe.stellarObjects).toHaveLength(40);
+    expect(universe.getStellarObjectTypeTotals().Planet).toBe(20);
+  });
 });

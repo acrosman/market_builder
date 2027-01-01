@@ -5,6 +5,7 @@ Within that pattern the files are as follows:
 - **game_settings.json** - Core config (starting ship, credits, data directory path)
 - **game_messages.json** - Localized text with token replacement (e.g., `{playerName}`, `{systemName}`)
   - Load with: `addMessage('messages:game_start')` (group) or `addMessage('message:navigation.jump_success', { systemName })`
+- **corporation_names.json** - Rival company names (M4.1): `{ prefixes, suffixes }`, one of each put together
 - **ships.json**, **goods.json**, **buildings.json**, **stellarObjects.json** - Game content definitions
 - **recipes.json** - What a building turns into what (M2.1): keyed by recipe id, `{ label, building, category,
   inputs, outputs }`; outputs may be several goods. A Factory runs one, set as its `product` (M2.3); the

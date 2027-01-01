@@ -1,5 +1,6 @@
 const { createUniverse } = require('./universe');
 const { getGalaxyTuning, normalizeGalaxyParams } = require('./galaxy');
+const { getRivalTuning, normalizeRivalCount } = require('./rivals/tuning');
 const { Game } = require('./game');
 const { Corporation } = require('./corporation');
 const { loadInternals } = require('./internals');
@@ -49,6 +50,7 @@ function registerIpcHandlers(dependencies) {
   const logger = createLogger('main');
   const baseDir = path.join(__dirname, '..');
   let currentUniverse = null;
+  let currentRivalCount = 0; // Chosen with the universe, which has a home world for each rival (M4.1)
 
   /**
    * Build a graph-only universe response for renderer map previews.
@@ -160,18 +162,22 @@ function registerIpcHandlers(dependencies) {
   // IPC: Return the galaxy defaults the new game form starts with.
   ipcMain.handle('get-galaxy-defaults', () => {
     const { systemCount, connectionCount, stellarObjectCount } = getGalaxyTuning(loadInternals());
-    return { systemCount, connectionCount, stellarObjectCount };
+    const { count, maxCount } = getRivalTuning(loadInternals());
+    return { systemCount, connectionCount, stellarObjectCount, rivalCount: count, maxRivalCount: maxCount };
   });
 
   // IPC: Create a universe from setup inputs and return preview data.
   ipcMain.on('create-universe', (event, params) => {
-    const tuning = getGalaxyTuning(loadInternals());
-    const counts = normalizeGalaxyParams(params || {}, tuning, getRequiredObjectCount());
+    const internals = loadInternals();
+    const tuning = getGalaxyTuning(internals);
+    currentRivalCount = normalizeRivalCount(params?.rivalCount, internals);
+    const counts = normalizeGalaxyParams(params || {}, tuning, getRequiredObjectCount(), 1 + currentRivalCount);
     currentUniverse = createUniverse(
       counts.systemCount,
       counts.connectionCount,
       counts.stellarObjectCount,
-      tuning.typeWeights
+      tuning.typeWeights,
+      { farmWorlds: 1 + currentRivalCount }
     );
 
     const setupWindow = getGameSetupWindow();
@@ -212,7 +218,7 @@ function registerIpcHandlers(dependencies) {
     newGame.initializeGame({
       ...playerData,
       corporation: { ...playerData.corporation, name: nameCheck.name }
-    });
+    }, { rivals: currentRivalCount });
     setCurrentGame(newGame);
 
     const setupWindow = getGameSetupWindow();

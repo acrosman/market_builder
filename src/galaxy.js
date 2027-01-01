@@ -86,16 +86,17 @@ function maxConnections(systemCount) {
  * take the tuning defaults; the rest are rounded down and clamped:
  * - systems: 2 or more, so the home world can sit outside System 1
  * - connections: at least enough to join every system, at most one per pair (more used to loop forever)
- * - objects: enough for System 1's required objects plus the home Farm World
+ * - objects: enough for System 1's required objects plus a home Farm World for each company
  * @param {Object} [params={}] - `{ systemCount, connectionCount, stellarObjectCount }` from the renderer.
  * @param {Object} [tuning=DEFAULT_GALAXY_TUNING] - Galaxy tuning from `getGalaxyTuning()`.
  * @param {number} [requiredObjectCount=0] - Objects placed in System 1 by `game_settings.json`.
+ * @param {number} [homeWorldCount=1] - Farm Worlds needed for companies to start on: the player's and the rivals' (M4.1).
  * @returns {{systemCount: number, connectionCount: number, stellarObjectCount: number}} Safe counts.
  * @example
  * normalizeGalaxyParams({ systemCount: 5, connectionCount: 500, stellarObjectCount: 1 }, tuning, 2);
  * // { systemCount: 5, connectionCount: 10, stellarObjectCount: 3 }
  */
-function normalizeGalaxyParams(params = {}, tuning = DEFAULT_GALAXY_TUNING, requiredObjectCount = 0) {
+function normalizeGalaxyParams(params = {}, tuning = DEFAULT_GALAXY_TUNING, requiredObjectCount = 0, homeWorldCount = 1) {
   const toCount = (value, fallback) => {
     if (value === null || value === undefined || value === '') return fallback;
     const number = Number(value);
@@ -109,7 +110,7 @@ function normalizeGalaxyParams(params = {}, tuning = DEFAULT_GALAXY_TUNING, requ
     systemCount - 1,
     maxConnections(systemCount)
   );
-  const minObjects = requiredObjectCount + 1;
+  const minObjects = requiredObjectCount + homeWorldCount;
   const stellarObjectCount = clamp(
     toCount(params.stellarObjectCount, tuning.stellarObjectCount),
     minObjects,

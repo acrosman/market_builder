@@ -44,6 +44,19 @@ describe('balance harness (M1.6)', () => {
     expect(formatReport(result)).toContain('The bank and companies that owe too much (M3.2)');
   });
 
+  test('rivals play alongside, every check passes, and the report lists them (M4.1)', () => {
+    const result = runSimulation({ days: 21, rivals: 2, galaxy: { systemCount: 8, connectionCount: 12, stellarObjectCount: 16 } });
+    expect(result.failures).toEqual([]);
+    expect(result.summary.rivals).toHaveLength(3);
+    const [own, ...rivals] = result.summary.rivals;
+    expect(own.company).toBe('Harness Holdings');
+    rivals.forEach(({ buildings, explored }) => {
+      expect(buildings).toBeGreaterThan(1);
+      expect(explored).toBeGreaterThan(1);
+    });
+    expect(formatReport(result)).toContain('Companies with rivals, at the end (M4.1)');
+  });
+
   test('the same seed gives the same run on a generated galaxy, and another seed a different galaxy', () => {
     const first = runSimulation({ days: 3, seed: 7 });
     const again = runSimulation({ days: 3, seed: 7 });

@@ -32,6 +32,7 @@ The backend game logic runs in Electron's main process. Module-level detail for 
 - **player.js** - `Player` (extends `Trader`): docking and landing state, ship energy, statistics
 - **npc.js** - `NPC` (extends `Trader`): AI traders
 - **corporation.js** - `Corporation`: owned worlds, ships and goods, and their value
+- **rivals/** - Rival companies: how they start, fly and act, and the strategies they play by
 
 **Worlds and economy**
 
@@ -448,6 +449,9 @@ day, what the market covered and what went short.
 - You start in System 1 with 1,000 credits of your own. You've inherited control of a company with 10,000
   credits and a home Farm World elsewhere in the galaxy, with a Farm already built. The opening messages say
   where it is, and its system is already on your map.
+- Rival companies start alongside you, 3 unless you choose another number from 0 to 6. Each has the same start as
+  you: a Farm World with a Farm, the same money, and a ship that flies at your speed. They build, borrow and buy
+  worlds by your rules, know only the systems they have visited, and what they make lowers its price for everyone.
 - Company names must be unique and can't be "Independent", the name unowned worlds go by.
 
 These numbers live in `data/game_internals.json`; see [Tuning the Game](docs/TUNING.md).

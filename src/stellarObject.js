@@ -1,7 +1,7 @@
 const { loadContent } = require('./contentCache');
 const { toPlainData, restoreFields } = require('./serialization');
 const { SET_BALANCE } = require('./economy/balance');
-const { NOTICE_TYPES } = require('./time/clock');
+const { NOTICE_TYPES } = require('./time/notices');
 const { resolveProduct } = require('./economy/production');
 const { runWorldDay } = require('./economy/worldDay');
 const { loadInternals } = require('./internals');
@@ -398,6 +398,7 @@ class StellarObject {
         objectId: this.id,
         objectName: this.name,
         systemId: this.location,
+        owner: this.owner,
         buildingType: finished.type,
         buildingLabel: finished.label || finished.type
       });

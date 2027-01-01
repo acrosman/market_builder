@@ -29,12 +29,15 @@ async function initializeNewGameForm() {
   try {
     const defaults = await window.api.invoke('get-galaxy-defaults');
     const form = document.getElementById('new-game-form');
-    ['systemCount', 'connectionCount', 'stellarObjectCount'].forEach(name => {
+    ['systemCount', 'connectionCount', 'stellarObjectCount', 'rivalCount'].forEach(name => {
       const input = form.querySelector(`[name="${name}"]`);
       if (input && Number.isInteger(defaults?.[name])) {
         input.value = String(defaults[name]);
       }
     });
+    if (Number.isInteger(defaults?.maxRivalCount)) {
+      form.querySelector('[name="rivalCount"]')?.setAttribute('max', String(defaults.maxRivalCount));
+    }
   } catch (error) {
     reportError('Error loading galaxy defaults:', error);
   }
@@ -66,6 +69,7 @@ document.getElementById('new-game-form').addEventListener('submit', (e) => {
   data.systemCount = parseInt(data.systemCount, 10);
   data.connectionCount = parseInt(data.connectionCount, 10);
   data.stellarObjectCount = parseInt(data.stellarObjectCount, 10);
+  data.rivalCount = parseInt(data.rivalCount, 10);
 
   // Send data to main process to create the universe
   window.api.send('create-universe', data);

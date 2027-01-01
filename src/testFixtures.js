@@ -116,6 +116,28 @@ function createTestGame(internalsOverrides = {}) {
 }
 
 /**
+ * A started game with one rival (M4.1), on `createTestUniverse()` plus a Farm World (object 4) in System 2, which the player's
+ * company gets or the rival does, and an Earth-like world (object 5) in System 3 for sale.
+ * @param {Object} [internalsOverrides={}] - As for `createTestGame()`.
+ * @returns {Game} The initialized game.
+ * @example
+ * const [rival] = getRivalState(createRivalGame()).rivals;
+ */
+function createRivalGame(internalsOverrides = {}) {
+  const { Game } = require('./game');
+  const { loadInternals } = require('./internals');
+  const planets = loadContent('stellarObjects', TEST_DATA_DIRECTORY).Planet;
+  const universe = createTestUniverse();
+  universe.stellarObjects.push(
+    new StellarObject(4, 'Planet', 'Farm World', 2, planets, 'Orchard', TEST_DATA_DIRECTORY),
+    new StellarObject(5, 'Planet', 'Earth-like', 3, planets, 'Haven', TEST_DATA_DIRECTORY)
+  );
+  const game = new Game(universe, createTestSettings(), { ...loadInternals(), ...internalsOverrides });
+  game.initializeGame(createTestPlayerData(), { rivals: 1 });
+  return game;
+}
+
+/**
  * Put a game's player on a world of `createTestUniverse()`, landed (or docked at a station), in its system.
  * @param {Game} game - A game on the test universe.
  * @param {number} [worldId=3] - Stellar object id; the company's Farm World by default.
@@ -231,6 +253,7 @@ module.exports = {
   setMarketStock,
   giveCredits,
   createTestGame,
+  createRivalGame,
   createTestPlayerData,
   createTestRecipeContent,
   createTestSettings,

@@ -9,6 +9,7 @@
  * - money by kind of holder (player, companies, worlds, bank, galaxy): start, end, low and high
  * - credit: what each company owes at the end and the interest it paid (M1.9)
  * - solvency: overdrafts covered, warnings, seizures and dissolutions, with their day (M3.2)
+ * - rivals: every company's worlds, buildings and worth at the end, and when it bought worlds (M4.1)
  * - the money supply: growth paid and held back by caps, recirculation paid and collected
  */
 
@@ -19,6 +20,8 @@ const { storageCapacity, stockMass } = require('../economy/companyStock');
 const { describeCredit } = require('../bank');
 const { describeBankEvent } = require('../../shared/messageUtils');
 const { describeSolvency } = require('../solvency');
+const { companyFigures } = require('../economy/companyReports');
+const { getRivalState } = require('../rivals/state');
 
 /** Days at the end of a run averaged for each building's late daily net, once prices have settled. */
 const LATE_WINDOW_DAYS = 30;
@@ -108,6 +111,7 @@ function createTracker(scenario) {
   const supply = { growth: 0, capped: 0, recirculationPaid: 0, recirculationCollected: 0, endowedAtStart: 0 };
   const interestPaid = new Map();
   const solvency = [];
+  const worldsBought = new Map(); // Days each rival bought a world on, by company (M4.1)
   const creditWeeks = [];
   let weekInterest = 0;
   supply.endowedAtStart = game.getMoney().getTotalEndowed();
@@ -186,6 +190,9 @@ function createTracker(scenario) {
     }
     recordCredit(report);
     solvency.push(...(report.solvency || []).map((event) => ({ day: report.day, ...event })));
+    for (const { type, companyName } of report.rivals || []) {
+      if (type === 'bought') worldsBought.set(companyName, [...(worldsBought.get(companyName) || []), report.day]);
+    }
     for (const goodName of goods) {
       prices[goodName].home = extendRange(prices[goodName].home, buyPrice(homeWorld, goodName, game));
     }
@@ -257,6 +264,24 @@ function createTracker(scenario) {
     });
 
   /**
+   * Every company at the end of a run with rivals, the harness's own first (M4.1).
+   * @returns {Object[]} `{ company, worlds, buildings, netWorth, cash, debt, explored, boughtOnDays }`; empty without rivals.
+   */
+  const rivalsAtEnd = () => {
+    const known = new Map(getRivalState(game).rivals.map(rival => [rival.companyName, rival.exploredSystems.length]));
+    if (known.size === 0) return [];
+    return game.getCorporations().map(company => ({
+      company: company.name,
+      worlds: company.stellarObjects.length,
+      buildings: company.stellarObjects.reduce((sum, id) => sum + (game.findStellarObject(id)?.buildings.total() || 0), 0),
+      ...companyFigures(game, company),
+      debt: company.getOutstandingDebt(),
+      explored: known.get(company.name) ?? game.getExploredSystems().length,
+      boughtOnDays: worldsBought.get(company.name) || []
+    }));
+  };
+
+  /**
    * The run's summary.
    * @returns {Object} `{ days, buildings, worlds, prices, priceIndex, money, supply, stock, credit, creditWeeks, solvency }`, with `priceIndex` the
    *   galaxy price level range of each good that moved (M2.5), `stock` each company's
@@ -319,7 +344,8 @@ function createTracker(scenario) {
       stock: stockAtEnd(),
       credit: creditAtEnd(),
       creditWeeks,
-      solvency
+      solvency,
+      rivals: rivalsAtEnd()
     };
   };
 

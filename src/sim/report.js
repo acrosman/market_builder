@@ -68,6 +68,7 @@ function describeOptions(options) {
     ...(options.borrow ? [`borrow ${options.borrow}`] : []),
     ...(options.debtShare ? [`debt share ${options.debtShare}`] : []),
     ...(options.othersOwe ? [`others owe ${options.othersOwe}`] : []),
+    ...(options.rivals ? [`${options.rivals} rivals`] : []),
     ...(options.buy ? [`buy ${options.buy}`] : []),
     ...(options.repay ? ['repays from spare cash'] : []),
     `overrides ${overrides.length > 0 ? overrides.join(', ') : 'none'}`
@@ -167,6 +168,14 @@ function formatReport(result) {
   if (result.options.weekly) {
     lines.push('', 'The company and the bank, week by week (M3.4)', ...formatCreditWeeks(summary.creditWeeks));
   }
+  const rivalRows = (summary.rivals || []).map(row => [row.company, row.worlds, row.buildings, row.netWorth, row.cash, row.debt,
+    row.explored, row.boughtOnDays.join(', ') || '-']);
+  if (rivalRows.length > 0) {
+    lines.push('', 'Companies with rivals, at the end (M4.1)');
+    lines.push(...table(['company', 'worlds', 'buildings', 'net worth', 'cash', 'debt', 'systems known', 'bought worlds on days'], rivalRows)
+      .map(line => `  ${line}`));
+  }
+
   const solvencyRows = (summary.solvency || []).map((event) => [event.day, event.companyName, event.type,
     event.worldName || '-', event.amount ?? event.credited ?? event.writtenOff ?? '-', event.surplus ?? '-', event.debt ?? '-']);
   if (solvencyRows.length > 0) {
