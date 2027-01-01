@@ -49,7 +49,7 @@ All interface code lives in this directory tree.
     imported cost, the total, who pays). Confirm invokes `construct-building` with that total as `agreedTotal`; when
     the price has risen the window shows the new quote and waits for another Confirm. Cancel reopens the build menu
   - **Worlds tab (M1.8, D-138):** the company window lists its worlds (`get-company-worlds`,
-    `templates/company-world.html`) with their distance. View only: don't add actions on a world the player isn't at
+    `templates/company-world.html`) with their distance, the home world flagged as on the Dashboard. View only: don't add actions on a world the player isn't at
     (D-136). It took the place of the Trade Routes placeholder; P1 marks routes on these worlds
   - **Recipes (M2.3):** a Factory's `products` are its recipes, each with a `recipe` description (`inputs`,
     `outputs`, `runsPerDay`). `isRecipePicker()` spots them; the pickers are relabelled Recipe and

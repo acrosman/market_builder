@@ -17,7 +17,7 @@
   "ui": {
     "welcome": "Welcome to Universe Market Builder!",
     "help_prompt": "Type a command and press Enter to interact with the game.",
-    "home_world": "{corporationName}'s home world is {objectName} in {systemName}, where the company has a Farm. Jump there to see it.",
+    "home_world": "{corporationName}'s home world is {objectName} in {systemName}. Jump there to see it.",
     "object_properties_error": "Unable to display this object's properties.",
     "location_status_fallback": "System: {systemName}",
     "ship_status_fallback": "Ship: {shipType}",
@@ -476,6 +476,7 @@
     "action_error": "Unable to update company stock"
   },
   "company_management": {
+    "home_world": "Home world",
     "modal_title": "Company Management",
     "tabs": {
       "dashboard": "Dashboard",
@@ -634,7 +635,6 @@
     "worlds_none": "This company owns no worlds.",
     "load_error": "The dashboard could not be loaded.",
     "world_name": "{name} ({systemName})",
-    "home_world": "Home world",
     "world_net": "Net a day: {net} cr",
     "care": {
       "grace": "Buildings running: {running} of {required} needed. It starts to lose value in {daysLeft} days.",

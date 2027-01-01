@@ -89,8 +89,9 @@
           const wrapper = document.createElement('div');
           wrapper.innerHTML = template;
           const item = wrapper.firstElementChild;
-          item.querySelector('.company-world-name').textContent =
+          item.querySelector('.company-world-title').textContent =
             await _ctx.resolveMessageText('company_management.worlds.name', world);
+          item.querySelector('.home-world-flag').classList.toggle('hidden', !world.isHome);
           item.querySelector('.company-world-details').textContent =
             await _ctx.resolveMessageText('company_management.worlds.details', {
               systemName: world.systemName,
@@ -100,6 +101,7 @@
           const distanceKey = { null: 'unreachable', 0: 'here' }[world.distanceTicks] || 'distance';
           item.querySelector('.company-world-distance').textContent =
             await _ctx.resolveMessageText(`company_management.worlds.${distanceKey}`, { ticks: world.distanceTicks });
+          await window.gameHelpers.applyMessageLabels(item, _ctx.resolveMessageText);
           worldsList.appendChild(item);
         }
       }
