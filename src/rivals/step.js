@@ -12,7 +12,7 @@ const MAX_LEGS = 50;
 
 /**
  * One rival's day.
- * @param {Object} view - `{ game, rival, company, random }`.
+ * @param {Object} view - `{ game, rival, company, random, mayPlan }`, see `strategies/index.js`.
  * @param {number} ticks - Ticks in the day.
  * @returns {Object[]} Events.
  * @example
@@ -44,6 +44,9 @@ function runRivalDay(view, ticks) {
       break;
     }
     budget -= leg.ticks;
+    if (leg.type === 'takeoff' && strategy.depart) {
+      events.push(...strategy.depart(view, game.findStellarObject(rival.at)));
+    }
     takeLeg(rival, leg);
   }
   return events;
@@ -53,20 +56,23 @@ function runRivalDay(view, ticks) {
  * Move and act every rival. One whose company has been dissolved leaves the game.
  * @param {Object} context - Daily cycle context.
  * @param {Object} context.game - The game.
+ * @param {number} context.day - The day that just ended.
  * @param {Object} context.report - The day's report, added to: `rivals`.
  * @returns {void}
  * @example
  * runRivalsStep({ game, day: 3, report });
  */
-function runRivalsStep({ game, report }) {
+function runRivalsStep({ game, day, report }) {
   const state = getRivalState(game);
   const { ticksPerDay } = getCalendarTuning(game.getInternals());
   state.rivals = state.rivals.filter(rival => game.findCorporation(rival.companyName));
-  report.rivals = state.rivals.flatMap(rival => runRivalDay({
+  const turn = day % Math.max(1, state.rivals.length); // Estimates are slow, so one rival a day makes them
+  report.rivals = state.rivals.flatMap((rival, index) => runRivalDay({
     game,
     rival,
     company: game.findCorporation(rival.companyName),
-    random: state.random.stream('decisions')
+    random: state.random.stream('decisions'),
+    mayPlan: index === turn
   }, ticksPerDay));
 }
 

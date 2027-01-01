@@ -17,7 +17,7 @@ const { Game } = require('../game');
 const { createUniverse } = require('../universe');
 const { getGalaxyTuning, normalizeGalaxyParams } = require('../galaxy');
 const { loadInternals } = require('../internals');
-const { loadContent } = require('../contentCache');
+const { loadContent, deepFreeze } = require('../contentCache');
 const { constructBuilding, getBuildOptions } = require('../construction');
 const { createConstructionPayment } = require('../economy/companyFinance');
 const bank = require('../bank');
@@ -264,7 +264,7 @@ function createScenario({ galaxy = 'default', overrides = {}, worlds = [], build
     throw new Error(`${buy} can't be both granted and bought: builds couldn't tell the two apart`);
   }
   const waiting = builds.filter(({ world }) => buy && world === buy);
-  const internals = applyOverrides(loadInternals(), overrides);
+  const internals = deepFreeze(applyOverrides(loadInternals(), overrides)); // Frozen, as the game's own is
   const settings = loadContent('game_settings', SETTINGS_DIRECTORY);
   const universe = buildUniverse(galaxy, internals, settings, rivals);
   const game = new Game(universe, structuredClone(settings), internals);

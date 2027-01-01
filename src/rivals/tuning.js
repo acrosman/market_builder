@@ -8,28 +8,46 @@ const DEFAULT_RIVAL_TUNING = Object.freeze({
   count: 3,
   maxCount: 6,
   cashBuffer: Object.freeze([1500, 3000]),
-  maxDebtShare: Object.freeze([0.25, 0.4])
+  maxDebtShare: Object.freeze([0.25, 0.4]),
+  maxPaybackDays: Object.freeze([50, 100]),
+  taste: Object.freeze([0.7, 1.3]),
+  lowestLevel: 0.85,
+  plansCompared: 3,
+  planDays: 28,
+  tradeMargin: 0.15,
+  tradeWalletShare: 0.25
 });
 
 /**
  * Read the rival tuning, falling back to the defaults key by key.
  * @param {Object} [internals={}] - Parsed `game_internals.json`.
- * @returns {{count: number, maxCount: number, cashBuffer: number[], maxDebtShare: number[]}} Tuning. `cashBuffer` and
- *   `maxDebtShare` are `[lowest, highest]`: each rival draws its own value between them.
+ * @returns {{count: number, maxCount: number, cashBuffer: number[], maxDebtShare: number[], maxPaybackDays: number[],
+ *   taste: number[], lowestLevel: number, plansCompared: number, planDays: number, tradeMargin: number, tradeWalletShare: number}} Tuning. The
+ *   lists are `[lowest, highest]`: each rival draws its own value between them.
  * @example
  * getRivalTuning(game.getInternals()).count; // 3
  */
 function getRivalTuning(internals = {}) {
   const block = internals?.rivals || {};
+  const pick = (key, valid) => (valid(block[key]) ? block[key] : DEFAULT_RIVAL_TUNING[key]);
   const isCount = value => Number.isInteger(value) && value >= 0;
-  const isRange = (value, top) => Array.isArray(value) && value.length === 2 &&
+  const isPositiveCount = value => isCount(value) && value > 0;
+  const isShare = value => Number.isFinite(value) && value >= 0 && value <= 1;
+  const isRange = top => value => Array.isArray(value) && value.length === 2 &&
     value.every(part => Number.isFinite(part) && part >= 0 && part <= top) && value[0] <= value[1];
-  const maxCount = isCount(block.maxCount) ? block.maxCount : DEFAULT_RIVAL_TUNING.maxCount;
+  const maxCount = pick('maxCount', isCount);
   return {
-    count: Math.min(isCount(block.count) ? block.count : DEFAULT_RIVAL_TUNING.count, maxCount),
+    count: Math.min(pick('count', isCount), maxCount),
     maxCount,
-    cashBuffer: [...(isRange(block.cashBuffer, Number.MAX_SAFE_INTEGER) ? block.cashBuffer : DEFAULT_RIVAL_TUNING.cashBuffer)],
-    maxDebtShare: [...(isRange(block.maxDebtShare, 1) ? block.maxDebtShare : DEFAULT_RIVAL_TUNING.maxDebtShare)]
+    cashBuffer: [...pick('cashBuffer', isRange(Number.MAX_SAFE_INTEGER))],
+    maxDebtShare: [...pick('maxDebtShare', isRange(1))],
+    maxPaybackDays: [...pick('maxPaybackDays', isRange(Number.MAX_SAFE_INTEGER))],
+    taste: [...pick('taste', isRange(10))],
+    lowestLevel: pick('lowestLevel', isShare),
+    plansCompared: pick('plansCompared', isPositiveCount),
+    planDays: pick('planDays', isPositiveCount),
+    tradeMargin: pick('tradeMargin', value => Number.isFinite(value) && value >= 0),
+    tradeWalletShare: pick('tradeWalletShare', isShare)
   };
 }
 

@@ -2,11 +2,12 @@ const { getRivalState, createRivals } = require('./state');
 const { runRivalsStep, runRivalDay } = require('./step');
 const { STRATEGIES, DEFAULT_STRATEGY } = require('./strategies');
 const actions = require('./actions');
+const bank = require('../bank');
 const { Rival } = require('./rival');
 const { getSaveData, loadGame } = require('../persistence');
 const { transferWorld } = require('../ownership');
 const { askingPrice } = require('../acquisition');
-const { createRivalGame, createTestGame, giveCredits } = require('../testFixtures');
+const { createRivalGame, createTestGame, giveCredits, setMarketStock } = require('../testFixtures');
 
 describe('rivals (M4.1)', () => {
   let game;
@@ -20,7 +21,7 @@ describe('rivals (M4.1)', () => {
     [rival] = getRivalState(game).rivals;
     company = game.findCorporation(rival.companyName);
     home = game.findStellarObject(company.getHomeWorldId());
-    view = { game, rival, company, random: getRivalState(game).random.stream('decisions') };
+    view = { game, rival, company, random: getRivalState(game).random.stream('decisions'), mayPlan: true };
   });
 
   /** Put the rival's ship at a world. */
@@ -105,33 +106,97 @@ describe('rivals (M4.1)', () => {
   describe('the chain builder', () => {
     const strategy = STRATEGIES.chain_builder;
 
-    test('goes home first and builds there, keeping its buffer and its debt limit', () => {
+    /** Make the rival's plans for every world it may plan now. */
+    const planAll = () => { for (let day = 0; day < 6; day++) strategy.manage(view); };
+
+    test('goes home and builds the plan that pays best, keeping its buffer and its debt limit', () => {
+      strategy.manage(view);
+      const { plan } = rival.memory.plans[home.id];
+      expect(plan.gain).toBeGreaterThan(0);
       expect(strategy.chooseDestination(view)).toEqual({ systemId: home.location, worldId: home.id });
       landAt(home);
-      const events = strategy.visit(view, home);
-      expect(events.filter(({ type }) => type === 'built').length).toBeGreaterThan(1);
-      expect(home.buildings.queued().map(({ product }) => product)).toContain('yeast');
+      const built = strategy.visit(view, home).filter(({ type }) => type === 'built');
+      expect(built.map(({ buildingType }) => buildingType)).toEqual(plan.builds.map(({ type }) => type));
       expect(company.getBalance()).toBeGreaterThanOrEqual(rival.traits.cashBuffer);
-      expect(strategy.chooseDestination(view)).toBeNull(); // waits for money
+      expect(bank.describeCredit(game, company).owedShare).toBeLessThanOrEqual(rival.traits.maxDebtShare);
+      expect(rival.memory.plans[home.id]).toBeUndefined(); // plans again from what stands there now
     });
 
-    test('with its worlds full, buys one it has explored, counting the world toward the loan (D-160)', () => {
+    test('plans only on its turn, and a plan lasts planDays', () => {
+      strategy.manage({ ...view, mayPlan: false });
+      expect(rival.memory.plans).toEqual({});
+      strategy.manage(view);
+      const planned = rival.memory.plans[home.id];
+      strategy.manage(view);
+      expect(rival.memory.plans[home.id]).toBe(planned);
+      game.setTicks(28 * 10);
+      strategy.manage(view);
+      expect(rival.memory.plans[home.id].day).toBe(28);
+    });
+
+    test('goes home even with no plan, and then stays away from it until planDays have passed', () => {
+      expect(strategy.chooseDestination(view)).toEqual({ systemId: home.location, worldId: home.id });
+      landAt(home);
+      strategy.visit(view, home);
+      expect(strategy.chooseDestination(view)).not.toEqual(expect.objectContaining({ worldId: home.id }));
+      game.setTicks(28 * 10);
+      expect(strategy.chooseDestination(view)).toEqual({ systemId: home.location, worldId: home.id });
+    });
+
+    test('with no room at home, buys a world it has explored, counting it toward the loan (D-160)', () => {
       company.stellarObjects.forEach(id => { game.findStellarObject(id).buildingLimit = 1; });
       giveCredits(company, 60000, game.getMoney());
       rival.explore(3);
+      planAll();
       expect(strategy.chooseDestination(view)).toEqual({ systemId: 3, worldId: 5 });
       const haven = game.findStellarObject(5);
       landAt(haven);
       const events = strategy.visit(view, haven);
-      expect(events.map(({ type }) => type)).toContain('bought');
+      expect(events.map(({ type }) => type)).toEqual(expect.arrayContaining(['bought', 'built']));
       expect(company.getBalance()).toBeGreaterThanOrEqual(rival.traits.cashBuffer);
       expect(company.stellarObjects).toContain(5);
+      expect(game.auditMoney().balanced).toBe(true);
     });
 
-    test('with its worlds full and none known for sale, explores (D-188)', () => {
+    test('never plans for a world it has not explored', () => {
       home.buildingLimit = 1;
+      planAll();
       expect(rival.hasExplored(3)).toBe(false);
+      expect(Object.keys(rival.memory.plans)).not.toContain('5');
+    });
+
+    test('with nothing that pays and its worlds seen, explores (D-188)', () => {
+      home.buildingLimit = 1;
+      planAll();
+      landAt(home);
+      strategy.visit(view, home);
       expect(strategy.chooseDestination(view)).toEqual({ systemId: 3, worldId: null });
+    });
+
+    test('refuses a plan slower than its patience', () => {
+      strategy.manage(view);
+      rival.traits.maxPaybackDays = 1;
+      rival.memory.visits = { [home.id]: 0 };
+      expect(strategy.chooseDestination(view)).not.toEqual(expect.objectContaining({ worldId: home.id }));
+    });
+
+    test('mothballs a building that only loses money when it looks in', () => {
+      landAt(home);
+      for (let day = 0; day < 40; day++) game.findCorporation(company.name).ledger.recordDay({ day, cash: 0, netWorth: 0,
+        interest: 0, worlds: { [home.id]: { buildings: { 1: { net: -35 } } } } });
+      setMarketStock(home, 'wheat', 100000);
+      const events = strategy.visit(view, home);
+      expect(events).toEqual([expect.objectContaining({ type: 'mothballed', buildingId: 1, cashChange: 0 })]);
+      expect(home.buildings.get(1).mothballed).toBe(true);
+    });
+
+    test('a rival saved by M4.1a, without taste, patience or memory, plays on', () => {
+      const data = JSON.parse(JSON.stringify(rival.toJSON()));
+      delete data.memory;
+      data.traits = { cashBuffer: 2000, maxDebtShare: 0.3 };
+      view.rival = Rival.fromJSON(data);
+      strategy.manage(view);
+      expect(strategy.chooseDestination(view)).toEqual({ systemId: home.location, worldId: home.id });
     });
 
     test('pays its loan down with cash above its buffer', () => {
@@ -141,24 +206,59 @@ describe('rivals (M4.1)', () => {
       expect(strategy.manage(view)).toEqual([]);
     });
 
+    test('borrows back up to its buffer, so its factories never stop for want of cash', () => {
+      game.getMoney().transfer(company, game.getGalaxy(), company.getBalance() - 200, 'construction');
+      rival.traits.maxDebtShare = 0;
+      expect(strategy.manage(view)).toContainEqual(expect.objectContaining({ type: 'borrowed' }));
+      expect(company.getBalance()).toBe(rival.traits.cashBuffer);
+    });
+
     test('rivals playing the same way differ', () => {
       const stream = getRivalState(game).random.stream('traits');
       const first = strategy.createTraits(stream, game.getInternals());
       expect(strategy.createTraits(stream, game.getInternals())).not.toEqual(first);
       expect(first.cashBuffer).toBeGreaterThanOrEqual(1500);
       expect(first.maxDebtShare).toBeLessThan(0.4);
+      expect(Object.keys(first.taste)).toEqual(expect.arrayContaining(['bread', 'furniture', 'jewelry']));
     });
   });
 
   describe('the daily step', () => {
+    test('rivals take turns to plan, one a day', () => {
+      const state = getRivalState(game);
+      const second = new Rival(company.name, { traits: rival.traits });
+      state.rivals.push(second);
+      const planned = [];
+      const spy = jest.spyOn(STRATEGIES[DEFAULT_STRATEGY], 'manage')
+        .mockImplementation(({ rival: who, mayPlan }) => { if (mayPlan) planned.push(state.rivals.indexOf(who)); return []; });
+      try {
+        [1, 2, 3].forEach(day => runRivalsStep({ game, day, report: {} }));
+      } finally {
+        spy.mockRestore();
+      }
+      expect(planned).toEqual([1, 0, 1]);
+    });
+
+    test('a strategy hears when the ship leaves a world for the next', () => {
+      landAt(home);
+      rival.destination = { systemId: 3, worldId: 5 };
+      const depart = jest.spyOn(STRATEGIES[DEFAULT_STRATEGY], 'depart').mockReturnValue([{ type: 'loaded', cashChange: 0 }]);
+      try {
+        expect(runRivalDay(view, 1)).toContainEqual({ type: 'loaded', cashChange: 0 });
+        expect(depart).toHaveBeenCalledWith(view, home);
+      } finally {
+        depart.mockRestore();
+      }
+    });
+
     test('a long jump takes more than a day, and nothing is built before the ship lands', () => {
       game.getUniverse().systems.find(({ id }) => id === 1).connections = { 2: 15 };
       const report = {};
-      runRivalsStep({ game, report });
+      runRivalsStep({ game, day: 1, report });
       expect(report.rivals).toEqual([]);
       expect(rival).toEqual(expect.objectContaining({ location: 1, travelTicks: 10 }));
-      runRivalsStep({ game, report });
-      expect(rival.at).toBe(home.id);
+      runRivalsStep({ game, day: 2, report });
+      expect(rival.memory.visits).toHaveProperty(String(home.id));
       expect(report.rivals.some(({ type }) => type === 'built')).toBe(true);
     });
 
@@ -181,7 +281,7 @@ describe('rivals (M4.1)', () => {
       transferWorld(game, home, null);
       game.setCorporations(game.getCorporations().filter(other => other !== company));
       const report = {};
-      runRivalsStep({ game, report });
+      runRivalsStep({ game, day: 1, report });
       expect(getRivalState(game).rivals).toEqual([]);
       expect(report.rivals).toEqual([]);
     });

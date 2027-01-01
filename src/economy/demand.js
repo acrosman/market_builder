@@ -16,6 +16,7 @@ const { recipeRating, runsPerDay } = require('../recipes');
 const { getProductionTuning } = require('./production');
 const { experienceFactor } = require('./factoryExperience');
 const { runningBuildings } = require('../buildings');
+const { deepFreeze } = require('../contentCache');
 
 /** The basket's tiers, from what every world buys to what only rich worlds buy (D-116). */
 const TIERS = Object.freeze(['basic', 'comfort', 'premium']);
@@ -57,18 +58,37 @@ function positiveEntries(source, allowZero = false) {
   return kept;
 }
 
+/** Parsed tuning by its block, for blocks that can't change: every price asks for it, several times over. */
+const parsedTuning = new WeakMap();
+
 /**
- * Read the demand tuning block, falling back to the defaults key by key: each tier's goods (amounts that aren't
- * positive numbers are dropped), each phased tier's `[from, to]` wallet health, the class weights (0 or more) and
- * `idealStockDays`. Also returns `basket`, every basket good's amount, and `tierOf`, each basket good's tier.
+ * Read the demand tuning block, falling back to the defaults key by key (`parseDemandTuning()`). A frozen block, as
+ * `loadInternals()` gives, is read once.
  * @param {Object} [internals={}] - Parsed `game_internals.json`.
- * @returns {{tiers: Object, walletPhase: Object, classWeights: Object, idealStockDays: number,
- *   basket: Object<string, number>, tierOf: Object<string, string>}} Demand tuning.
+ * @returns {Object} Demand tuning, see `parseDemandTuning()`; read-only.
  * @example
  * const { basket, tierOf } = getDemandTuning(game.getInternals()); // basket.bread: 10, tierOf.bread: 'basic'
  */
 function getDemandTuning(internals = {}) {
-  const block = internals?.demand || {};
+  const block = internals?.demand;
+  if (!block || typeof block !== 'object' || !Object.isFrozen(block)) return parseDemandTuning(block || {});
+  if (!parsedTuning.has(block)) {
+    parsedTuning.set(block, deepFreeze(parseDemandTuning(block)));
+  }
+  return parsedTuning.get(block);
+}
+
+/**
+ * Parse the demand tuning block: each tier's goods (amounts that aren't
+ * positive numbers are dropped), each phased tier's `[from, to]` wallet health, the class weights (0 or more) and
+ * `idealStockDays`. Also returns `basket`, every basket good's amount, and `tierOf`, each basket good's tier.
+ * @param {Object} block - `demand` from `game_internals.json`.
+ * @returns {{tiers: Object, walletPhase: Object, classWeights: Object, idealStockDays: number,
+ *   basket: Object<string, number>, tierOf: Object<string, string>}} Demand tuning.
+ * @example
+ * parseDemandTuning({}).idealStockDays; // 10
+ */
+function parseDemandTuning(block) {
   const tiers = {};
   const basket = {};
   const tierOf = {};

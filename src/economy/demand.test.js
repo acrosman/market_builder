@@ -38,6 +38,16 @@ describe('demand (M1.4; tiers since M2.4, D-59, D-77, D-116)', () => {
       expect(shipped.classWeights).toEqual(DEFAULT_DEMAND_TUNING.classWeights);
     });
 
+    test('reads a frozen block once, and an editable one every time', () => {
+      const internals = loadInternals();
+      expect(getDemandTuning(internals)).toBe(getDemandTuning({ ...internals }));
+      expect(Object.isFrozen(getDemandTuning(internals).basket)).toBe(true);
+      const editable = structuredClone(internals);
+      expect(getDemandTuning(editable).idealStockDays).toBe(10);
+      editable.demand.idealStockDays = 20;
+      expect(getDemandTuning(editable).idealStockDays).toBe(20);
+    });
+
     test('flattens the tiers into basket and tierOf', () => {
       const { basket, tierOf } = getDemandTuning(loadInternals());
       expect(basket.bread).toBe(10);
