@@ -26,7 +26,9 @@ describe('getCompanyDashboard (M1.10)', () => {
     const world = game.findStellarObject(2);
     transferWorld(game, world, company);
     game.advanceTicks(70, 'wait');
-    const { administration, average } = getCompanyDashboard(game, company);
+    const { administration, average, worlds } = getCompanyDashboard(game, company);
+    expect(worlds.filter(({ isHome }) => isHome).map(({ id }) => id)).toEqual([company.getHomeWorldId()]);
+    expect(worlds).toHaveLength(2);
     expect(administration).toEqual({ worlds: 1, weekly: Math.round(world.getFullValue() * 0.005) });
     expect(average.administration).toBe(Math.round(administration.weekly / 7));
   });

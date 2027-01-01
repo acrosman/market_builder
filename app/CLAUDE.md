@@ -67,7 +67,7 @@ All interface code lives in this directory tree.
     weekly rate and interest, and while something is owed the reason for the rate). Borrow invokes `borrow-from-bank`; Repay and Pay Off in Full, shown only while something
     is owed, invoke `repay-bank` with `amount` or `payOff: true`. The week's interest is part of the weekly summary
   - **Dashboard tab (M1.10):** the first tab, filled by `companyDashboard.render()` from `get-company-dashboard` on every
-    refresh. The dividend and share controls sit in `#company-shares-section`, hidden until the stock market (D-149, #11)
+    refresh. The home world carries a flag (`isHome`). The dividend and share controls sit in `#company-shares-section`, hidden until the stock market (D-149, #11)
   - Layout: Switch sits on its building's row beside the picker, and Build on the new building's picker line
     (`.building-new`); both are narrower than `.action-btn`'s full width
   - **Retail Center (M2.4):** a building's `retail` share shows in its benefits line
@@ -78,7 +78,8 @@ All interface code lives in this directory tree.
   `get-world-offer` (price, who pays, the loan, cash and credit left) and sends the price and loan shown to `buy-world`; changed
   terms come back for another look. The economy window's By World tab shows a world's `askingPrice` from anywhere
 - **Selling a world** (M4.1c): a Sell This World button shows in port at a world with `canSell`, and opens the sale window, also in
-  `buyWorldModal.js` (`modals/sell-world.html`, `world_sale.*` messages). A price of 0 turns it into abandoning the world
+  `buyWorldModal.js` (`modals/sell-world.html`, `world_sale.*` messages). A price of 0 turns it into abandoning the world. Selling the home world
+  also prints where home moved to; a seizure does the same through the `home_moved` solvency event
 - **Company stock** (M2.2, D-95 to D-98): an Owner Stockpile button sits next to Buildings at a world the company
   controls and opens `stockModal.js` (`modals/company-stock.html`, one `templates/stock-item.html` row per good).
   It shows what `get-company-stock` returns (storage, each good's stock, hold setting, company and own cargo, and

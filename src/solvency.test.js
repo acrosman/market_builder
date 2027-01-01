@@ -180,6 +180,24 @@ describe('solvency (M3.2)', () => {
     expect(describeSolvency(game, company)).toMatchObject({ share: 0, inTrouble: false });
   });
 
+  test('says where the home world moved to when the bank takes it, once and only if a world is left (D-204)', () => {
+    const second = addSecondWorld(Math.round(home.value * 3));
+    company.setBankWarnings(2);
+    owe(Math.ceil(describeSolvency(game, company).value * 0.755) - 1);
+    spend(1);
+    const events = endWeek();
+    expect(types(events)).toEqual(['overdraft_covered', 'world_seized', 'home_moved']);
+    expect(events[1].worldId).toBe(home.id);
+    expect(events[2]).toMatchObject({ companyName: company.name, newHome: second.name, cashChange: 0, isPlayer: true });
+    expect(company.getHomeWorldId()).toBe(second.id);
+
+    // The new home goes too, and there is nowhere left to move to.
+    company.setBankWarnings(2);
+    owe(Math.ceil(describeSolvency(game, company).value * 1.2));
+    spend(company.getBalance() + 1);
+    expect(types(endWeek(2))).toEqual(['overdraft_covered', 'world_seized', 'company_dissolved']);
+  });
+
   describe('a company with no worlds that still owes (D-169)', () => {
     beforeEach(() => {
       company.setBankWarnings(2);

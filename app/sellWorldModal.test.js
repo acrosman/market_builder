@@ -68,13 +68,18 @@ describe('the sale window in buyWorldModal (M4.1c)', () => {
 
   test('says when the bank is paid first, the new limit is passed, or the home world moves', async () => {
     answers['get-world-sale-offer'] = { ...offer, toBank: 9000, debtAfter: 31000, newHome: 'Haven' };
-    answers['sell-world'] = { ...sold, toBank: 9000 };
+    answers['sell-world'] = { ...sold, toBank: 9000, newHome: 'Haven' };
     await modalManager.openSellWorldModal();
     expect(text('sell-world-to-bank')).toContain('9,000 cr goes straight to the bank');
     expect(text('sell-world-over-limit')).toContain('owe 31,000 cr, over its new credit limit of 30,000 cr');
     expect(text('sell-world-new-home')).toBe('Haven becomes the home world.');
     await sell();
-    expect(mockContext.addMessage).toHaveBeenLastCalledWith('message:world_sale.success_bank', expect.objectContaining({ toBank: '9,000' }));
+    expect(mockContext.addMessage.mock.calls.slice(-2)).toEqual([
+      ['message:world_sale.success_bank', expect.objectContaining({ toBank: '9,000' })],
+      ['message:world_sale.home_moved', { companyName: 'Test Corp', newHome: 'Haven' }]
+    ]);
+    expect(await messages.resolve('world_sale.home_moved', { companyName: 'Test Corp', newHome: 'Haven' }))
+      .toBe("Test Corp's home world is now Haven.");
   });
 
   test('a world nobody can pay for is abandoned', async () => {

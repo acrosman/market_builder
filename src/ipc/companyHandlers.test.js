@@ -111,7 +111,7 @@ describe('get-company-worlds (D-138)', () => {
     expect(cost).toBeGreaterThan(0);
     expect(createBuildingPricer(game)(home)).toBeGreaterThan(0);
     expect(list()).toEqual([{
-      id: home.id, name: home.name, className: home.className,
+      id: home.id, name: home.name, className: home.className, isHome: true,
       value: home.value + createBuildingPricer(game)(home),
       systemName: game.getUniverse().systems.find(system => system.id === home.location).name,
       slots: home.getBuildingSlots(), distanceTicks: cost

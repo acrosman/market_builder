@@ -61,14 +61,14 @@ function describeBuilding(game, instance, number, records) {
 /**
  * Describe one of the company's worlds and its buildings.
  * @param {Object} game - The game.
- * @param {{id: number, name: string, systemName: string}} info - From `getCompanyWorlds()`.
+ * @param {{id: number, name: string, systemName: string, isHome: boolean}} info - From `getCompanyWorlds()`.
  * @param {Object[]} days - The ledger's days.
- * @returns {Object} `{ id, name, systemName, care, days, sales, stockSales, upkeep, inputs, net, buildings }`, credits a day;
- *   `care` is from `describeCare()`.
+ * @returns {Object} `{ id, name, systemName, isHome, care, days, sales, stockSales, upkeep, inputs, net, buildings }`,
+ *   credits a day; `care` is from `describeCare()`.
  * @example
  * describeWorld(game, info, company.ledger.getDays()).net; // 375
  */
-function describeWorld(game, { id, name, systemName }, days) {
+function describeWorld(game, { id, name, systemName, isHome }, days) {
   const world = game.findStellarObject(id);
   const records = days.map(day => day.worlds[id]).filter(Boolean);
   const numbers = {};
@@ -76,6 +76,7 @@ function describeWorld(game, { id, name, systemName }, days) {
     id,
     name,
     systemName,
+    isHome,
     care: describeCare(game, world),
     days: records.length,
     sales: perDay(records, ({ revenue }) => revenue),

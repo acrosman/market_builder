@@ -276,6 +276,9 @@
       price: formatNumber(result.price),
       toBank: formatNumber(result.toBank)
     });
+    if (result.newHome) {
+      _ctx.addMessage('message:world_sale.home_moved', { companyName: result.companyName, newHome: result.newHome });
+    }
     await redraw();
   }
 

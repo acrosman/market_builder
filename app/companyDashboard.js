@@ -99,6 +99,7 @@
       const section = fromTemplate(worldTemplate);
       section.querySelector('.dashboard-world-name').textContent =
         await resolveMessageText('company_dashboard.world_name', world);
+      section.querySelector('.home-world-flag').classList.toggle('hidden', !world.isHome);
       section.querySelector('.dashboard-world-net').textContent = await resolveMessageText(
         world.days > 0 ? 'company_dashboard.world_net' : 'company_dashboard.no_days', { net: formatSigned(world.net) });
       if (world.care && world.care.status !== 'fine') {

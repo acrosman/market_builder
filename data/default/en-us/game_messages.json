@@ -181,6 +181,7 @@
       "bank_warning": "Bank warning: {companyName} owes {debt} cr, more than {warningShare}% of the {value} cr it owns. Above {seizureShare}%, a missed payment costs it worlds.",
       "world_seized": "The bank seized {worldName} from {companyName}. {credited} cr came off the debt, now {debt} cr.",
       "world_seized_surplus": "The bank seized {worldName} from {companyName}. That paid off the last {credited} cr owed, and {companyName} got {surplus} cr back.",
+      "home_moved": "{companyName}'s home world is now {newHome}.",
       "company_dissolved": "{companyName} has no worlds left and can't pay what it owes. The bank dissolved it and wrote off {writtenOff} cr. You keep your ship, your own credits and everything in your hold."
     },
     "alerts": {
@@ -633,6 +634,7 @@
     "worlds_none": "This company owns no worlds.",
     "load_error": "The dashboard could not be loaded.",
     "world_name": "{name} ({systemName})",
+    "home_world": "Home world",
     "world_net": "Net a day: {net} cr",
     "care": {
       "grace": "Buildings running: {running} of {required} needed. It starts to lose value in {daysLeft} days.",
@@ -771,6 +773,7 @@
     "success": "{companyName} sold {worldName} to its people for {price} cr. It is independent now.",
     "success_bank": "{companyName} sold {worldName} to its people for {price} cr, {toBank} cr of it paid to the bank. It is independent now.",
     "success_abandoned": "{companyName} abandoned {worldName}. It is independent now.",
+    "home_moved": "{companyName}'s home world is now {newHome}.",
     "failed": "Sale failed: {reason}",
     "error": "Unable to sell this world right now.",
     "reasons": {

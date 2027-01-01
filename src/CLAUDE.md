@@ -175,7 +175,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - `describeSolvency(game, company)`: debt, value, share, `inTrouble` (over 65%), `atRisk` (over 75%), warnings. **This share
     counts cash; the credit limit and the loan rate don't (D-141, D-170)**
   - Events go in `report.solvency` (`SOLVENCY_EVENTS`, each with a `time.solvency.*` message and a stop reason, except covered
-    overdrafts). Every event has `cashChange`, which the harness's P&L check adds up
+    overdrafts and `home_moved`, which follows the seizures that took a home world). Every event has `cashChange`, which the harness's P&L check adds up
 
 - **src/companyValue.js** - `buildingBookValue()` (build credits plus goods at base value), `createBuildingPricer(game)`
   (`(world) => credits`, finished buildings only) and `companyCollateral(game, company)`
@@ -254,7 +254,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   missed its last payment (`company.hasMissedPayment()`, set by solvency each week) pays its debt first. Never the last world
 
 - **src/companyWorlds.js** - `getCompanyWorlds(game, company)`: the company window's Worlds tab (D-138), view only:
-  each world's system, value (finished buildings included), building slots and `distanceTicks` from the ship (0 in its system, null with no route).
+  each world's system, `isHome`, value (finished buildings included), building slots and `distanceTicks` from the ship (0 in its system, null with no route).
   `getHomeWorldSummary(game, company)`: the home world as the player state names it
 
 - **src/companyLedger.js** - `CompanyLedger`, on every company as `company.ledger` (M1.10): its last 7 days, the cash and net

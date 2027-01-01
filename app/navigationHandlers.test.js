@@ -1082,12 +1082,14 @@ describe('navigationHandlers', () => {
           7: { weekly, solvency: [{ ...event, type: 'overdraft_covered', amount: 1200, debt: 41200 },
             { type: 'bank_warning', companyName: 'Rival', isPlayer: false, debt: 1, value: 1 }] },
           14: { solvency: [{ ...event, type: 'world_seized', worldName: 'Vivant', credited: 30000, surplus: 0, debt: 11200 }] },
-          21: { solvency: [{ ...event, type: 'world_seized', worldName: 'Elara', credited: 11200, surplus: 8800, debt: 0 }] }
+          21: { solvency: [{ ...event, type: 'world_seized', worldName: 'Elara', credited: 11200, surplus: 8800, debt: 0 },
+            { ...event, type: 'home_moved', newHome: 'Haven' }] }
         });
         expect(calls.filter(([key]) => key.startsWith('message:time.solvency.'))).toEqual([
           ['message:time.solvency.overdraft_covered', expect.objectContaining({ amount: '1,200', debt: '41,200' })],
           ['message:time.solvency.world_seized', expect.objectContaining({ worldName: 'Vivant', credited: '30,000', debt: '11,200' })],
-          ['message:time.solvency.world_seized_surplus', expect.objectContaining({ credited: '11,200', surplus: '8,800' })]
+          ['message:time.solvency.world_seized_surplus', expect.objectContaining({ credited: '11,200', surplus: '8,800' })],
+          ['message:time.solvency.home_moved', expect.objectContaining({ companyName: 'Trade Guild', newHome: 'Haven' })]
         ]);
         expect(mockContext.refreshCompanyManagementButtons).not.toHaveBeenCalled();
       });

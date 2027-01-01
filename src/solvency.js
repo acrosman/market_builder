@@ -31,6 +31,7 @@ const SOLVENCY_EVENTS = Object.freeze({
   OVERDRAFT_COVERED: 'overdraft_covered',
   WARNING: 'bank_warning',
   WORLD_SEIZED: 'world_seized',
+  HOME_MOVED: 'home_moved',
   DISSOLVED: 'company_dissolved'
 });
 
@@ -189,10 +190,16 @@ function settleCompany(game, company) {
   const worlds = company.stellarObjects.map(id => game.findStellarObject(id)).filter(Boolean)
     .map(world => ({ world, worth: worldWorth(game, company, world) }))
     .sort((a, b) => a.worth - b.worth || a.world.id - b.world.id);
+  const oldHomeId = company.getHomeWorldId();
   for (const { world, worth } of worlds) {
     if (!describeSolvency(game, company).atRisk) break;
     const seized = seizeWorld(game, company, world, worth);
     add(SOLVENCY_EVENTS.WORLD_SEIZED, seized.surplus, seized);
+  }
+  // Once, after the last seizure: a stand-in home can be seized in its turn.
+  const newHomeId = company.getHomeWorldId();
+  if (newHomeId !== null && newHomeId !== oldHomeId) {
+    add(SOLVENCY_EVENTS.HOME_MOVED, 0, { newHome: game.findStellarObject(newHomeId).name });
   }
   // Still over the warning share: the warning stands, so the next missed payment can cost another world.
   company.setBankWarnings(describeSolvency(game, company).inTrouble ? standing.warnings : 0);

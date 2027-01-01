@@ -75,6 +75,15 @@ describe('companyDashboard (M1.10)', () => {
     expect(messages.missingKeys).toEqual([]);
   });
 
+  test('flags the home world and no other (M4.1c)', async () => {
+    const [world] = dashboard.worlds;
+    await companyDashboard.render({ ...dashboard, worlds: [{ ...world, isHome: true }, { ...world, id: 4, isHome: false }] }, messages.resolve);
+    const flags = [...document.querySelectorAll('.home-world-flag')];
+    expect(flags[0].textContent).toBe('Home world');
+    expect(flags.map(flag => flag.classList.contains('hidden'))).toEqual([false, true]);
+    expect(messages.missingKeys).toEqual([]);
+  });
+
   test('lists each world and building, goods passed on as one signed figure, losses marked', async () => {
     const mill = { ...farm, id: 2, label: 'Factory', productLabel: 'Mill wheat into flour', passedIn: 60, passedOut: 0, net: -80 };
     const housing = { ...farm, id: 3, label: 'Housing', productLabel: null, running: null, upkeep: 5, passedOut: 0, net: -5 };

@@ -9,7 +9,7 @@ const { createBuildingPricer } = require('./companyValue');
  * Describe each world a company runs and how far it is from the player's ship.
  * @param {Object} game - The game.
  * @param {Object} company - One of the player's companies.
- * @returns {Object[]} `{ id, name, className, systemName, value, slots: { used, limit }, distanceTicks }` for each.
+ * @returns {Object[]} `{ id, name, className, systemName, isHome, value, slots: { used, limit }, distanceTicks }` for each.
  *   `distanceTicks` is the shortest route's travel time, 0 in the ship's own system and null when no route reaches it.
  *   `value` counts the world's finished buildings, as the company's value does (D-141).
  * @example
@@ -26,6 +26,7 @@ function getCompanyWorlds(game, company) {
       name: world.name,
       className: world.className,
       systemName: universe.systems.find(system => system.id === world.location)?.name || String(world.location),
+      isHome: world.id === company.getHomeWorldId(),
       value: (world.value || 0) + priceBuildings(world),
       slots: world.getBuildingSlots(),
       distanceTicks: universe.findShortestPath(player.location, world.location)?.cost ?? null

@@ -876,6 +876,14 @@
   color: #e2e8f0;
 }
 
+.home-world-flag {
+  margin-left: 0.5rem;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid currentcolor;
+  border-radius: 4px;
+  font-size: 0.8em;
+}
+
 /* Build confirmation modal (M1.8, #70) */
 .build-confirm-modal {
   padding: 20px;
