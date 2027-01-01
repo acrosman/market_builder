@@ -107,6 +107,10 @@ Each tier has:
 **Compare rates with what chains earn.** A bread chain earns about 20% of its cost a week and a glassware chain about
 7%. A modest loan at 1-3% pays for either; near the limit, at 5% and more, it pays for the bread chain only.
 
+**Check changes with the credit cases.** `npm run simulate -- --credit` plays ten short games, from a small loan to a dissolved
+company, and says whether the bank did what it should in each. `--credit-case idle-limit` shows one week by week. Add `--set
+credit.rate.leverageWeight=15` or similar to try a value.
+
 **Check changes with a second world.** Borrowing to build at home should always pay. A second world on credit should pay, but
 only after about four to five months, and ruin a company that buys it before it earns anything. `npm run simulate -- --borrow
 15000 --repay --buy "Farm World"` with builds on both worlds plays it; `src/sim/expansion.test.js` holds it.

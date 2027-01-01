@@ -35,9 +35,13 @@ const MAX_FAILURES_KEPT = 50;
  * @param {{good: string, world?: string}[]} [options.holds=[]] - Goods the company holds (M2.2, D-95), on the
  *   home world or on the extra world of the class named in `world`.
  * @param {{type: string, day: number, world?: string}[]} [options.mothballs=[]] - Building types to mothball, and when (M3.3).
- * @param {number} [options.borrow=0] - Credits the company borrows before day 1, before the builds are paid (M1.9).
+ * @param {number|string} [options.borrow=0] - Credits the company borrows before day 1, before the builds are paid (M1.9); `limit` for all
+ *   it may.
+ * @param {number} [options.debtShare=0] - Debt to start with, as a fraction of everything the company owns (M3.4).
+ * @param {number} [options.othersOwe=0] - Fraction of the bank's money another company has borrowed (M3.4).
  * @param {string|null} [options.buy=null] - Class of a world to buy once the company can pay for it and its builds (M3.1).
  * @param {boolean} [options.repay=false] - Whether the company pays its loan down from spare cash every day (M3.4).
+ * @param {boolean} [options.weekly=false] - Whether the text report shows each week's standing with the bank (M3.4).
  * @param {{type: string, product?: string, world?: string}[]} [options.builds=[]] - Buildings to queue, on the
  *   home world or on an extra world named by class.
  * @returns {{options: Object, ok: boolean, failureCount: number, failures: Object[], summary: Object}} The
@@ -58,8 +62,11 @@ function runSimulation(options = {}) {
     holds: options.holds ?? [],
     mothballs: options.mothballs ?? [],
     borrow: options.borrow ?? 0,
+    debtShare: options.debtShare ?? 0,
+    othersOwe: options.othersOwe ?? 0,
     buy: options.buy ?? null,
-    repay: options.repay ?? false
+    repay: options.repay ?? false,
+    weekly: options.weekly ?? false
   };
   if (!Number.isSafeInteger(run.days) || run.days < 1) {
     throw new Error(`Days must be a whole number of 1 or more, got ${run.days}`);

@@ -199,11 +199,8 @@
   function _showSolvency(events = []) {
     const own = events.filter(({ isPlayer }) => isPlayer);
     own.forEach((event) => {
-      const amounts = Object.fromEntries(['amount', 'debt', 'value', 'credited', 'surplus', 'writtenOff']
-        .filter(key => Number.isFinite(event[key]))
-        .map(key => [key, event[key].toLocaleString()]));
-      const key = event.type === 'world_seized' && event.surplus > 0 ? 'world_seized_surplus' : event.type;
-      _addMessage(`message:time.solvency.${key}`, { ...event, ...amounts });
+      const { messageKey, vars } = window.gameHelpers.describeBankEvent(event);
+      _addMessage(`message:${messageKey}`, vars);
     });
     if (own.some(({ type }) => type === 'company_dissolved')) {
       _refreshCompanyManagementButtons();

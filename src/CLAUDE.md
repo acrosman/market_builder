@@ -499,6 +499,12 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     net, so own supply doesn't mislead it. Run it after changing anything that moves prices, demand, costs or
     money; `chainPayback.test.js` and `chainWallets.test.js` pin the M2 exit check, one long run to a file so Jest runs them side by side (targets D-127, D-130). Keep full-galaxy runs in tests few:
     they are about four times slower under Jest
+  - `credit.js` (M3.4): `CREDIT_CASES` and `runCredit(options, names)`, one short game for each thing the bank can do, with what
+    should come of it. `--credit` runs them all (about 20 seconds) and fails if one doesn't hold; `--credit-case name` shows one
+    week by week with the messages a player would read. **Check a change to lending or seizure here, not in the app;** add a case for
+    a new rule. For any other situation use `--weekly` with `--borrow N|limit`, `--debt-share F` (starts in debt for money already
+    spent), `--others-owe F`, `--buy`, `--build` and `--repay`. Bank messages are worded by `describeBankEvent()` in
+    `shared/messageUtils.js`, for the app and the harness alike
   - `random.js`: a seeded `Math.random` swapped in for the length of a run (`withRandom()`), because the game
     draws from `Math.random` directly. Only the harness does this; the game's own seeded RNG comes in M4.1
   - Add a metric to `metrics.js` and a check to `checks.js` as the economy grows (rivals)

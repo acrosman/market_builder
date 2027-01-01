@@ -26,7 +26,8 @@ When in doubt about the best solution or request details ask. Propose potential 
 - Start app: npm start
 - Check coverage: npm run test:coverage
 - Balance harness: npm run simulate -- --help (N days with no interface; checks conservation and reports
-  payback, income, prices and money by holder; `--chains` compares manufacturing chains; see `src/CLAUDE.md`)
+  payback, income, prices and money by holder; `--chains` compares manufacturing chains,
+  `--credit` checks how the bank behaves; see `src/CLAUDE.md`)
 
 ## Architecture Overview
 

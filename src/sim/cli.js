@@ -7,7 +7,8 @@ const { parseArgs } = require('node:util');
 // Called through the module object so tests can stand in for a run with jest.spyOn.
 const harness = require('./harness');
 const chains = require('./chains');
-const { formatReport, formatChains } = require('./report');
+const creditCases = require('./credit');
+const { formatReport, formatChains, formatCredit } = require('./report');
 
 const USAGE = `Usage: npm run simulate -- [options]
 
@@ -24,18 +25,43 @@ const USAGE = `Usage: npm run simulate -- [options]
   --mothball Type[:day][@Class]
                        mothball every finished building of this type at the start of this day (default 1), on the home
                        world or the company's world of that class (M3.3); repeat for more
-  --borrow N           credits the company borrows from the bank before day 1, before its builds are paid (M1.9)
+  --borrow N           credits the company borrows from the bank before day 1, before its builds are paid (M1.9);
+                       "limit" for all the bank will lend
+  --debt-share F       start the company owing this fraction of everything it owns, already spent (0.7; M3.4)
+  --others-owe F       start with this fraction of the bank's money lent to another company (0.4; M3.4)
   --buy Class          the company buys an unowned world of this class, at its price, on the first day its cash and
                        credit cover that and every --build @Class, which wait for it (M3.1)
   --repay              the company pays its loan down every day from cash beyond twice its Factories' reserve (M3.4)
+  --weekly             add the company's standing with the bank at each week's end, and what the player was told (M3.4)
   --set block.key=V    override a game_internals.json value (V read as JSON, else text); repeat for more
   --chains             run the chain matrix instead of one scenario (M2.7): each chain's cost, gain and payback
                        against building nothing; can't be combined with --world, --build, --hold, --mothball,
-                       --borrow, --buy or --repay
+                       --borrow, --buy, --repay, --weekly, --debt-share or --others-owe
   --chain name         run only this chain of the matrix; repeat for more (implies --chains)
+  --credit             run the credit cases instead (M3.4): one short game for each thing the bank can do, and whether it did
+                       what it should; takes only --seed, --galaxy and --set
+  --credit-case name   run only this credit case, shown week by week; repeat for more (implies --credit)
   --json               print the result as JSON instead of the report
   --help               show this
 `;
+
+/**
+ * Read an option that is a share, such as 0.7.
+ * @param {string|undefined} text - Option text.
+ * @param {string} name - Option name, for the error.
+ * @returns {number|undefined} The number, or undefined when not given.
+ * @throws {Error} When the text isn't a number above 0.
+ * @example
+ * parseFraction('0.7', 'debt-share'); // 0.7
+ */
+function parseFraction(text, name) {
+  if (text === undefined) return undefined;
+  const value = Number(text);
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new Error(`--${name} needs a number above 0, such as 0.7, got ${text}`);
+  }
+  return value;
+}
 
 /**
  * Read a whole number option.
@@ -163,6 +189,11 @@ function parseCommandLine(argv) {
       borrow: { type: 'string' },
       buy: { type: 'string' },
       repay: { type: 'boolean' },
+      weekly: { type: 'boolean' },
+      'debt-share': { type: 'string' },
+      'others-owe': { type: 'string' },
+      credit: { type: 'boolean' },
+      'credit-case': { type: 'string', multiple: true },
       set: { type: 'string', multiple: true },
       chains: { type: 'boolean' },
       chain: { type: 'string', multiple: true },
@@ -175,23 +206,35 @@ function parseCommandLine(argv) {
   const days = parseWhole(values.days, 'days');
   const seed = parseWhole(values.seed, 'seed');
   const galaxy = parseGalaxy(values.galaxy);
-  const borrow = parseWhole(values.borrow, 'borrow');
+  const borrow = values.borrow === 'limit' ? 'limit' : parseWhole(values.borrow, 'borrow');
+  const debtShare = parseFraction(values['debt-share'], 'debt-share');
+  const othersOwe = parseFraction(values['others-owe'], 'others-owe');
   if (days !== undefined) options.days = days;
   if (seed !== undefined) options.seed = seed;
   if (galaxy !== undefined) options.galaxy = galaxy;
   if (borrow !== undefined) options.borrow = borrow;
   if (values.buy !== undefined) options.buy = values.buy;
   if (values.repay) options.repay = true;
+  if (values.weekly) options.weekly = true;
+  if (debtShare !== undefined) options.debtShare = debtShare;
+  if (othersOwe !== undefined) options.othersOwe = othersOwe;
   options.worlds = values.world || [];
   options.builds = (values.build || []).map(parseBuild);
   options.holds = (values.hold || []).map(parseHold);
   options.mothballs = (values.mothball || []).map(parseMothball);
   options.overrides = Object.fromEntries((values.set || []).map(parseOverride));
   const matrix = values.chains || values.chain ? (values.chain || []) : null;
-  if (matrix && (values.world || values.build || values.hold || values.mothball || values.borrow || values.buy || values.repay)) {
-    throw new Error('--chains sets its own worlds and buildings; leave out --world, --build, --hold, --mothball, --borrow, --buy and --repay');
+  if (matrix && (values.world || values.build || values.hold || values.mothball || values.borrow || values.buy || values.repay ||
+    values.weekly || values['debt-share'] || values['others-owe'])) {
+    throw new Error('--chains sets its own worlds and buildings; leave out --world, --build, --hold, --mothball, --borrow, --buy, --repay, --weekly, --debt-share and --others-owe');
   }
-  return { help: Boolean(values.help), json: Boolean(values.json), chains: matrix, options };
+  const credit = values.credit || values['credit-case'] ? (values['credit-case'] || []) : null;
+  const allowed = ['credit', 'credit-case', 'seed', 'galaxy', 'set', 'json', 'help'];
+  const extra = Object.keys(values).filter(name => !allowed.includes(name));
+  if (credit && extra.length > 0) {
+    throw new Error(`--credit sets up its own games; leave out ${extra.map(name => `--${name}`).join(', ')}`);
+  }
+  return { help: Boolean(values.help), json: Boolean(values.json), chains: matrix, credit, options };
 }
 
 /**
@@ -216,21 +259,28 @@ function main(argv, io) {
     return 0;
   }
   let result;
+  let format = formatReport;
   try {
-    result = command.chains
-      ? chains.runChains(command.options, command.chains)
-      : harness.runSimulation(command.options);
+    if (command.credit) {
+      result = creditCases.runCredit(command.options, command.credit);
+      format = formatCredit;
+    } else if (command.chains) {
+      result = chains.runChains(command.options, command.chains);
+      format = formatChains;
+    } else {
+      result = harness.runSimulation(command.options);
+    }
   } catch (error) {
     io.err(`${error.message}\n`);
     return 2;
   }
-  const format = command.chains ? formatChains : formatReport;
   io.out(command.json ? `${JSON.stringify(result, null, 2)}\n` : format(result));
   return result.ok ? 0 : 1;
 }
 
 module.exports = {
   USAGE,
+  parseFraction,
   parseWhole,
   parseGalaxy,
   parseOverride,

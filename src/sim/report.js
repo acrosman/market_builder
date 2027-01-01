@@ -66,6 +66,8 @@ function describeOptions(options) {
       ? [`mothballed ${options.mothballs.map(({ type, day, world }) => `${type}:${day}${world ? `@${world}` : ''}`).join(', ')}`]
       : []),
     ...(options.borrow ? [`borrow ${options.borrow}`] : []),
+    ...(options.debtShare ? [`debt share ${options.debtShare}`] : []),
+    ...(options.othersOwe ? [`others owe ${options.othersOwe}`] : []),
     ...(options.buy ? [`buy ${options.buy}`] : []),
     ...(options.repay ? ['repays from spare cash'] : []),
     `overrides ${overrides.length > 0 ? overrides.join(', ') : 'none'}`
@@ -162,6 +164,9 @@ function formatReport(result) {
     lines.push(...table(['company', 'owed', 'limit', 'rating', 'weekly rate', 'interest paid'], creditRows)
       .map((line) => `  ${line}`));
   }
+  if (result.options.weekly) {
+    lines.push('', 'The company and the bank, week by week (M3.4)', ...formatCreditWeeks(summary.creditWeeks));
+  }
   const solvencyRows = (summary.solvency || []).map((event) => [event.day, event.companyName, event.type,
     event.worldName || '-', event.amount ?? event.credited ?? event.writtenOff ?? '-', event.surplus ?? '-', event.debt ?? '-']);
   if (solvencyRows.length > 0) {
@@ -169,6 +174,48 @@ function formatReport(result) {
     lines.push(...table(['day', 'company', 'event', 'world', 'credits', 'paid back', 'owed after'], solvencyRows)
       .map((line) => `  ${line}`));
   }
+  return `${lines.join('\n')}\n`;
+}
+
+/**
+ * A company's standing with the bank, a line for each week's end, then what the player was told (M3.4).
+ * @param {Object[]} weeks - `creditWeeks` from a run's summary.
+ * @returns {string[]} Lines.
+ * @example
+ * formatCreditWeeks(result.summary.creditWeeks).join('\n');
+ */
+function formatCreditWeeks(weeks) {
+  const percent = (share, digits = 0) => (share === null ? 'all' : `${(share * 100).toFixed(digits)}%`);
+  const rows = weeks.map(row => [row.week, row.cash, row.debt, row.limit, percent(row.owedShare), row.rating,
+    percent(row.weeklyRate, 1), row.interest, percent(row.assetShare), row.worlds, row.events.join(', ') || '-']);
+  const told = weeks.flatMap(({ week, messages }) => messages.map(message => `  week ${week}: ${message}`));
+  return [
+    ...table(['week', 'cash', 'owed', 'limit', 'of collateral', 'rating', 'rate', 'interest', 'of all assets', 'worlds', 'the bank'], rows)
+      .map(line => `  ${line}`),
+    '  interest: paid this week; rate: what the debt now costs a week',
+    ...(told.length > 0 ? ['', '  What the player reads:', ...told] : [])
+  ];
+}
+
+/**
+ * The credit cases as text (M3.4): what was claimed of each and whether it held, and the weeks of the cases asked for by name.
+ * @param {Object} result - From `runCredit()`.
+ * @returns {string} Report text, ending in a newline.
+ * @example
+ * process.stdout.write(formatCredit(runCredit({}, ['idle-limit'])));
+ */
+function formatCredit(result) {
+  const { seed, overrides } = result.options;
+  const changed = Object.entries(overrides).map(([key, value]) => `${key}=${JSON.stringify(value)}`);
+  const held = result.cases.filter(({ ok }) => ok).length;
+  const lines = [`Credit cases: ${held} of ${result.cases.length} hold | seed ${seed} | overrides ${changed.join(', ') || 'none'}`];
+  for (const each of result.cases) {
+    lines.push('', `${each.ok ? 'ok    ' : 'FAILED'}  ${each.name}: ${each.about}`);
+    lines.push(...each.claims.map(({ says, held: claimHeld }) => `        ${claimHeld ? 'yes' : 'NO '}  ${says}`));
+    if (!each.checksOk) lines.push('        NO   the harness\'s own checks pass (conservation, balances, stock, P&L)');
+    if (result.detailed) lines.push('', ...formatCreditWeeks(each.weeks));
+  }
+  if (!result.detailed) lines.push('', 'Add --credit-case name to see one week by week.');
   return `${lines.join('\n')}\n`;
 }
 
@@ -203,5 +250,7 @@ module.exports = {
   table,
   describeOptions,
   formatReport,
+  formatCreditWeeks,
+  formatCredit,
   formatChains
 };
