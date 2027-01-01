@@ -209,16 +209,30 @@
   },
   "rivals": {
     "comment": {
-      "_block": "Rival companies (src/rivals/, M4.1; D-183 to D-190). Each starts like the player, flies its own ship at the player's speed, and pays the same prices and loan rates. See docs/TUNING.md.",
+      "_block": "Rival companies (src/rivals/, M4.1; D-183 to D-192). Each starts like the player, flies its own ship at the player's speed, and pays the same prices and loan rates. See docs/TUNING.md.",
       "count": "Rivals the New Universe form starts with, whole number from 0 to maxCount. Each needs a home Farm World, which the galaxy is made with. More rivals means more competition for worlds and lower galaxy prices for what they all make.",
       "maxCount": "The most the form accepts, whole number. Each rival adds a Farm World, so many more crowd the galaxy's other classes out.",
-      "cashBuffer": "[lowest, highest] credits a rival keeps back when it spends; each draws its own. Keep the lowest above factories.cashReserve, or its Factories stop buying after every build. Range 1000-5000. Higher makes them slower and safer.",
-      "maxDebtShare": "[lowest, highest] fraction of its collateral a rival will owe; each draws its own. Under credit.limitShare (0.5), which caps it anyway. Loan rates climb steeply past 0.35. Range 0.1-0.5. Higher makes them grow faster and fail more often."
+      "cashBuffer": "[lowest, highest] credits a rival keeps back for each world it owns; each draws its own. Keep the lowest above factories.cashReserve, or its Factories stop buying after every build. Range 1000-5000. Higher makes them slower and safer.",
+      "maxDebtShare": "[lowest, highest] fraction of its collateral a rival will owe; each draws its own. Under credit.limitShare (0.5), which caps it anyway. Loan rates climb steeply past 0.35. Range 0.1-0.5. Higher makes them grow faster and fail more often.",
+      "maxPaybackDays": "[lowest, highest] days a plan may take to pay for itself, interest counted; each draws its own. Range 20-150. Lower makes rivals pickier and slower to grow.",
+      "taste": "[lowest, highest] how much a rival favors each finished good, drawn for every good: 1.2 treats a chain as earning a fifth more than it does. Range 0.5-1.5. A wider spread makes rivals differ more and choose worse.",
+      "lowestLevel": "Galaxy price level (1 is usual, priceIndex.min the floor) below which a rival won't push a good. This decides how hard rivals press on prices: at 0.9 a player with one bread chain earns about what they would alone, at 0.8 about a third. Range 0.5-0.95.",
+      "plansCompared": "Chains a rival runs through the settled estimate each time it plans a world, whole number. Each takes about 15-40 ms. Range 1-6.",
+      "planDays": "Days before a rival plans a world again or looks in on it, whole number. Range 14-60. Lower makes rivals react faster and the day slower.",
+      "tradeMargin": "Least profit, as a fraction of cost, before a rival carries goods on a trip it is making anyway. Prices may move on the way. Range 0.05-0.5.",
+      "tradeWalletShare": "Most of a world's wallet, as a fraction, a rival plans to sell one load for. Range 0.1-0.5. Higher empties small worlds."
     },
     "count": 3,
     "maxCount": 6,
     "cashBuffer": [1500, 3000],
-    "maxDebtShare": [0.25, 0.4]
+    "maxDebtShare": [0.25, 0.4],
+    "maxPaybackDays": [50, 100],
+    "taste": [0.7, 1.3],
+    "lowestLevel": 0.85,
+    "plansCompared": 3,
+    "planDays": 28,
+    "tradeMargin": 0.15,
+    "tradeWalletShare": 0.25
   },
   "worldValue": {
     "comment": {

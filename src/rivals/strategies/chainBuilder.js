@@ -1,27 +1,68 @@
 /**
- * The first strategy (M4.1a): build each world's usual chains (`worldValue.chains`) in order, borrowing up to a share of
- * what it owns, and when every world is full, buy another it has found, or explore to find one.
- * TODO(M4.1b): choose recipes by margin, mothball what loses money, and trade on the way.
+ * The first strategy (M4.1, D-185, D-187): put money where it comes back soonest. It plans each of its worlds now and then,
+ * and the nearest of each class it could buy (`../plans.js`), flies to the plan that pays back fastest and builds it. With
+ * nothing it can pay for, it looks in on its worlds, mothballing what loses money, or explores. On the way it carries goods
+ * that sell for more where it is going (`../trading.js`).
+ * It never buys a world just to use up cash: with nothing at risk in owning one, that bought out the galaxy (D-195).
+ *
+ * `rival.memory` holds `plans`, by world id (`{ day, plan }`, `plan` null when nothing pays there), and `visits`, the day it
+ * was last at each world.
  */
 const bank = require('../../bank');
 const { askingPrice } = require('../../acquisition');
 const { isForSale } = require('../../ownership');
-const { getWorldValueTuning } = require('../../worldValue');
+const { getDemandTuning } = require('../../economy/demand');
+const { getCalendarTuning } = require('../../time/calendar');
 const { getRivalTuning } = require('../tuning');
 const { routesFrom } = require('../travel');
+const { planWorld, losingBuildings } = require('../plans');
+const { loadForTrip, unloadAt } = require('../trading');
 const actions = require('../actions');
+
+/** Building prices rise as materials run short, so a set of buildings is paid for only with this much over its quote. */
+const COST_MARGIN = 1.1;
 
 /**
  * Draw this rival's habits.
  * @param {Object} stream - Random stream.
  * @param {Object} internals - Parsed `game_internals.json`.
- * @returns {{cashBuffer: number, maxDebtShare: number}} Cash it keeps back, and the most it borrows against what it owns.
+ * @returns {{cashBuffer: number, maxDebtShare: number, maxPaybackDays: number, taste: Object<string, number>}} Cash it keeps
+ *   back, the most it borrows against what it owns, the slowest payback it accepts, and how much it favors each good.
  * @example
- * createTraits(random.stream('traits'), internals); // { cashBuffer: 2210, maxDebtShare: 0.31 }
+ * createTraits(random.stream('traits'), internals); // { cashBuffer: 2210, maxDebtShare: 0.31, maxPaybackDays: 74, taste: {...} }
  */
 function createTraits(stream, internals) {
-  const { cashBuffer, maxDebtShare } = getRivalTuning(internals);
-  return { cashBuffer: stream.int(...cashBuffer), maxDebtShare: stream.float(...maxDebtShare) };
+  const { cashBuffer, maxDebtShare, maxPaybackDays, taste } = getRivalTuning(internals);
+  return {
+    cashBuffer: stream.int(...cashBuffer),
+    maxDebtShare: stream.float(...maxDebtShare),
+    maxPaybackDays: stream.int(...maxPaybackDays),
+    taste: Object.fromEntries(Object.keys(getDemandTuning(internals).basket).map(good => [good, stream.float(...taste)]))
+  };
+}
+
+/**
+ * What the rival remembers, filled in the first time and for rivals saved before M4.1b.
+ * @param {Object} view - The view.
+ * @returns {{plans: Object<string, Object>, visits: Object<string, number>}} The live memory.
+ * @example
+ * memoryOf(view).visits[3]; // 12
+ */
+function memoryOf({ rival }) {
+  rival.memory.plans = rival.memory.plans || {};
+  rival.memory.visits = rival.memory.visits || {};
+  return rival.memory;
+}
+
+/**
+ * The day it is.
+ * @param {Object} game - The game.
+ * @returns {number} Whole days since the start.
+ * @example
+ * today(game); // 12
+ */
+function today(game) {
+  return Math.floor(game.getTicks() / getCalendarTuning(game.getInternals()).ticksPerDay);
 }
 
 /**
@@ -36,26 +77,36 @@ function ownWorlds({ game, company }) {
 }
 
 /**
- * The next building a world's chains still lack that can be built there.
+ * The world of each class it knows and could buy that is nearest its home.
  * @param {Object} view - The view.
- * @param {Object} world - Stellar object.
- * @returns {{type: string, product: (string|undefined), cost: number}|null} The building, or null when it has them all.
+ * @returns {Object[]} Stellar objects with markets, at most one a class.
  * @example
- * nextBuilding(view, world); // { type: 'Farm', product: 'yeast', cost: 1300 }
+ * worldsToBuy(view).map(({ className }) => className); // ['Farm World', 'Earth-like']
  */
-function nextBuilding({ game }, world) {
-  const chain = getWorldValueTuning(game.getInternals()).chains[world.className] || [];
-  const standing = [...world.buildings.list(), ...world.buildings.queued()];
-  const wanted = new Map();
-  for (const entry of chain) {
-    const [type, product] = entry.split(':');
-    wanted.set(entry, (wanted.get(entry) || 0) + 1);
-    const have = standing.filter(b => b.type === type && (!product || b.product === product)).length;
-    if (have >= wanted.get(entry)) continue;
-    const cost = actions.buildCost(game, world, { type, product });
-    if (cost !== null) return { type, product, cost };
+function worldsToBuy({ game, rival, company }) {
+  const universe = game.getUniverse();
+  const home = game.findStellarObject(company.getHomeWorldId());
+  const routes = routesFrom(universe, home?.location ?? rival.location);
+  const distance = world => routes.get(world.location)?.ticks ?? Infinity;
+  const nearestOf = new Map();
+  for (const world of universe.stellarObjects) {
+    if (!isForSale(world) || !world.marketState || !rival.hasExplored(world.location)) continue;
+    const best = nearestOf.get(world.className);
+    if (!best || distance(world) < distance(best)) nearestOf.set(world.className, world);
   }
-  return null;
+  return [...nearestOf.values()];
+}
+
+/**
+ * The cash a rival keeps in hand: its buffer for each world, since Factories and Retail Centers buy their goods only with
+ * cash above `factories.cashReserve`, and sell little when they can't.
+ * @param {Object} view - The view.
+ * @returns {number} Whole credits.
+ * @example
+ * bufferOf(view); // 6630 with three worlds
+ */
+function bufferOf({ rival, company }) {
+  return rival.traits.cashBuffer * Math.max(1, company.stellarObjects.length);
 }
 
 /**
@@ -82,21 +133,79 @@ function room({ game, rival, company }, extraCollateral = 0) {
  * loanFor(view, 6400); // 1200
  */
 function loanFor(view, price, extraCollateral = 0) {
-  const needed = Math.max(0, price + view.rival.traits.cashBuffer - view.company.getBalance());
+  const needed = Math.ceil(Math.max(0, price + bufferOf(view) - view.company.getBalance()));
   if (needed === 0) return 0;
   return needed <= room(view, extraCollateral) ? needed : null;
 }
 
 /**
- * Repay with cash above the buffer: drawing again is free, so idle cash beside a debt only costs interest.
+ * What borrowing more would add to the company's interest: the loan's own, and the higher rate on what it owes already.
+ * @param {Object} view - The view.
+ * @param {number} loan - Credits.
+ * @param {number} extraCollateral - See `room()`.
+ * @returns {number} Credits a day.
+ * @example
+ * interestOn(view, 20000, 0); // 120
+ */
+function interestOn({ game, company }, loan, extraCollateral) {
+  if (loan <= 0) return 0;
+  const { debt, collateral, weeklyRate } = bank.describeCredit(game, company);
+  const after = bank.priceLoan(game, company, debt + loan, collateral + extraCollateral).weeklyRate;
+  return (((debt + loan) * after) - (debt * weeklyRate)) / 7;
+}
+
+/**
+ * The plans it can pay for and that pay back soon enough, soonest first.
+ * @param {Object} view - The view.
+ * @returns {{world: Object, payback: number}[]} Worlds to go to.
+ * @example
+ * openPlans(view)[0]?.world.name; // 'Haven'
+ */
+function openPlans(view) {
+  const { game, rival, company } = view;
+  const slowest = rival.traits.maxPaybackDays ?? getRivalTuning(game.getInternals()).maxPaybackDays[1];
+  const open = [];
+  for (const [worldId, { plan }] of Object.entries(memoryOf(view).plans)) {
+    const world = game.findStellarObject(Number(worldId));
+    if (!plan || !world || (world.owner !== company.name && !isForSale(world))) continue;
+    const price = world.owner === company.name ? 0 : askingPrice(game, world);
+    const loan = loanFor(view, price + (plan.cost * COST_MARGIN), price);
+    if (loan === null) continue;
+    const gain = (plan.gain * (rival.traits.taste?.[plan.product] ?? 1)) - interestOn(view, loan, price);
+    const payback = gain > 0 ? plan.cost / gain : Infinity;
+    if (payback <= slowest) open.push({ world, payback });
+  }
+  return open.sort((a, b) => a.payback - b.payback);
+}
+
+/**
+ * Keep cash at the buffer: repay with what is above it (drawing again is free, so idle cash beside a debt only costs
+ * interest), and borrow back up to it, past its own debt limit if need be, since Factories and Retail Centers stop buying
+ * below `factories.cashReserve` and the company would bleed. On its turn to plan, think about one world: one never planned,
+ * or planned too long ago.
  * @param {Object} view - The view.
  * @returns {Object[]} Events.
  * @example
  * manage(view);
  */
 function manage(view) {
-  const spare = view.company.getBalance() - view.rival.traits.cashBuffer;
-  if (spare <= 0 || view.company.getOutstandingDebt() <= 0) return [];
+  const { game, rival, company } = view;
+  const { plans } = memoryOf(view);
+  const { planDays } = getRivalTuning(game.getInternals());
+  const day = today(game);
+  const own = ownWorlds(view);
+  const stale = world => !plans[world.id] || day - plans[world.id].day >= planDays;
+  const next = view.mayPlan &&
+    (own.find(stale) || (openPlans(view).length === 0 ? worldsToBuy(view).find(stale) : null));
+  if (next) {
+    plans[next.id] = { day, plan: planWorld(view, next, rival.traits.taste) };
+  }
+
+  const spare = company.getBalance() - bufferOf(view);
+  if (spare < 0) {
+    return [actions.borrow(view, Math.min(-spare, bank.describeCredit(game, company).available))].filter(Boolean);
+  }
+  if (spare === 0 || company.getOutstandingDebt() <= 0) return [];
   return [actions.repay(view, spare)].filter(Boolean);
 }
 
@@ -114,8 +223,8 @@ function nearest(places, random) {
 }
 
 /**
- * Where to go: a world with a building it can pay for; with every world full, a world it can buy; with none known, an
- * unexplored system. Otherwise it waits for the money.
+ * Where to go: the plan that pays back soonest; then a world of its own it hasn't seen for `planDays`; then the nearest
+ * system it hasn't explored. Otherwise it stays.
  * @param {Object} view - The view.
  * @returns {{systemId: number, worldId: (number|null)}|null} The trip, or null to stay.
  * @example
@@ -123,46 +232,22 @@ function nearest(places, random) {
  */
 function chooseDestination(view) {
   const { game, rival, random } = view;
-  const universe = game.getUniverse();
-  const routes = routesFrom(universe, rival.location);
-  const trip = world => ({ systemId: world.location, worldId: world.id,
-    ticks: (routes.get(world.location)?.ticks ?? Infinity) + (rival.at === world.id ? 0 : 1) });
+  const [best] = openPlans(view);
+  if (best) return { systemId: best.world.location, worldId: best.world.id };
 
-  const wanting = ownWorlds(view).map(world => ({ world, next: nextBuilding(view, world) })).filter(({ next }) => next);
-  if (wanting.length > 0) {
-    const ready = wanting.filter(({ next }) => loanFor(view, next.cost) !== null).map(({ world }) => trip(world));
-    return strip(nearest(ready, random));
-  }
-
-  const chains = getWorldValueTuning(game.getInternals()).chains;
-  const known = universe.stellarObjects.filter(world => isForSale(world) && chains[world.className] &&
-    rival.hasExplored(world.location));
-  if (known.length > 0) {
-    const affordable = known.filter(world => {
-      const price = askingPrice(game, world);
-      return loanFor(view, price, price) !== null;
-    });
-    return strip(nearest(affordable.map(trip), random));
-  }
-
+  const { visits } = memoryOf(view);
+  const routes = routesFrom(game.getUniverse(), rival.location);
+  const overdue = ownWorlds(view)
+    .filter(({ id }) => today(game) - (visits[id] ?? -Infinity) >= getRivalTuning(game.getInternals()).planDays)
+    .map(world => ({ systemId: world.location, worldId: world.id, ticks: routes.get(world.location)?.ticks ?? Infinity }));
   const unexplored = [...routes].filter(([systemId]) => !rival.hasExplored(systemId))
     .map(([systemId, { ticks }]) => ({ systemId, worldId: null, ticks }));
-  return strip(nearest(unexplored, random));
-}
-
-/**
- * A destination without the distance used to choose it.
- * @param {Object|null} place - With `systemId` and `worldId`.
- * @returns {{systemId: number, worldId: (number|null)}|null} The trip.
- * @example
- * strip({ systemId: 4, worldId: null, ticks: 9 }); // { systemId: 4, worldId: null }
- */
-function strip(place) {
+  const place = nearest(overdue, random) || nearest(unexplored, random);
   return place ? { systemId: place.systemId, worldId: place.worldId } : null;
 }
 
 /**
- * Buy the world if it came for that, then build all it can there.
+ * Sell or store what it brought, buy the world if it came for that, build the world's plan, and mothball what loses money.
  * @param {Object} view - The view.
  * @param {Object} world - The world the ship is at.
  * @returns {Object[]} Events.
@@ -171,29 +256,57 @@ function strip(place) {
  */
 function visit(view, world) {
   const { game, company } = view;
-  const events = [];
+  const { plans, visits } = memoryOf(view);
+  const events = unloadAt(view, world);
   const borrowFor = (price, extraCollateral = 0) => {
     const loan = loanFor(view, price, extraCollateral);
-    if (loan === null) return false;
-    if (loan === 0) return true;
+    if (!loan) return loan === 0;
     const event = actions.borrow(view, loan, extraCollateral);
     if (event) events.push(event);
     return Boolean(event);
   };
 
-  if (isForSale(world) && ownWorlds(view).every(own => !nextBuilding(view, own))) {
+  const isGoal = openPlans(view).some(({ world: goal }) => goal === world);
+  if (isGoal && isForSale(world)) {
     const price = askingPrice(game, world);
-    if (borrowFor(price, price)) {
-      events.push(...[actions.buyWorld(view, world)].filter(Boolean));
+    if (borrowFor(price, price)) events.push(actions.buyWorld(view, world));
+  }
+  if (world.owner !== company.name) return events.filter(Boolean);
+
+  if (isGoal) {
+    const left = [...plans[world.id].plan.builds];
+    while (left.length > 0) {
+      const { type, product, reopen } = left[0];
+      const cost = reopen === undefined ? actions.buildCost(game, world, { type, product }) : 0;
+      if (cost === null || (cost > 0 && !borrowFor(cost))) break;
+      const done = reopen === undefined
+        ? actions.build(view, world, { type, product })
+        : actions.setMothballed(view, world, reopen, false);
+      if (!done) break;
+      events.push(done);
+      left.shift();
     }
+    // Plan again tomorrow, from what stands here now: the rest of an unfinished set is the first thing that will pay.
+    delete plans[world.id];
+  } else if (today(game) - (visits[world.id] ?? -Infinity) >= getRivalTuning(game.getInternals()).planDays) {
+    losingBuildings(view, world).forEach(id => events.push(actions.setMothballed(view, world, id, true)));
   }
-  if (world.owner !== company.name) return events;
-  for (let next = nextBuilding(view, world); next && borrowFor(next.cost); next = nextBuilding(view, world)) {
-    const built = actions.build(view, world, next);
-    if (!built) break;
-    events.push(built);
-  }
-  return events;
+  visits[world.id] = today(game);
+  return events.filter(Boolean);
 }
 
-module.exports = { id: 'chain_builder', createTraits, manage, chooseDestination, visit, nextBuilding };
+/**
+ * Fill the hold for the trip, with cash above the buffer: goods are never bought on credit.
+ * @param {Object} view - The view.
+ * @param {Object} world - The world it is leaving.
+ * @returns {Object[]} Events.
+ * @example
+ * depart(view, home);
+ */
+function depart(view, world) {
+  const { game, rival, company } = view;
+  const to = rival.destination.worldId === null ? null : game.findStellarObject(rival.destination.worldId);
+  return to ? loadForTrip(view, world, to, Math.max(0, company.getBalance() - bufferOf(view))) : [];
+}
+
+module.exports = { id: 'chain_builder', createTraits, manage, chooseDestination, visit, depart };

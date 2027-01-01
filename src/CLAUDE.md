@@ -52,19 +52,25 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - Overrides `moveTo()` to keep `currentSystem` synchronized
   - Inherits all Trader methods for movement and cargo management
 
-- **src/rivals/** - Rival companies (M4.1, D-183 to D-190). A rival's company is an ordinary `Corporation`, under the player's money,
+- **src/rivals/** - Rival companies (M4.1, D-183 to D-192). A rival's company is an ordinary `Corporation`, under the player's money,
   credit and seizure rules
   - `state.js`: `getRivalState(game)` (`{ rivals, random }` on `game.rivalry`), `createRivals(game, count)` (called by
     `initializeGame(playerData, { rivals })`), and the save data (`rivalry`; older saves have none). `random` is the seeded
     `RandomSource` of src/economy/rng.js: rivals draw from it, never from `Math.random()`, so a loaded game goes on the same way
   - `rival.js`: `Rival`, a `Trader` with its ship's place (`location`, `at`, `destination`, `travelTicks`), the systems it knows
-    and its `traits`. Its own `credits` stay 0: everything is company money
+    its `traits`, and its strategy's `memory` (plain data, saved). Its own `credits` stay 0: everything is company money, the hold
+    included (`companyCargo`)
   - `step.js`: the daily cycle's `rivals` step. Each rival spends the day's ticks flying at the player's costs (`travel.js`) and
     acts on each world it reaches. `report.rivals` lists what they did, each event with its `cashChange`, which the harness adds up
   - `actions.js`: **the only way a strategy acts.** It holds rivals to the player's rules (ship at the world to build or buy, D-136).
     A new kind of action goes here, and returns an event
+  - `plans.js`: what to build at a world (`planWorld()`) and what to mothball there (`losingBuildings()`), from the player's own
+    settled estimate. A plan counts what its output does to prices at the company's other worlds, and is dropped if it pushes a
+    good below `rivals.lowestLevel`. Estimates take 15-40 ms each, so they run on a rival's turn to plan (`view.mayPlan`, one
+    rival a day) or on a visit
+  - `trading.js`: what the ship carries on trips it makes anyway (D-187)
   - `strategies/`: how a rival plays (D-185); `index.js` says what a strategy module provides and lists them. `chainBuilder.js`
-    builds each world's `worldValue.chains`, then buys or explores. Keep estimates (`estimates.js`, 100 ms each) out of a daily decision
+    builds or buys wherever a plan pays back soonest, looks in on its worlds every `rivals.planDays`, and otherwise explores
   - **Nothing a rival does may reach the player as a notice, alert, stop or summary**: notices name the world's `owner` and the clock
     drops those of other companies
 
@@ -324,7 +330,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
       and upkeep, pure
     - `demand.js`: the daily basket populations buy, finished goods only, pure (D-59, D-77; tiers since M2.4,
       D-116): `TIERS` (basic, comfort, premium), `getDemandTuning()` (`tiers`, `walletPhase`, `classWeights`,
-      `idealStockDays`, plus the flattened `basket` and `tierOf`), `walletHealth()`, `tierFactor()` (class weight ×
+      `idealStockDays`, plus the flattened `basket` and `tierOf`; a frozen block is parsed once), `walletHealth()`, `tierFactor()` (class weight ×
       wallet phase), `dailyDemand()`, `dailyBasket()`, `basketByTier()` (the retail panel). Demand depends on the
       world's wallet, so prices move with it. `pricing.js` uses it for ideal stock's demand term. Say "consume",
       never "eat". Since M2.3 also `factoryDailyUse()`, `ownDailyCapacity()` and `factoryDailyDemand()` (the
@@ -377,7 +383,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
       on each production entry. Goods a company's buildings pass each other on a day count at the lower of what they cost
       to make that day and what the local market would pay. **Figures only: no money moves (D-61)**, and credits always equal charges,
       so the buildings' nets add up to the world's (less `stockRevenue`). Goods from older or unloaded stock are free
-    - `estimates.js` (M1.10, D-148): `estimateNewBuilding()`, `estimateSwitch()` and `estimateMothball()` (M3.3), the one answer to "what would it earn?".
+    - `estimates.js` (M1.10, D-148): `estimateNewBuilding()`, `estimateSwitch()` and `estimateMothball()` (M3.3), the one answer to "what would it earn?"; `settleWorld()` also gives the price levels it would leave.
       They run the real `runDay()` on private copies of the world, with and without the change, for 45 days to settle and
       14 to measure, so they follow any rule change. The wallet and Factory experience are held at today's level. About
       100 ms each, so each is its own request (`get-building-estimate`) and nothing waits for them all. Galaxy prices move

@@ -30,6 +30,7 @@ class Rival extends Trader {
     this.at = null; // Stellar object id the ship is docked at or landed on; null in space
     this.destination = null; // { systemId, worldId|null } while on a trip
     this.travelTicks = 0; // Ticks saved up toward the next leg of the trip
+    this.memory = {}; // What its strategy remembers between days, plain data; saved with it
     this.exploredSystems = [location]; // It knows only where it has been (D-188)
   }
 

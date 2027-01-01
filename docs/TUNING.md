@@ -162,8 +162,15 @@ Rival companies. Each starts like the player's: a home Farm World with the `star
 |---|---|---|---|---|
 | `count` | 3 | companies | 0 to `maxCount` | What the New Universe form starts with. More rivals compete for worlds and push down the galaxy price of what they all make. |
 | `maxCount` | 6 | companies | 1-10 | The most the form accepts. The galaxy gets one more guaranteed Farm World for each, so many more crowd out other classes. |
-| `cashBuffer` | [1500, 3000] | credits, lowest and highest | 1000-5000 | Cash a rival keeps back when it spends; each draws its own. Below `factories.cashReserve` its Factories stop buying after every build. Higher makes rivals slower and safer. |
+| `cashBuffer` | [1500, 3000] | credits a world, lowest and highest | 1000-5000 | Cash a rival keeps back for each world it owns; each draws its own. Below `factories.cashReserve` its Factories stop buying after every build. Higher makes rivals slower and safer. |
 | `maxDebtShare` | [0.25, 0.4] | share of collateral, lowest and highest | 0.1-0.5 | The most a rival will owe; each draws its own. `credit.limitShare` caps it anyway. Loan rates climb steeply past 0.35, so higher makes rivals grow faster and fail more often. |
+| `maxPaybackDays` | [50, 100] | days, lowest and highest | 20-150 | The slowest payback, interest counted, a rival accepts; each draws its own. Lower makes rivals pickier and slower to grow. |
+| `taste` | [0.7, 1.3] | multiplier, lowest and highest | 0.5-1.5 | How much a rival favors a finished good, drawn for each good. A wider spread makes rivals differ more and choose worse. |
+| `lowestLevel` | 0.85 | galaxy price level | 0.5-0.95 | A rival won't add to a good if that would push its price below this (1 is usual). It decides how hard rivals press on prices: at 0.9 a player with one bread chain earns about what they would alone; at 0.8, about a third. |
+| `plansCompared` | 3 | chains | 1-6 | How many chains a rival estimates each time it plans a world. More choose better and make the day slower. |
+| `planDays` | 28 | days | 14-60 | How long before a rival plans a world again or looks in on it. Lower makes rivals react faster and the day slower. |
+| `tradeMargin` | 0.15 | share of cost | 0.05-0.5 | The least profit for which a rival carries goods on a trip it is making anyway. |
+| `tradeWalletShare` | 0.25 | share of wallet | 0.1-0.5 | The most of a world's wallet a rival plans to sell one load for. Higher empties small worlds. |
 
 ## Buildings (`buildings`)
 

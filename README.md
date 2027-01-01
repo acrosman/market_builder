@@ -450,8 +450,9 @@ day, what the market covered and what went short.
   credits and a home Farm World elsewhere in the galaxy, with a Farm already built. The opening messages say
   where it is, and its system is already on your map.
 - Rival companies start alongside you, 3 unless you choose another number from 0 to 6. Each has the same start as
-  you: a Farm World with a Farm, the same money, and a ship that flies at your speed. They build, borrow and buy
-  worlds by your rules, know only the systems they have visited, and what they make lowers its price for everyone.
+  you: a Farm World with a Farm, the same money, and a ship that flies at your speed. They build, borrow,
+  trade and buy worlds by your rules, know only the systems they have visited, and pick what to make by what pays. What they
+  make lowers its price for everyone.
 - Company names must be unique and can't be "Independent", the name unowned worlds go by.
 
 These numbers live in `data/game_internals.json`; see [Tuning the Game](docs/TUNING.md).

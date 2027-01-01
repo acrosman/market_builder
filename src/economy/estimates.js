@@ -98,16 +98,16 @@ function settledNet(world, content, company, afterDay) {
 }
 
 /**
- * A company's net a day at a world once the market has settled: sales less upkeep and goods bought.
+ * How a world would settle under a company: what it would net a day, and where that would leave galaxy prices.
  * @param {Object} game - The game, read only.
  * @param {Object} world - The world, read only.
  * @param {Object} company - The company that would run it, read only.
  * @param {Function} [change] - `(copy) => void`: changes the copied world's buildings before it runs.
- * @returns {number} Credits a day, unrounded.
+ * @returns {{net: number, prices: PriceIndex}} Credits a day, unrounded, and the copied price levels at the end.
  * @example
- * settledWorldNet(game, homeWorld, company); // 374.8
+ * settleWorld(game, homeWorld, company).prices.getLevel('bread'); // 0.92
  */
-function settledWorldNet(game, world, company, change = () => {}) {
+function settleWorld(game, world, company, change = () => {}) {
   const copy = copyWorld(world, game.getDataDirectory());
   change(copy);
   const goodsData = game.getMarket().getGoodsData();
@@ -117,10 +117,25 @@ function settledWorldNet(game, world, company, change = () => {}) {
     game.getInternals());
   const internals = game.getInternals();
   const content = { goodsData, buildingsData: game.getBuildingsData(), recipes: game.getRecipes(), internals };
-  return settledNet(copy, content, Corporation.fromJSON(company.toJSON()), (summary) => {
+  const net = settledNet(copy, content, Corporation.fromJSON(company.toJSON()), (summary) => {
     prices.advance({ offMap, flows: { ...flows, [world.id]: worldFlows(summary) }, internals });
     return prices.applyTo(goodsData);
   });
+  return { net, prices };
+}
+
+/**
+ * A company's net a day at a world once the market has settled: sales less upkeep and goods bought.
+ * @param {Object} game - The game, read only.
+ * @param {Object} world - The world, read only.
+ * @param {Object} company - The company that would run it, read only.
+ * @param {Function} [change] - See `settleWorld()`.
+ * @returns {number} Credits a day, unrounded.
+ * @example
+ * settledWorldNet(game, homeWorld, company); // 374.8
+ */
+function settledWorldNet(game, world, company, change) {
+  return settleWorld(game, world, company, change).net;
 }
 
 /**
@@ -179,6 +194,7 @@ module.exports = {
   SETTLE_DAYS,
   MEASURE_DAYS,
   settledNet,
+  settleWorld,
   settledWorldNet,
   estimateNewBuilding,
   estimateSwitch,
