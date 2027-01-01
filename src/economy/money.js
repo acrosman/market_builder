@@ -49,7 +49,11 @@ const REASONS = Object.freeze({
   // M3.1: a company buys a world from the people who live there (src/acquisition.js)
   WORLD_PURCHASE: 'world_purchase',
   // M3.2: the bank pays back what a seized world was worth beyond the debt (src/solvency.js, D-168)
-  SEIZURE_SURPLUS: 'seizure_surplus'
+  SEIZURE_SURPLUS: 'seizure_surplus',
+  // M4.1c: a company pays the people of each world beyond its home world every week (src/holdings.js, D-198), and a world's people
+  // buy it back from the company that gives it up (src/worldSale.js, D-202)
+  ADMINISTRATION: 'administration',
+  WORLD_SALE: 'world_sale'
 });
 
 const KNOWN_REASONS = new Set(Object.values(REASONS));

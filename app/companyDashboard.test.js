@@ -43,6 +43,38 @@ describe('companyDashboard (M1.10)', () => {
     expect(messages.missingKeys).toEqual([]);
   });
 
+  test('shows administration only when there is some, and how each world is looked after (M4.1c)', async () => {
+    await companyDashboard.render(dashboard, messages.resolve);
+    expect(isHidden('dashboard-administration')).toBe(true);
+
+    const cared = care => ({ ...dashboard.worlds[0], care });
+    await companyDashboard.render({
+      ...dashboard,
+      administration: { worlds: 2, weekly: 1340 },
+      average: { ...dashboard.average, administration: 191, net: 498 },
+      worlds: [
+        cared({ status: 'grace', running: 1, required: 5, daysLeft: 42, percent: 100 }),
+        cared({ status: 'neglected', running: 2, required: 5, daysLeft: 0, percent: 85 }),
+        cared({ status: 'recovering', running: 5, required: 5, daysLeft: 0, percent: 90 }),
+        cared({ status: 'fine', running: 6, required: 5, daysLeft: 0, percent: 100 })
+      ]
+    }, messages.resolve);
+    expect(text('dashboard-administration')).toBe('Administration: 1,340 cr a week for 2 worlds beyond the home world. Each one more raises it for all.');
+    expect(text('dashboard-average')).toContain('administration 191 cr, interest 11 cr, net +498 cr.');
+    const care = [...document.querySelectorAll('.dashboard-world-care')];
+    expect(care.map(line => line.textContent)).toEqual([
+      'Buildings running: 1 of 5 needed. It starts to lose value in 42 days.',
+      'Neglected. Buildings running: 2 of 5 needed. Worth 85% of its full value and falling.',
+      'Recovering from neglect: worth 90% of its full value.',
+      ''
+    ]);
+    expect(care.map(line => line.classList.contains('hidden'))).toEqual([false, false, false, true]);
+
+    await companyDashboard.render({ ...dashboard, administration: { worlds: 1, weekly: 335 } }, messages.resolve);
+    expect(text('dashboard-administration')).toContain('335 cr a week for 1 world beyond');
+    expect(messages.missingKeys).toEqual([]);
+  });
+
   test('lists each world and building, goods passed on as one signed figure, losses marked', async () => {
     const mill = { ...farm, id: 2, label: 'Factory', productLabel: 'Mill wheat into flour', passedIn: 60, passedOut: 0, net: -80 };
     const housing = { ...farm, id: 3, label: 'Housing', productLabel: null, running: null, upkeep: 5, passedOut: 0, net: -5 };

@@ -47,6 +47,7 @@ describe('navigationHandlers', () => {
       openTradeModal: jest.fn(),
       openBuildingsModal: jest.fn(),
       openBuyWorldModal: jest.fn(),
+      openSellWorldModal: jest.fn(),
       openStockModal: jest.fn()
     };
 
@@ -487,6 +488,18 @@ describe('navigationHandlers', () => {
         await navigationHandlers.updateAvailableActions({ ...baseLocationState, playerState, objects: [{ ...objects[0], forSale }] });
         expect(document.querySelector('#local-buttons [data-action="buy-world"]')).toBeNull();
       }
+    });
+
+    test('a world the company can spare can be sold while the ship is there (M4.1c)', async () => {
+      const state = canSell => ({ ...baseLocationState, playerState: { dockedAt: null, landedOn: 10 },
+        objects: [{ id: 10, type: 'Planet', name: 'New Terra', capabilities: { market: true }, canSell }] });
+      await navigationHandlers.updateAvailableActions(state(true));
+      const button = document.querySelector('#local-buttons [data-action="sell-world"]');
+      expect(button.textContent).toBe('Sell This World');
+      button.click();
+      expect(mockContext.openSellWorldModal).toHaveBeenCalledTimes(1);
+      await navigationHandlers.updateAvailableActions(state(false));
+      expect(document.querySelector('#local-buttons [data-action="sell-world"]')).toBeNull();
     });
 
     test('clears previous buttons before rendering new ones', async () => {
@@ -1024,9 +1037,15 @@ describe('navigationHandlers', () => {
         const calls = await waitDays(1, { 1: { weekly } });
         expect(linesOf(calls, 'day_summary')).toHaveLength(1);
         expect(linesOf(calls, 'week_summary')).toEqual([['message:time.week_summary', {
-          week: 1, companyName: 'Trade Guild', sales: '12,500', inputs: '3,000', upkeep: '900', interest: '338',
+          week: 1, companyName: 'Trade Guild', sales: '12,500', inputs: '3,000', upkeep: '900', administration: '0', interest: '338',
           net: '+8,262', cash: '18,262', cashChange: '+8,262', netWorth: '66,000', netWorthChange: '-1,500'
         }]]);
+      });
+
+      test('a week with administration names it (M4.1c)', async () => {
+        const calls = await waitDays(7, { 7: { weekly: weekly.map(week => ({ ...week, administration: 1340 })) } });
+        expect(linesOf(calls, 'week_summary_administration')).toEqual([
+          ['message:time.week_summary_administration', expect.objectContaining({ administration: '1,340' })]]);
       });
 
       test('a new warning prints once: with its day, or as part of the summary when a week ends', async () => {

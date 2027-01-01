@@ -101,6 +101,8 @@ contextBridge.exposeInMainWorld('api', {
       'get-company-worlds',
       'get-world-offer',
       'buy-world',
+      'get-world-sale-offer',
+      'sell-world',
       'get-economy-overview',
       'get-world-economy',
       'get-good-economy',

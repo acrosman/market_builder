@@ -10,6 +10,7 @@ const { constructBuilding, quoteConstruction } = require('../construction');
 const { createConstructionPayment } = require('../economy/companyFinance');
 const { purchaseWorld, askingPrice } = require('../acquisition');
 const { isForSale } = require('../ownership');
+const worldSale = require('../worldSale');
 const { REASONS } = require('../economy/money');
 const { tradeWithMarket } = require('../economy/marketTrade');
 const { stockRoom, unitsThatFit } = require('../economy/companyStock');
@@ -99,6 +100,22 @@ function buyWorld({ game, rival, company }, world) {
   const result = purchaseWorld(game, company, world);
   return result.success
     ? { type: 'bought', companyName: company.name, worldId: world.id, cashChange: -result.quote.price }
+    : null;
+}
+
+/**
+ * Sell the world the ship is at to its people, or abandon it when they can pay nothing (M4.1c).
+ * @param {Object} view - A strategy's view.
+ * @param {Object} world - Stellar object.
+ * @returns {Object|null} A `sold` event.
+ * @example
+ * sellWorld(view, world);
+ */
+function sellWorld({ game, rival, company }, world) {
+  if (rival.at !== world.id) return null;
+  const result = worldSale.sellWorld(game, company, world);
+  return result.success
+    ? { type: 'sold', companyName: company.name, worldId: world.id, cashChange: result.cashChange }
     : null;
 }
 
@@ -232,4 +249,4 @@ function unloadStock(view, world, goodName, units) {
   return { type: 'unloaded', companyName: company.name, worldId: world.id, goodName, units: moved, cashChange: 0 };
 }
 
-module.exports = { buildCost, build, borrow, repay, buyWorld, setMothballed, buyGoods, sellGoods, loadStock, unloadStock };
+module.exports = { buildCost, build, borrow, repay, buyWorld, sellWorld, setMothballed, buyGoods, sellGoods, loadStock, unloadStock };

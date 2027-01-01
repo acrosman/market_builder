@@ -103,6 +103,63 @@ describe('rivals (M4.1)', () => {
     });
   });
 
+  describe('holding worlds (M4.1c)', () => {
+    const strategy = STRATEGIES[DEFAULT_STRATEGY];
+    let haven;
+
+    beforeEach(() => {
+      haven = game.findStellarObject(5);
+      rival.explore(3);
+    });
+
+    /** Give the company Haven, and a week in which it earned `net` a day there with nothing worth building. */
+    const ownHaven = (net) => {
+      transferWorld(game, haven, company);
+      rival.memory.plans = { [haven.id]: { day: 0, plan: null } };
+      for (let day = 1; day <= 7; day++) {
+        company.ledger.recordDay({ day, cash: 0, netWorth: 0, interest: 0, administration: 0,
+          worlds: { [haven.id]: { revenue: net, upkeep: 0, inputs: 0, buildings: {} } } });
+      }
+      landAt(haven);
+    };
+
+    test('selling needs the ship there and another world to keep', () => {
+      transferWorld(game, haven, company);
+      expect(actions.sellWorld(view, haven)).toBeNull();
+      landAt(haven);
+      const cash = company.getBalance();
+      const event = actions.sellWorld(view, haven);
+      expect(event).toEqual({ type: 'sold', companyName: company.name, worldId: haven.id, cashChange: company.getBalance() - cash });
+      expect(haven.owner).toBe('Independent');
+      landAt(home);
+      expect(actions.sellWorld(view, home)).toBeNull();
+    });
+
+    test('a world that loses more than selling it would is sold, and one that earns its keep is not', () => {
+      ownHaven(200);
+      expect(strategy.visit(view, haven).map(({ type }) => type)).not.toContain('sold');
+      transferWorld(game, haven, null);
+      delete rival.memory.visits[haven.id];
+      ownHaven(-3000);
+      expect(strategy.visit(view, haven)).toEqual([expect.objectContaining({ type: 'sold', worldId: haven.id })]);
+      expect(game.auditMoney().balanced).toBe(true);
+    });
+
+    test('a world that can\'t earn what it adds to the administration is not bought', () => {
+      giveCredits(company, 200000, game.getMoney());
+      rival.memory.plans = { [haven.id]: { day: 0, plan: { product: 'bread', builds: [], cost: 100, gain: 1000 } } };
+      const goal = () => strategy.chooseDestination(view);
+      expect(goal()).toEqual({ systemId: 3, worldId: haven.id });
+      view.game = createRivalGame({ holdings: { administrationRate: 0.1 } });
+      const other = getRivalState(view.game).rivals[0];
+      Object.assign(view, { rival: other, company: view.game.findCorporation(other.companyName) });
+      giveCredits(view.company, 200000, view.game.getMoney());
+      other.explore(3);
+      other.memory.plans = rival.memory.plans;
+      expect(goal()).not.toEqual(expect.objectContaining({ worldId: haven.id }));
+    });
+  });
+
   describe('the chain builder', () => {
     const strategy = STRATEGIES.chain_builder;
 

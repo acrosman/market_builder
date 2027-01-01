@@ -164,6 +164,7 @@ function settleCompany(game, company) {
   const add = (type, cashChange, vars) => events.push({ type, companyName: company.name, cashChange, ...vars });
 
   const missedPayment = company.getBalance() < 0;
+  company.setMissedPayment(missedPayment);
   const covered = coverOverdraft(game, company);
   if (covered > 0) {
     add(SOLVENCY_EVENTS.OVERDRAFT_COVERED, covered, { amount: covered, debt: company.getOutstandingDebt() });
@@ -228,5 +229,6 @@ module.exports = {
   SOLVENCY_EVENTS,
   getSolvencyTuning,
   describeSolvency,
+  worldWorth,
   runSolvencyStep
 };

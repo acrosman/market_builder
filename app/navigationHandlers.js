@@ -15,6 +15,7 @@
   let _openTradeModal;
   let _openBuildingsModal;
   let _openBuyWorldModal;
+  let _openSellWorldModal;
   let _openStockModal;
   let _refreshCompanyManagementButtons;
 
@@ -48,6 +49,7 @@
    * @param {Function} context.openTradeModal - Open the trade modal for an object.
    * @param {Function} context.openBuildingsModal - Open the buildings modal for an object.
    * @param {Function} context.openBuyWorldModal - Open the purchase window for the world the ship is at (M3.1).
+   * @param {Function} context.openSellWorldModal - Open the sale window for it (M4.1c).
    * @param {Function} [context.openStockModal] - Open the company stock modal for an object (M2.2).
    * @param {Function} [context.refreshCompanyManagementButtons] - Rebuild the companies' buttons (M3.2).
    */
@@ -64,6 +66,7 @@
     _openTradeModal = context.openTradeModal;
     _openBuildingsModal = context.openBuildingsModal;
     _openBuyWorldModal = context.openBuyWorldModal;
+    _openSellWorldModal = context.openSellWorldModal;
     _openStockModal = context.openStockModal;
     _refreshCompanyManagementButtons = context.refreshCompanyManagementButtons || (() => {});
     _busy = false;
@@ -228,12 +231,14 @@
   function _showWeek(summary) {
     const { formatSigned } = window.gameHelpers;
     const amount = key => Number(summary[key]).toLocaleString();
-    _addMessage('message:time.week_summary', {
+    const key = summary.administration > 0 ? 'week_summary_administration' : 'week_summary';
+    _addMessage(`message:time.${key}`, {
       week: summary.week,
       companyName: summary.companyName,
       sales: amount('sales'),
       inputs: amount('inputs'),
       upkeep: amount('upkeep'),
+      administration: Number(summary.administration || 0).toLocaleString(),
       interest: amount('interest'),
       net: formatSigned(summary.net),
       cash: amount('cash'),
@@ -615,6 +620,9 @@
 
       if (currentObject?.forSale) {
         addActionButton(localButtons, 'buy-world', 'navigation.actions.buy_world', {}, () => _openBuyWorldModal());
+      }
+      if (currentObject?.canSell) {
+        addActionButton(localButtons, 'sell-world', 'navigation.actions.sell_world', {}, () => _openSellWorldModal());
       }
 
       addActionButton(localButtons, 'takeoff', 'navigation.actions.take_off', {}, handleTakeOff);

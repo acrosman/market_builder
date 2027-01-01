@@ -30,7 +30,10 @@ class StellarObject {
     this.name = name;
     this.landedImage = ''; // Image shown when player is docked/landed
     this.owner = 'Independent'; // Corporation name or "Independent"
-    this.value = 0; // What the world is worth without its buildings; set by src/worldValue.js
+    this.value = 0; // What the world is worth without its buildings, in the condition it is in; set by src/worldValue.js
+    this.fullValue = null; // The same, were it looked after (M4.1c, src/holdings.js); null in saves from before
+    this.condition = 1; // Share of its full value a neglected world still has
+    this.ownedSince = null; // Day its company got it; null while nobody owns it
     this.wallet = 0; // The population's money; endowed when a game starts, changed only by money.js
     this.dataDir = dataDir; // Store for later use
 
@@ -346,8 +349,8 @@ class StellarObject {
   }
 
   /**
-   * Set what the world itself is worth, without its buildings. `src/worldValue.js` works it out.
-   * @param {number} credits - Whole credits, 0 or more.
+   * Set what the world itself is worth, without its buildings. `src/worldValue.js` works it out. Neglect takes its part off.
+   * @param {number} credits - Its full value: whole credits, 0 or more.
    * @returns {void}
    * @throws {TypeError} For any other value.
    * @example
@@ -357,7 +360,46 @@ class StellarObject {
     if (!Number.isSafeInteger(credits) || credits < 0) {
       throw new TypeError(`A world's value is whole credits, 0 or more, got ${credits}`);
     }
-    this.value = credits;
+    this.fullValue = credits;
+    this.value = Math.round(credits * this.condition);
+  }
+
+  /**
+   * What the world would be worth if it weren't neglected, without its buildings.
+   * @returns {number} Whole credits.
+   * @example
+   * world.getFullValue(); // 67000
+   */
+  getFullValue() {
+    return this.fullValue ?? this.value;
+  }
+
+  /**
+   * Set how much of its full value the world still has, and its value with it (`src/holdings.js`).
+   * @param {number} condition - From 0 to 1.
+   * @returns {void}
+   * @throws {TypeError} For any other value.
+   * @example
+   * world.setCondition(0.92);
+   */
+  setCondition(condition) {
+    if (!Number.isFinite(condition) || condition < 0 || condition > 1) {
+      throw new TypeError(`A world's condition is from 0 to 1, got ${condition}`);
+    }
+    const full = this.getFullValue();
+    this.condition = condition;
+    this.setValue(full);
+  }
+
+  /**
+   * Record the day a company got the world. `transferWorld()` (src/ownership.js) does this.
+   * @param {number|null} day - Whole days since the game began, or null when nobody owns it.
+   * @returns {void}
+   * @example
+   * world.setOwnedSince(12);
+   */
+  setOwnedSince(day) {
+    this.ownedSince = day;
   }
 
   /**

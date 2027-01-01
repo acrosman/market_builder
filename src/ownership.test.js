@@ -1,4 +1,4 @@
-const { transferWorld, isUnowned, isNeutral, isForSale } = require('./ownership');
+const { transferWorld, canGiveUp, isUnowned, isNeutral, isForSale } = require('./ownership');
 const { Corporation } = require('./corporation');
 const { createTestGame } = require('./testFixtures');
 
@@ -40,6 +40,25 @@ describe('world ownership (M3.1)', () => {
     expect(rival.isHeld(home.id, 'wheat')).toBe(false);
     expect(company.getStockWorldIds()).toEqual([]);
     expect(company.getHomeWorldId()).toBeNull();
+  });
+
+  test('a company that loses its home world moves home to its most valuable world, and one without a home gets one (D-204)', () => {
+    const waypoint = game.findStellarObject(2);
+    const terra = game.findStellarObject(1);
+    terra.location = 2;
+    transferWorld(game, waypoint, company);
+    transferWorld(game, terra, company);
+    transferWorld(game, home, null);
+    expect(company.getHomeWorldId()).toBe(terra.id);
+    transferWorld(game, home, rival);
+    expect(rival.getHomeWorldId()).toBe(home.id);
+  });
+
+  test('a company may give up any world but its last (D-204)', () => {
+    const world = game.getUniverse().stellarObjects.find(isForSale);
+    expect([canGiveUp(company, home), canGiveUp(null, home)]).toEqual([false, false]);
+    transferWorld(game, world, company);
+    expect([canGiveUp(company, home), canGiveUp(company, world), canGiveUp(rival, world)]).toEqual([true, true, false]);
   });
 
   test('a world given up belongs to nobody, and its stock is gone', () => {

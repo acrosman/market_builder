@@ -12,6 +12,7 @@ const DEFAULT_RIVAL_TUNING = Object.freeze({
   maxPaybackDays: Object.freeze([50, 100]),
   taste: Object.freeze([0.7, 1.3]),
   lowestLevel: 0.85,
+  administrationMargin: 2,
   plansCompared: 3,
   planDays: 28,
   tradeMargin: 0.15,
@@ -22,7 +23,7 @@ const DEFAULT_RIVAL_TUNING = Object.freeze({
  * Read the rival tuning, falling back to the defaults key by key.
  * @param {Object} [internals={}] - Parsed `game_internals.json`.
  * @returns {{count: number, maxCount: number, cashBuffer: number[], maxDebtShare: number[], maxPaybackDays: number[],
- *   taste: number[], lowestLevel: number, plansCompared: number, planDays: number, tradeMargin: number, tradeWalletShare: number}} Tuning. The
+ *   taste: number[], lowestLevel: number, administrationMargin: number, plansCompared: number, planDays: number, tradeMargin: number, tradeWalletShare: number}} Tuning. The
  *   lists are `[lowest, highest]`: each rival draws its own value between them.
  * @example
  * getRivalTuning(game.getInternals()).count; // 3
@@ -44,6 +45,7 @@ function getRivalTuning(internals = {}) {
     maxPaybackDays: [...pick('maxPaybackDays', isRange(Number.MAX_SAFE_INTEGER))],
     taste: [...pick('taste', isRange(10))],
     lowestLevel: pick('lowestLevel', isShare),
+    administrationMargin: pick('administrationMargin', value => Number.isFinite(value) && value >= 0),
     plansCompared: pick('plansCompared', isPositiveCount),
     planDays: pick('planDays', isPositiveCount),
     tradeMargin: pick('tradeMargin', value => Number.isFinite(value) && value >= 0),

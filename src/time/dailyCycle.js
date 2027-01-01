@@ -13,6 +13,7 @@
 const { getCalendarTuning, weekOfDay, dayOfWeek, isLastDayOfWeek } = require('./calendar');
 const { runWorldsStep, runMoneyGrowthStep, runRecirculationStep, runInterestStep } = require('../economy/dailyEconomy');
 const { runPriceIndexStep } = require('../economy/priceIndex');
+const { runHoldingsStep } = require('../holdings');
 const { runSolvencyStep } = require('../solvency');
 const { runSummariesStep } = require('../economy/companyReports');
 const { runRivalsStep } = require('../rivals/step');
@@ -33,6 +34,8 @@ const DAILY_STEPS = Object.freeze([
   { name: 'prices', run: runPriceIndexStep },
   // Each week, what every world is worth at the new prices (M3.1, D-162), before anything reads a credit limit.
   { name: 'values', run: ({ game, report }) => { if (report.weekEnded) game.updateWorldValues(); } },
+  // Each week, neglected worlds lose value and companies pay for worlds beyond their home world (M4.1c, src/holdings.js).
+  { name: 'holdings', run: runHoldingsStep },
   // Weekly interest on company credit lines (M1.9, src/bank.js).
   { name: 'interest', run: runInterestStep },
   // Each week, overdrafts become debt, and companies that owe too much are warned, then lose worlds (M3.2, src/solvency.js).
@@ -52,7 +55,7 @@ const DAILY_STEPS = Object.freeze([
  * @param {ReadonlyArray<{name: string, run: Function}>} [steps=DAILY_STEPS] - Steps to run, in order.
  * @returns {{day: number, dayOfWeek: number, week: number, weekEnded: boolean, events: Object[]}} The day's
  *   report, plus whatever the steps add (`worlds`, `player`, `growth`, `recirculation`, `interest`; `rivals`: `src/rivals/step.js`; see
- *   `src/economy/dailyEconomy.js`; `solvency`: `src/solvency.js`; `alerts`, `weekly`: `src/economy/companyReports.js`).
+ *   `src/economy/dailyEconomy.js`; `holdings`: `src/holdings.js`; `solvency`: `src/solvency.js`; `alerts`, `weekly`: `src/economy/companyReports.js`).
  * @example
  * const report = runDailyCycle(game, 3);
  * // { day: 3, dayOfWeek: 3, week: 1, weekEnded: false, events: [], worlds: [...], player: {...}, ... }

@@ -122,7 +122,9 @@ describe('Preload Script', () => {
       'construct-building',
       'get-company-worlds',
       'get-world-offer',
-      'buy-world'
+      'buy-world',
+      'get-world-sale-offer',
+      'sell-world'
     ];
 
     test.each(validInvokeChannels)('should allow invoke on valid channel: %s', (channel) => {

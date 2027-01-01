@@ -233,13 +233,25 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
 - **src/ownership.js** - `transferWorld(game, world, company|null)` is the only way a world changes hands (M3.1): it keeps the
   world's owner name and the companies' lists in step and moves stock; buildings stay and run for the new owner. It moves no
   money. System 1 is neutral territory: no company ever owns a world there, and `transferWorld()` throws if asked (D-165).
-  Use `isForSale(world)` (unowned and not neutral) before buying or handing out a world, not `isUnowned()`
+  Use `isForSale(world)` (unowned and not neutral) before buying or handing out a world, not `isUnowned()`, and `canGiveUp(company, world)`
+  before selling one. A company that loses its home world gets its most valuable one as home (M4.1c, D-204)
 
 - **src/acquisition.js** - Buying worlds (M3.1): `askingPrice()`, `quoteWorld()` and `purchaseWorld()` for any company;
   `getWorldOffer(game)` and `buyWorldAtCurrentObject(game, { worldId, agreedPrice, agreedLoan })` for the player, whose ship
   must be there (D-137). Paid from company cash, then the player's credits, then a loan that counts the world itself as
   collateral (D-160, `extraCollateral` in src/bank.js). The world's people are paid, or the galaxy where nobody lives. The
   price is value plus buildings, so buying leaves net worth unchanged
+
+- **src/holdings.js** - What it takes to hold worlds (M4.1c, D-198 to D-203), rivals included: the `holdings` daily step, at the week's
+  end, after `values` and before `interest`. Bills go in `report.holdings`, and count in the ledger's and the summaries' `administration`
+  - **Administration**: `administrationOf(worlds, internals)` prices a set of worlds; pass `outposts(game, company)` (all but the home
+    world), or the set as it would be after a purchase or a sale. Always on `world.getFullValue()`, never on `world.value`
+  - **Neglect**: `describeCare(game, world)` says how a world stands. `world.condition` (0 to 1) is the share of its full value it still
+    has, and `world.value` has it taken off already: everything that reads `world.value` needs no change. `world.ownedSince` is set by
+    `transferWorld()`
+- **src/worldSale.js** - Selling a world to its people, or abandoning it (M4.1c, D-200 to D-204): `quoteSale()` and `sellWorld()` for any
+  company, `getSaleOffer(game)` and `sellWorldAtCurrentObject(game, { worldId, agreedPrice })` for the player at the world. A company that
+  missed its last payment (`company.hasMissedPayment()`, set by solvency each week) pays its debt first. Never the last world
 
 - **src/companyWorlds.js** - `getCompanyWorlds(game, company)`: the company window's Worlds tab (D-138), view only:
   each world's system, value (finished buildings included), building slots and `distanceTicks` from the ship (0 in its system, null with no route).
@@ -395,7 +407,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
       `offMapStockDays`, at least the inputs its own output needs (`coverInputs()`; without that one bakery made flour look
       scarce), scaled up in small galaxies. People's buying doesn't move a level (D-152), and nothing random does (D-153)
     - `companyReports.js` (M1.10): the daily cycle's last step. Records each company's day in its ledger and adds
-      `report.alerts` (the player's new warnings: `ALERT_TYPES` low cash under 7 days of upkeep, cash reserve, market full; each
+      `report.alerts` (the player's new warnings: `ALERT_TYPES` low cash under 7 days of upkeep, cash reserve, market full, neglected world; each
       warns once, and again only after a week without it) and, at a week's end, `report.weekly`
     - `moneyGrowth.js` (M1.6, D-54, D-74, D-76): the only new money during play. The galaxy is endowed the
       day's total and pays each world whose buildings sold production today `salesShare` × those sales, at
@@ -488,7 +500,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     the first `STOP_CONDITIONS` entry that matches a day; add a stop condition there, with a
     `time.stop_reasons.*` message (a test checks every reason has one). It stops for what the bank did about a
     company that owes too much (M3.2), finished construction, each new warning (D-144) and the week's end
-  - `dailyCycle.js`: `DAILY_STEPS`, the day's work in order (worlds, growth, recirculation, prices, interest,
+  - `dailyCycle.js`: `DAILY_STEPS`, the day's work in order (worlds, growth, recirculation, prices, values, holdings, interest,
     solvency, rivals, leaderboard, summaries; leaderboard is empty until M4.2). A
     step gets `{ game, day, report, tuning }`, may add to the report (`events`, and since M1.4 `worlds`,
     `player`, `growth`, `recirculation`, `interest` since M1.9, `alerts` and `weekly` since M1.10, `solvency` since M3.2), and moves money only through `money.js`. A step that throws stops the cycle and reaches

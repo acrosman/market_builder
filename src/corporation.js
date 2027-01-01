@@ -46,6 +46,7 @@ class Corporation {
     this.debt = 0; // Owed to the bank on the company's credit line (M1.9, src/bank.js)
     this.debtDays = 0; // Debt at the end of each day this week, added up, for the week's interest
     this.bankWarnings = 0; // Week's ends in a row the bank has warned it about its debt (M3.2, src/solvency.js)
+    this.missedPayment = false; // Whether its cash was below zero at the last week's end (M4.1c, src/worldSale.js)
     this.homeWorldId = null; // Stellar object id of the company's home world, set by the starting package
     // Cash factories keep back from buying inputs (M2.3, D-110); null means the tuning default
     this.factoryCashReserve = null;
@@ -532,6 +533,27 @@ class Corporation {
       throw new TypeError(`Bank warnings are a whole number of 0 or more, got ${count}`);
     }
     this.bankWarnings = count;
+  }
+
+  /**
+   * Whether the company missed its last payment: its cash didn't cover the week's interest and bills.
+   * @returns {boolean} True until a week ends with its cash at zero or above.
+   * @example
+   * company.hasMissedPayment(); // false
+   */
+  hasMissedPayment() {
+    return this.missedPayment;
+  }
+
+  /**
+   * Record whether the company missed a payment at a week's end. Only src/solvency.js does this.
+   * @param {boolean} missed - True when it did.
+   * @returns {void}
+   * @example
+   * company.setMissedPayment(true);
+   */
+  setMissedPayment(missed) {
+    this.missedPayment = Boolean(missed);
   }
 
   /**

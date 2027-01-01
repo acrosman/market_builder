@@ -145,6 +145,6 @@ describe('weekly summary (M1.10, D-145)', () => {
   });
 
   test('no days add up to nothing', () => {
-    expect(totalDays([])).toEqual({ sales: 0, inputs: 0, upkeep: 0, interest: 0, net: 0 });
+    expect(totalDays([])).toEqual({ sales: 0, inputs: 0, upkeep: 0, administration: 0, interest: 0, net: 0 });
   });
 });

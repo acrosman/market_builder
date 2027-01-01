@@ -288,7 +288,7 @@ describe('clock', () => {
         .forEach((type) => expect(typeof messages.solvency[type]).toBe('string'));
       expect(STOP_CONDITIONS.map((condition) => condition.reason)).toEqual([
         'company_dissolved', 'world_seized', 'bank_warning',
-        'construction_complete', 'low_cash', 'cash_reserve', 'market_full', 'week_end']);
+        'construction_complete', 'low_cash', 'cash_reserve', 'market_full', 'neglected', 'week_end']);
     });
   });
 

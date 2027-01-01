@@ -144,6 +144,17 @@ function describeClock(ticks, ticksPerDay) {
   };
 }
 
+/**
+ * Whole days since a game started.
+ * @param {Object} game - The game.
+ * @returns {number} 0 on the first day; 7 as the first week ends.
+ * @example
+ * daysPassed(game); // 12
+ */
+function daysPassed(game) {
+  return Math.floor(game.getTicks() / getCalendarTuning(game.getInternals()).ticksPerDay);
+}
+
 module.exports = {
   DAYS_PER_WEEK,
   DEFAULT_CALENDAR_TUNING,
@@ -154,5 +165,6 @@ module.exports = {
   isLastDayOfWeek,
   isDayBoundary,
   ticksUntilNextDay,
-  describeClock
+  describeClock,
+  daysPassed
 };

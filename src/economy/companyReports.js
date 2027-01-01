@@ -7,6 +7,7 @@
  */
 const { DAYS_PER_WEEK } = require('../time/calendar');
 const { createBuildingPricer } = require('../companyValue');
+const { describeCare } = require('../holdings');
 
 /**
  * What a company can be warned about. Each has a `time.alerts.*` and a `time.stop_reasons.*` message; the interface
@@ -16,7 +17,8 @@ const { createBuildingPricer } = require('../companyValue');
 const ALERT_TYPES = Object.freeze({
   LOW_CASH: 'low_cash',
   CASH_RESERVE: 'cash_reserve',
-  MARKET_FULL: 'market_full'
+  MARKET_FULL: 'market_full',
+  NEGLECTED: 'neglected'
 });
 
 /** Days of upkeep a company's cash must cover before it counts as low. */
@@ -69,7 +71,7 @@ function recordOfBuilding(entry) {
  * A company's record of the day, from the day's report.
  * @param {Object} game - The game.
  * @param {Object} company - Corporation.
- * @param {Object} report - The day's report (`day`, `worlds`, `interest`).
+ * @param {Object} report - The day's report (`day`, `worlds`, `holdings`, `interest`).
  * @returns {Object} The day, as src/companyLedger.js describes it.
  * @example
  * company.ledger.recordDay(dayRecord(game, company, report));
@@ -85,14 +87,15 @@ function dayRecord(game, company, report) {
       buildings: Object.fromEntries(summary.production.map(entry => [entry.buildingId, recordOfBuilding(entry)]))
     };
   }
-  const interest = (report.interest || []).filter(({ companyName }) => companyName === company.name)
+  const paid = entries => (entries || []).filter(({ companyName }) => companyName === company.name)
     .reduce((sum, { amount }) => sum + amount, 0);
-  return { day: report.day, ...companyFigures(game, company), interest, worlds };
+  return { day: report.day, ...companyFigures(game, company), interest: paid(report.interest),
+    administration: paid(report.holdings), worlds };
 }
 
 /**
  * What needs attention on a day: cash below a week's upkeep, factories and Retail Centers the cash reserve kept from
- * buying, and buildings making less because the market is full.
+ * buying, buildings making less because the market is full, and worlds that are neglected (M4.1c).
  * @param {Object} game - The game, for names.
  * @param {Object} company - Corporation.
  * @param {Object} record - A day from its ledger.
@@ -129,27 +132,35 @@ function attentionOn(game, company, record) {
       }
     }
   }
+  for (const world of company.stellarObjects.map(id => game.findStellarObject(id)).filter(Boolean)) {
+    const { status, running, required } = describeCare(game, world);
+    if (status === 'neglected') {
+      add({ key: `${ALERT_TYPES.NEGLECTED}:${world.id}`, type: ALERT_TYPES.NEGLECTED, worldId: world.id, worldName: world.name,
+        running, required });
+    }
+  }
   return [...found.values()];
 }
 
 /**
- * Add up a company's recorded days: what its worlds sold, what they cost, and the interest it paid.
+ * Add up a company's recorded days: what its worlds sold, what they cost, and the administration and interest it paid.
  * @param {Object[]} days - Days from the ledger.
- * @returns {{sales: number, inputs: number, upkeep: number, interest: number, net: number}} Whole credits.
+ * @returns {{sales: number, inputs: number, upkeep: number, administration: number, interest: number, net: number}} Whole credits.
  * @example
  * totalDays(company.ledger.getDays()).net; // 2625
  */
 function totalDays(days) {
-  const total = { sales: 0, inputs: 0, upkeep: 0, interest: 0, net: 0 };
-  for (const { worlds, interest } of days) {
+  const total = { sales: 0, inputs: 0, upkeep: 0, administration: 0, interest: 0, net: 0 };
+  for (const { worlds, interest, administration = 0 } of days) { // none in days saved before M4.1c
     total.interest += interest;
+    total.administration += administration;
     for (const world of Object.values(worlds)) {
       total.sales += world.revenue;
       total.inputs += world.inputs;
       total.upkeep += world.upkeep;
     }
   }
-  total.net = total.sales - total.inputs - total.upkeep - total.interest;
+  total.net = total.sales - total.inputs - total.upkeep - total.administration - total.interest;
   return total;
 }
 
@@ -158,8 +169,8 @@ function totalDays(days) {
  * @param {Object} game - The game.
  * @param {Object} company - Corporation, with the week's last day recorded.
  * @param {number} week - Week number.
- * @returns {Object} `{ companyName, week, sales, inputs, upkeep, interest, net, cash, cashChange, netWorth,
- *   netWorthChange, attention }`. `net` is what its worlds earned less interest; the change in cash also counts
+ * @returns {Object} `{ companyName, week, sales, inputs, upkeep, administration, interest, net, cash, cashChange, netWorth,
+ *   netWorthChange, attention }`. `net` is what its worlds earned less administration and interest; the change in cash also counts
  *   building, borrowing, investing and cargo sales. `attention` is what needs it as the week ends.
  * @example
  * summarizeWeek(game, company, 3).cashChange; // 2310

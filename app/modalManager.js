@@ -686,6 +686,7 @@
       buildingsModal.openBuildingsModal(stellarObject, buildableBuildings),
     openBuildConfirmModal: (request, onCancel) => buildConfirmModal.openBuildConfirmModal(request, onCancel),
     openBuyWorldModal: () => buyWorldModal.openBuyWorldModal(),
+    openSellWorldModal: () => buyWorldModal.openSellWorldModal(),
     openUniverseMapModal,
     openJumpPlanner,
     renderUniverseMap,

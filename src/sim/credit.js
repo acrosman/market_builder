@@ -62,15 +62,16 @@ const CREDIT_CASES = Object.freeze([
     expects: [
       ['it is warned before it loses a world', run => did(run, 'bank_warning')[0] < did(run, 'world_seized')[0]],
       ['it loses both worlds', run => last(run).worlds === 0],
-      ['it ends with no debt and is not dissolved', run => last(run).debt === 0 && did(run, 'company_dissolved').length === 0]
+      // Its home world, neglected by then, may no longer cover the last of the debt (M4.1c, D-205).
+      ['what its worlds don\'t cover of the debt is under 5,000', run => last(run).debt < 5000]
     ]
   },
   {
     name: 'idle-limit', about: 'everything the bank will lend, nothing built', options: { days: 196, borrow: 'limit' },
     expects: [
       ['the loan costs over 5% a week', run => run.weeks[0].weeklyRate > 0.05],
-      ['it pays until its cash runs out, and isn\'t warned before that', run => did(run, 'overdraft_covered')[0] > 1 &&
-        did(run, 'bank_warning')[0] >= did(run, 'overdraft_covered')[0]],
+      // From then on its neglected home world loses value, so the debt weighs more while it still has cash (M4.1c, D-205).
+      ['it pays, unwarned, through the first 8 weeks', run => did(run, 'overdraft_covered')[0] > 8 && did(run, 'bank_warning')[0] > 8],
       ['it is warned, then loses its world', run => did(run, 'bank_warning')[0] < did(run, 'world_seized')[0]],
       ['what the world was worth beyond the debt is paid back', run => last(run).debt === 0 && last(run).cash > 0]
     ]

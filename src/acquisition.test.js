@@ -103,6 +103,15 @@ describe('buying worlds (M3.1)', () => {
     expect(rival.getBalance()).toBe(100000);
   });
 
+  test('says what administration will cost and what the world needs (M4.1c)', () => {
+    endow(company, 100000);
+    const offer = getWorldOffer(game);
+    expect(offer).toMatchObject({ administration: { before: 0, after: Math.round(world.value * 0.005) }, buildingsNeeded: 4, graceWeeks: 8 });
+    const newcomer = new Corporation('Rival Co', 'Competition');
+    game.addCorporation(newcomer);
+    expect(quoteWorld(game, newcomer, world).administration).toEqual({ before: 0, after: 0 });
+  });
+
   test('nothing is bought on terms the player didn\'t see', () => {
     const offer = getWorldOffer(game);
     for (const changes of [{ worldId: 999 }, { agreedPrice: undefined }, { agreedPrice: 1.5 }, { agreedLoan: 'all' }]) {

@@ -27,7 +27,7 @@ All interface code lives in this directory tree.
   `message:time.notices.<type>`. Under 7 days (`DAY_LINES_BELOW`), each day in `days` with buildings running prints a
   `time.day_summary` line. A day's `alerts` print as `time.alerts.<type>`, and `weekly` as `time.week_summary` followed by what
   needs attention; a warning the summary will repeat isn't printed twice. Show warnings through
-  `gameHelpers.describeAlerts(alerts)` everywhere: it gives one message a world, naming everything wrong there
+  `gameHelpers.describeAlerts(alerts)` everywhere: it gives one message a world, naming everything wrong there (a neglected world has one of its own)
 - **Estimates** (D-148): `window.buildingEstimate.showEstimate(element, request, ctx)` asks `get-building-estimate` and shows
   what a new building or a switch would change a day; a slow answer never replaces a newer one. The build menu and the
   economy window both use it. Don't work out a building's income anywhere else in the interface
@@ -77,6 +77,8 @@ All interface code lives in this directory tree.
 - **Buying a world** (M3.1): a Buy This World button shows in port at a world with `forSale`. `buyWorldModal.js` shows
   `get-world-offer` (price, who pays, the loan, cash and credit left) and sends the price and loan shown to `buy-world`; changed
   terms come back for another look. The economy window's By World tab shows a world's `askingPrice` from anywhere
+- **Selling a world** (M4.1c): a Sell This World button shows in port at a world with `canSell`, and opens the sale window, also in
+  `buyWorldModal.js` (`modals/sell-world.html`, `world_sale.*` messages). A price of 0 turns it into abandoning the world
 - **Company stock** (M2.2, D-95 to D-98): an Owner Stockpile button sits next to Buildings at a world the company
   controls and opens `stockModal.js` (`modals/company-stock.html`, one `templates/stock-item.html` row per good).
   It shows what `get-company-stock` returns (storage, each good's stock, hold setting, company and own cargo, and

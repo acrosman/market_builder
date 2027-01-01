@@ -3,7 +3,8 @@
  * and the nearest of each class it could buy (`../plans.js`), flies to the plan that pays back fastest and builds it. With
  * nothing it can pay for, it looks in on its worlds, mothballing what loses money, or explores. On the way it carries goods
  * that sell for more where it is going (`../trading.js`).
- * It never buys a world just to use up cash: with nothing at risk in owning one, that bought out the galaxy (D-195).
+ * It never buys a world just to use up cash: that bought out the galaxy (D-195). It counts what one more world adds to its
+ * administration before buying, and sells a world that doesn't cover its part of it (M4.1c).
  *
  * `rival.memory` holds `plans`, by world id (`{ day, plan }`, `plan` null when nothing pays there), and `visits`, the day it
  * was last at each world.
@@ -12,11 +13,14 @@ const bank = require('../../bank');
 const { askingPrice } = require('../../acquisition');
 const { isForSale } = require('../../ownership');
 const { getDemandTuning } = require('../../economy/demand');
-const { getCalendarTuning } = require('../../time/calendar');
+const { administrationOf, outposts } = require('../../holdings');
+const { DAYS_PER_WEEK, daysPassed } = require('../../time/calendar');
+const { appraisedEarnings } = require('../../worldValue');
 const { getRivalTuning } = require('../tuning');
 const { routesFrom } = require('../travel');
 const { planWorld, losingBuildings } = require('../plans');
 const { loadForTrip, unloadAt } = require('../trading');
+const { quoteSale } = require('../../worldSale');
 const actions = require('../actions');
 
 /** Building prices rise as materials run short, so a set of buildings is paid for only with this much over its quote. */
@@ -52,17 +56,6 @@ function memoryOf({ rival }) {
   rival.memory.plans = rival.memory.plans || {};
   rival.memory.visits = rival.memory.visits || {};
   return rival.memory;
-}
-
-/**
- * The day it is.
- * @param {Object} game - The game.
- * @returns {number} Whole days since the start.
- * @example
- * today(game); // 12
- */
-function today(game) {
-  return Math.floor(game.getTicks() / getCalendarTuning(game.getInternals()).ticksPerDay);
 }
 
 /**
@@ -155,6 +148,66 @@ function interestOn({ game, company }, loan, extraCollateral) {
 }
 
 /**
+ * The slowest payback a rival accepts.
+ * @param {Object} rival - The rival; one saved before M4.1b has no patience of its own.
+ * @param {Object} internals - Parsed `game_internals.json`.
+ * @returns {number} Days.
+ * @example
+ * patienceOf(rival, internals); // 74
+ */
+function patienceOf(rival, internals) {
+  return rival.traits.maxPaybackDays ?? getRivalTuning(internals).maxPaybackDays[1];
+}
+
+/**
+ * What one world adds to the administration its company pays, with the worlds it has besides.
+ * @param {Object} view - The view.
+ * @param {Object} world - A world beyond its home world, or one it might buy.
+ * @returns {number} Credits a day.
+ * @example
+ * administrationFor(view, world); // 144 for a second Farm World beyond home
+ */
+function administrationFor({ game, company }, world) {
+  const others = outposts(game, company).filter(other => other !== world);
+  const cost = worlds => administrationOf(worlds, game.getInternals()).total;
+  return (cost([...others, world]) - cost(others)) / DAYS_PER_WEEK;
+}
+
+/**
+ * Whether a world it might buy could earn enough, once built up, to be worth what it adds to the administration. Judged by the
+ * whole world: its first chain alone would rarely cover it.
+ * @param {Object} view - The view.
+ * @param {Object} world - A world for sale.
+ * @returns {boolean} True when its appraised earnings are `administrationMargin` times that, or more.
+ * @example
+ * isWorthHolding(view, farmWorld); // true until it has several
+ */
+function isWorthHolding(view, world) {
+  const internals = view.game.getInternals();
+  return appraisedEarnings(world, internals) >= getRivalTuning(internals).administrationMargin * administrationFor(view, world);
+}
+
+/**
+ * Whether a world is better sold: past its home world, nothing would pay to build there, and over a week it earned so much less
+ * than it adds to the administration that selling makes up for the part of its price the people won't pay, within the rival's
+ * patience.
+ * @param {Object} view - The view.
+ * @param {Object} world - A world it owns.
+ * @returns {boolean} True to sell it.
+ * @example
+ * isBurden(view, world); // false
+ */
+function isBurden(view, world) {
+  const { game, rival, company } = view;
+  if (world.id === company.getHomeWorldId() || memoryOf(view).plans[world.id]?.plan !== null) return false;
+  const days = company.ledger.getDays().map(({ worlds }) => worlds[world.id]).filter(Boolean);
+  if (days.length < DAYS_PER_WEEK || world.buildings.queued().length > 0) return false;
+  const net = days.reduce((sum, { revenue, upkeep, inputs }) => sum + revenue - upkeep - inputs, 0) / days.length;
+  const { worth, price } = quoteSale(game, company, world);
+  return (administrationFor(view, world) - net) * patienceOf(rival, game.getInternals()) > worth - price;
+}
+
+/**
  * The plans it can pay for and that pay back soon enough, soonest first.
  * @param {Object} view - The view.
  * @returns {{world: Object, payback: number}[]} Worlds to go to.
@@ -163,7 +216,7 @@ function interestOn({ game, company }, loan, extraCollateral) {
  */
 function openPlans(view) {
   const { game, rival, company } = view;
-  const slowest = rival.traits.maxPaybackDays ?? getRivalTuning(game.getInternals()).maxPaybackDays[1];
+  const slowest = patienceOf(rival, game.getInternals());
   const open = [];
   for (const [worldId, { plan }] of Object.entries(memoryOf(view).plans)) {
     const world = game.findStellarObject(Number(worldId));
@@ -171,6 +224,7 @@ function openPlans(view) {
     const price = world.owner === company.name ? 0 : askingPrice(game, world);
     const loan = loanFor(view, price + (plan.cost * COST_MARGIN), price);
     if (loan === null) continue;
+    if (world.owner !== company.name && !isWorthHolding(view, world)) continue;
     const gain = (plan.gain * (rival.traits.taste?.[plan.product] ?? 1)) - interestOn(view, loan, price);
     const payback = gain > 0 ? plan.cost / gain : Infinity;
     if (payback <= slowest) open.push({ world, payback });
@@ -192,7 +246,7 @@ function manage(view) {
   const { game, rival, company } = view;
   const { plans } = memoryOf(view);
   const { planDays } = getRivalTuning(game.getInternals());
-  const day = today(game);
+  const day = daysPassed(game);
   const own = ownWorlds(view);
   const stale = world => !plans[world.id] || day - plans[world.id].day >= planDays;
   const next = view.mayPlan &&
@@ -238,7 +292,7 @@ function chooseDestination(view) {
   const { visits } = memoryOf(view);
   const routes = routesFrom(game.getUniverse(), rival.location);
   const overdue = ownWorlds(view)
-    .filter(({ id }) => today(game) - (visits[id] ?? -Infinity) >= getRivalTuning(game.getInternals()).planDays)
+    .filter(({ id }) => daysPassed(game) - (visits[id] ?? -Infinity) >= getRivalTuning(game.getInternals()).planDays)
     .map(world => ({ systemId: world.location, worldId: world.id, ticks: routes.get(world.location)?.ticks ?? Infinity }));
   const unexplored = [...routes].filter(([systemId]) => !rival.hasExplored(systemId))
     .map(([systemId, { ticks }]) => ({ systemId, worldId: null, ticks }));
@@ -288,10 +342,14 @@ function visit(view, world) {
     }
     // Plan again tomorrow, from what stands here now: the rest of an unfinished set is the first thing that will pay.
     delete plans[world.id];
-  } else if (today(game) - (visits[world.id] ?? -Infinity) >= getRivalTuning(game.getInternals()).planDays) {
+  } else if (daysPassed(game) - (visits[world.id] ?? -Infinity) >= getRivalTuning(game.getInternals()).planDays) {
+    if (isBurden(view, world)) {
+      events.push(actions.sellWorld(view, world));
+      if (world.owner !== company.name) return events.filter(Boolean);
+    }
     losingBuildings(view, world).forEach(id => events.push(actions.setMothballed(view, world, id, true)));
   }
-  visits[world.id] = today(game);
+  visits[world.id] = daysPassed(game);
   return events.filter(Boolean);
 }
 

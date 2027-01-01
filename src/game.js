@@ -20,7 +20,7 @@ const { createStockPricer } = require('./economy/companyStock');
 const { createBuildingPricer } = require('./companyValue');
 const { getHomeWorldSummary } = require('./companyWorlds');
 const { updateWorldValues } = require('./worldValue');
-const { isForSale } = require('./ownership');
+const { canGiveUp, isForSale } = require('./ownership');
 const { openLedgers } = require('./economy/companyReports');
 
 const logger = createLogger('Game');
@@ -619,7 +619,8 @@ class Game {
           ? obj.describeConstruction(buildingsData, goodsData) : [],
         buildingSlots: typeof obj.getBuildingSlots === 'function'
           ? obj.getBuildingSlots() : { used: 0, limit: obj.buildingLimit || 0 },
-        forSale: isForSale(obj)
+        forSale: isForSale(obj),
+        canSell: canGiveUp(this.getPlayer()?.corporation, obj)
       }));
 
     return {
