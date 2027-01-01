@@ -278,7 +278,7 @@ describe('clock', () => {
       [...Object.values(SOLVENCY_EVENTS), 'world_seized_surplus']
         .forEach((type) => expect(typeof messages.solvency[type]).toBe('string'));
       expect(STOP_CONDITIONS.map((condition) => condition.reason)).toEqual([
-        'company_dissolved', 'world_seized', 'cash_taken', 'bank_warning',
+        'company_dissolved', 'world_seized', 'bank_warning',
         'construction_complete', 'low_cash', 'cash_reserve', 'market_full', 'week_end']);
     });
   });

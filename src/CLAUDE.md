@@ -144,12 +144,13 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     out of recirculation
 
 - **src/solvency.js** - What happens to a company that owes too much (M3.2, D-166 to D-170), rivals included. The daily cycle's
-  `solvency` step settles every company at the week's end: overdraft into debt, then two weekly warnings
-  (`company.getBankWarnings()`) while debt is over `solvency.maxDebtShare` (65%) of all it owns, then its cash, then its worlds, cheapest first, through
-  `transferWorld(game, world, null)`. What a world is worth beyond the debt is paid back. With no worlds and still owing, it is
-  dissolved: **`player.corporation` can be null in a running game**, and company cargo becomes the player's
-  - `describeSolvency(game, company)`: debt, value, share, warnings, weeks left. **This share counts cash; the credit limit and
-    the interest tiers don't (D-141, D-170)**
+  `solvency` step settles every company at the week's end. Cash below zero is a **missed payment** and becomes debt. Over
+  `warningDebtShare` (65%) of all it owns it is warned every week (`company.getBankWarnings()`). A warned company that misses a
+  payment while over `seizureDebtShare` (75%) loses worlds, cheapest first, through `transferWorld(game, world, null)`, until it is
+  back within 75% (D-180, D-182). Cash is never taken. What a world is worth beyond the debt is paid back. With no worlds and still
+  owing, it is dissolved: **`player.corporation` can be null in a running game**, and company cargo becomes the player's
+  - `describeSolvency(game, company)`: debt, value, share, `inTrouble` (over 65%), `atRisk` (over 75%), warnings. **This share
+    counts cash; the credit limit and the loan rate don't (D-141, D-170)**
   - Events go in `report.solvency` (`SOLVENCY_EVENTS`, each with a `time.solvency.*` message and a stop reason, except covered
     overdrafts). Every event has `cashChange`, which the harness's P&L check adds up
 

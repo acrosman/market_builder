@@ -57,9 +57,11 @@ describe('solvency (M3.2)', () => {
   test('the shipped tuning matches the defaults, and anything unusable falls back', () => {
     expect(getSolvencyTuning(loadInternals())).toEqual(DEFAULT_SOLVENCY_TUNING);
     expect(getSolvencyTuning()).toEqual(DEFAULT_SOLVENCY_TUNING);
-    expect(getSolvencyTuning({ solvency: { maxDebtShare: 1, warningWeeks: 1.5, seizureShare: 0 } })).toEqual(DEFAULT_SOLVENCY_TUNING);
-    expect(getSolvencyTuning({ solvency: { maxDebtShare: 0.6, warningWeeks: 0, seizureShare: 1 } }))
-      .toEqual({ maxDebtShare: 0.6, warningWeeks: 0, seizureShare: 1 });
+    expect(getSolvencyTuning({ solvency: { warningDebtShare: 1, seizureDebtShare: 'a', seizureShare: 0 } })).toEqual(DEFAULT_SOLVENCY_TUNING);
+    expect(getSolvencyTuning({ solvency: { warningDebtShare: 0.6, seizureDebtShare: 0.7, seizureShare: 0.9 } }))
+      .toEqual({ warningDebtShare: 0.6, seizureDebtShare: 0.7, seizureShare: 0.9 });
+    // Worlds never go before a warning is due.
+    expect(getSolvencyTuning({ solvency: { warningDebtShare: 0.8, seizureDebtShare: 0.7 } }).seizureDebtShare).toBe(0.8);
   });
 
   test('does nothing before a week ends, or to a company in good standing', () => {
@@ -100,62 +102,78 @@ describe('solvency (M3.2)', () => {
     expect(describeSolvency(game, company).value).toBeCloseTo(value + 5000, 5);
   });
 
-  test('warns at two week\'s ends before it acts, and recovering clears the warnings', () => {
-    const { value } = describeSolvency(game, company);
-    owe(Math.ceil(value * 0.68));
-    expect(endWeek(4)).toEqual([expect.objectContaining({ type: 'bank_warning', deadline: 6, maxShare: 65, cashChange: 0 })]);
-    expect(describeSolvency(game, company)).toMatchObject({ inTrouble: true, warnings: 1, weeksLeft: 2 });
-    expect(endWeek(5)).toEqual([expect.objectContaining({ type: 'bank_warning', deadline: 6 })]);
-    expect(describeSolvency(game, company)).toMatchObject({ warnings: 2, weeksLeft: 1 });
+  test('warns every week over 65%, and recovering clears the warnings (D-180)', () => {
+    owe(Math.ceil(describeSolvency(game, company).value * 0.68));
+    expect(endWeek(4)).toEqual([expect.objectContaining({ type: 'bank_warning', warningShare: 65, seizureShare: 75, cashChange: 0 })]);
+    expect(describeSolvency(game, company)).toMatchObject({ inTrouble: true, atRisk: false, warnings: 1 });
+    expect(types(endWeek(5))).toEqual(['bank_warning']);
+    expect(describeSolvency(game, company).warnings).toBe(2);
 
     game.getMoney().transfer(game.getGalaxy(), company, 20000, REASONS.PRODUCTION_SALE);
     expect(endWeek(6)).toEqual([]);
     expect(company.getBankWarnings()).toBe(0);
-    expect(home.owner).toBe(company.name);
   });
 
-  test('takes company cash first, only as much as it needs, and never the player\'s own credits (D-167)', () => {
+  test('a company that pays keeps its worlds and its cash, however deep its debt (D-182)', () => {
     const own = player.getBalance();
-    company.setBankWarnings(2);
-    game.getMoney().transfer(game.getGalaxy(), company, 20000, REASONS.PRODUCTION_SALE);
-    owe(Math.ceil(describeSolvency(game, company).value * 0.7));
-    const events = endWeek();
-    expect(types(events)).toEqual(['cash_taken']);
-    expect(events[0].cashChange).toBe(-events[0].amount);
-    expect(company.getBalance()).toBe(20000 - events[0].amount);
-    expect(company.getBalance()).toBeGreaterThan(0);
-    const { share, inTrouble } = describeSolvency(game, company);
-    expect(inTrouble).toBe(false);
-    expect(share).toBeCloseTo(0.65, 3);
+    game.getMoney().transfer(game.getGalaxy(), company, 5000, REASONS.PRODUCTION_SALE);
+    owe(Math.ceil(describeSolvency(game, company).value * 0.9));
+    for (let week = 1; week <= 4; week++) {
+      expect(types(endWeek(week))).toEqual(['bank_warning']);
+    }
+    expect(home.owner).toBe(company.name);
+    expect(company.getBalance()).toBe(5000);
     expect(player.getBalance()).toBe(own);
   });
 
-  test('seizes the cheapest world for its full worth, goods there included, and stops within the share', () => {
+  test('a missed payment between 65% and 75% costs nothing but a warning', () => {
+    company.setBankWarnings(3);
+    owe(Math.ceil(describeSolvency(game, company).value * 0.7));
+    spend(100);
+    expect(types(endWeek())).toEqual(['overdraft_covered', 'bank_warning']);
+    expect(home.owner).toBe(company.name);
+  });
+
+  test('a missed payment above 75% brings a warning first, then costs the world at the next one', () => {
+    owe(Math.ceil(describeSolvency(game, company).value * 0.8));
+    spend(100);
+    expect(types(endWeek(1))).toEqual(['overdraft_covered', 'bank_warning']);
+    spend(100);
+    expect(types(endWeek(2))).toEqual(['overdraft_covered', 'world_seized']);
+    expect(isForSale(home)).toBe(true);
+  });
+
+  test('seizes the cheapest world for its full worth, goods there included, and stops within 75%', () => {
     const second = addSecondWorld(20000);
     company.addStock(second.id, 'wheat', 100);
     const worth = Math.round(askingPrice(game, second) + 100 * game.getStockPricer()(second.id, 'wheat'));
     expect(worth).toBeGreaterThan(20000);
     company.setBankWarnings(2);
-    const debt = Math.ceil(describeSolvency(game, company).value * 0.655);
-    owe(debt);
+    const debt = Math.ceil(describeSolvency(game, company).value * 0.755);
+    owe(debt - 1);
+    spend(1);
 
     const events = endWeek();
-    expect(events).toEqual([expect.objectContaining({ type: 'world_seized', worldId: second.id, credited: worth,
-      surplus: 0, debt: debt - worth, cashChange: 0 })]);
+    expect(types(events)).toEqual(['overdraft_covered', 'world_seized']);
+    expect(events[1]).toMatchObject({ worldId: second.id, credited: worth, surplus: 0, debt: debt - worth, cashChange: 0 });
+    expect(describeSolvency(game, company)).toMatchObject({ inTrouble: true, atRisk: false });
     expect(isForSale(second)).toBe(true);
     expect(company.stellarObjects).toEqual([home.id]);
     expect(company.getStockAt(second.id)).toEqual({});
-    expect(company.getBankWarnings()).toBe(0);
+    expect(company.getBankWarnings()).toBe(2); // still over 65%, so the warning stands
   });
 
   test('pays back what a seized world was worth beyond the debt, and a company with no debt lives on (D-168)', () => {
     company.setBankWarnings(2);
     const worth = Math.round(askingPrice(game, home));
     const debt = Math.ceil(worth * 0.76);
-    owe(debt);
+    owe(debt - 1);
+    spend(1);
     const surplus = worth - debt;
     const events = endWeek();
-    expect(events).toEqual([expect.objectContaining({ type: 'world_seized', credited: debt, surplus, debt: 0, cashChange: surplus })]);
+    expect(types(events)).toEqual(['overdraft_covered', 'world_seized']);
+    expect(events[1]).toMatchObject({ credited: debt, surplus, debt: 0, cashChange: surplus });
+    expect(company.getBankWarnings()).toBe(0);
     expect(company.getBalance()).toBe(surplus);
     expect(game.getCorporations()).toContain(company);
     expect(company.getHomeWorldId()).toBeNull();
@@ -166,6 +184,7 @@ describe('solvency (M3.2)', () => {
     beforeEach(() => {
       company.setBankWarnings(2);
       owe(Math.ceil(askingPrice(game, home) * 1.2));
+      spend(1);
       player.addCompanyCargo('wheat', 5);
       player.addCargo('wheat', 2);
     });
@@ -173,8 +192,8 @@ describe('solvency (M3.2)', () => {
     test('is dissolved; the player keeps their credits and the hold', () => {
       const own = player.getBalance();
       const events = endWeek();
-      expect(types(events)).toEqual(['world_seized', 'company_dissolved']);
-      expect(events[1]).toMatchObject({ writtenOff: events[0].debt, isPlayer: true });
+      expect(types(events)).toEqual(['overdraft_covered', 'world_seized', 'company_dissolved']);
+      expect(events[2]).toMatchObject({ writtenOff: events[1].debt, isPlayer: true });
       expect(game.getCorporations()).not.toContain(company);
       expect(player.corporation).toBeNull();
       expect(player.getBalance()).toBe(own);
@@ -231,7 +250,8 @@ describe('solvency (M3.2)', () => {
     const second = addSecondWorld(20000);
     const netWorth = () => company.calculateTotalValue(game.getUniverse(), {}, game.getStockPricer(), createBuildingPricer(game));
     company.setBankWarnings(2);
-    owe(Math.ceil(describeSolvency(game, company).value * 0.655));
+    owe(Math.ceil(describeSolvency(game, company).value * 0.755));
+    spend(1);
     const before = netWorth();
     const worth = askingPrice(game, second);
     endWeek();

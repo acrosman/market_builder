@@ -113,15 +113,16 @@ only after about four to five months, and ruin a company that buys it before it 
 
 ## Solvency (`solvency`)
 
-What the bank does about a company that owes too much (M3.2, decisions D-166 to D-170), at the end of each week. First, cash
-below zero becomes debt. Then a company whose debt is more than `maxDebtShare` of everything it owns, cash included, is
-warned; if it is still over after the warnings, the bank takes its cash, then its worlds, cheapest first, until the debt is
-within the share. A company left with debt and no worlds is dissolved.
+What the bank does about a company that owes too much (M3.2 and M3.4, decisions D-166 to D-170, D-180 and D-182), at the end of each
+week. Cash below zero is a missed payment, and becomes debt. While the debt is more than `warningDebtShare` of everything the
+company owns, cash included, the bank warns it. If a warned company misses a payment with its debt above `seizureDebtShare`, the
+bank takes worlds, cheapest first, until the debt is back within that share. Cash is never taken, and a company that keeps paying
+keeps its worlds. A company left with debt and no worlds is dissolved.
 
 | Key | Default | Units | Range | What changing it does |
 |---|---|---|---|---|
-| `maxDebtShare` | 0.65 | debt ÷ everything owned | 0.6-0.75 | How deep in debt a company may be before the bank warns it. Ordinary expansion peaks at about 0.52. Higher leaves a company less after a seizure, since rates climb with debt: at 0.75 one that bought a world too early ended with debts left over. Close to `credit.limitShare` (0.5), a dip in galaxy prices costs a world to a company that only borrowed what it was allowed. Must be below 1. |
-| `warningWeeks` | 2 | week's ends | 1-4 | Warnings before the bank acts at the next week's end: at 2, 14 days from the first warning. 0 acts at once. A losing company's debt grows by its interest meanwhile, 7% a week or more this deep. |
+| `warningDebtShare` | 0.65 | debt ÷ everything owned | 0.55-0.7 | When warnings start. Ordinary expansion peaks at about 0.52. Close to `credit.limitShare` (0.5), a dip in galaxy prices brings warnings to a company that only borrowed what it was allowed. Must be below 1. |
+| `seizureDebtShare` | 0.75 | debt ÷ everything owned | 0.7-0.85 | Above this, a missed payment costs a warned company worlds. The gap from `warningDebtShare` is the time a player has to react: about a week once cash has run out. Must be below 1; below `warningDebtShare` it counts as equal to it. |
 | `seizureShare` | 1 | fraction of a world's worth | 0.9-1 | What a seized world takes off the debt; anything beyond the debt is paid to the company. Below 1 the rest is a penalty. Once debt passes this share, each seizure leaves the rest deeper in debt: at 0.8, every company that ignored its warnings lost all its worlds in test runs. |
 
 ## New game galaxy (`galaxy`)

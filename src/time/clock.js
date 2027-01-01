@@ -82,7 +82,6 @@ function stopOnSolvency(type) {
 const STOP_CONDITIONS = Object.freeze([
   stopOnSolvency(SOLVENCY_EVENTS.DISSOLVED),
   stopOnSolvency(SOLVENCY_EVENTS.WORLD_SEIZED),
-  stopOnSolvency(SOLVENCY_EVENTS.CASH_TAKEN),
   stopOnSolvency(SOLVENCY_EVENTS.WARNING),
   {
     reason: 'construction_complete',

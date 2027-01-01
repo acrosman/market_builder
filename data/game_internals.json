@@ -198,13 +198,13 @@
   },
   "solvency": {
     "comment": {
-      "_block": "What the bank does about a company that owes too much (src/solvency.js, M3.2; D-166 to D-170), at the end of each week: cash below zero becomes debt; then a company whose debt is too large a share of everything it owns is warned, and after that loses its cash and its worlds, cheapest first, until the debt is within the share. See docs/TUNING.md.",
-      "maxDebtShare": "Fraction above 0 and below 1. The most a company may owe of what it owns: worlds, finished buildings, stock and cash. Keep it well above credit.limitShare (0.5), or a dip in galaxy prices costs a world to a company that only borrowed what it was allowed, and well below seizureShare: once debt passes that share, each seizure leaves the rest deeper in debt, so one leads to the next. A losing company's debt grows by its interest, 7% a week or more this deep, so it is higher by the time the bank acts: at 0.75 a company that bought a world before it earned anything ended with debts left over, at 0.65 with none (M3.4, D-180). Ordinary expansion peaks at about 0.52. Range 0.6-0.75.",
-      "warningWeeks": "Week's ends, whole number, 0 or more. How often the bank warns before it acts at the next week's end. At 2 a company has 14 days from the first warning. Range 1-4. 0 acts at once.",
+      "_block": "What the bank does about a company that owes too much (src/solvency.js, M3.2 and M3.4; D-166 to D-170, D-180, D-182), at the end of each week: cash below zero is a missed payment and becomes debt; a company whose debt is too large a share of everything it owns is warned; and a warned one that misses a payment while deeper still loses worlds. See docs/TUNING.md.",
+      "warningDebtShare": "Fraction above 0 and below 1. The bank warns a company every week its debt is more than this share of what it owns: worlds, finished buildings, stock and cash. Keep it well above credit.limitShare (0.5), so a company that only borrowed what it was allowed isn't warned over a dip in galaxy prices. Ordinary expansion peaks at about 0.52. Range 0.55-0.7.",
+      "seizureDebtShare": "Fraction above 0 and below 1, at least warningDebtShare. A warned company that misses a payment (its cash is below zero at the week's end) with its debt over this share loses worlds, cheapest first, until the debt is back within it. A company that keeps paying keeps its worlds. Keep it well below seizureShare: once debt passes that share, each seizure leaves the rest deeper in debt, so one leads to the next. At today's rates debt goes from 0.65 to 0.75 in about a week once cash has run out, so the gap is the time a player has to react. Range 0.7-0.85.",
       "seizureShare": "Fraction above 0, up to 1. How much of a seized world's worth (its price and the company's goods there) comes off the debt; anything beyond the debt is paid to the company. Below 1 the rest is a penalty, and more worlds go for the same debt: at 0.8 every company that ignored its warnings lost all its worlds in test runs. Range 0.9-1."
     },
-    "maxDebtShare": 0.65,
-    "warningWeeks": 2,
+    "warningDebtShare": 0.65,
+    "seizureDebtShare": 0.75,
     "seizureShare": 1
   },
   "worldValue": {

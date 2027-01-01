@@ -46,7 +46,7 @@ describe('buying a world during a run (M3.1)', () => {
   });
 
   test('bought with a loan before the company earns anything, it costs the company both worlds (M3.4)', () => {
-    const { ok, summary } = runSimulation({ days: 70, buy: 'Farm World', repay: true });
+    const { ok, summary } = runSimulation({ days: 80, buy: 'Farm World', repay: true });
     expect(ok).toBe(true);
     expect(summary.purchase.day).toBe(1);
     expect(summary.solvency.filter(({ type }) => type === 'world_seized')).toHaveLength(2);

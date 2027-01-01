@@ -194,9 +194,8 @@
           return;
         }
         const vars = {
-          maxShare: Math.round(solvency.maxShare * 100),
-          warningWeeks: solvency.warningWeeks,
-          weeksLeft: solvency.weeksLeft
+          warningShare: Math.round(solvency.warningShare * 100),
+          seizureShare: Math.round(solvency.seizureShare * 100)
         };
         const share = document.getElementById('company-debt-share');
         if (share) {

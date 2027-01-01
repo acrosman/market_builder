@@ -32,7 +32,7 @@ describe('companyModal', () => {
         debt: 40000, collateral: 240000, limit: 120000, limitShare: 0.5, available: 80000, rating: 'AA',
         weeklyRate: 0.0152, weeklyInterest: 608, owedShare: 1 / 6, lentShare: 0.12
       },
-      solvency: { debt: 40000, value: 250000, share: 0.16, maxShare: 0.75, inTrouble: false, warnings: 0, warningWeeks: 2, weeksLeft: 3 },
+      solvency: { debt: 40000, value: 250000, share: 0.16, warningShare: 0.65, seizureShare: 0.75, inTrouble: false, atRisk: false, warnings: 0 },
       ships: ['Freighter'],
       ...overrides
     };
@@ -490,16 +490,16 @@ describe('companyModal', () => {
         mockCompanyApi(createCompanyState());
         await companyModal.openCompanyManagementModal('Trade Guild');
         expect(text('company-debt-share')).toBe('16%');
-        expect(text('company-solvency-help')).toContain('If debt tops 75% of all assets');
-        expect(text('company-solvency-help')).toContain('2 weekly warnings');
+        expect(text('company-solvency-help')).toContain('Above 65% of all assets, including cash, the bank warns you.');
+        expect(text('company-solvency-help')).toContain('Above 75%, a missed payment costs you worlds.');
         expect(isHidden()).toBe(true);
 
-        const solvency = { ...createCompanyState().solvency, share: 0.812, inTrouble: true, warnings: 1, weeksLeft: 2 };
+        const solvency = { ...createCompanyState().solvency, share: 0.812, inTrouble: true, atRisk: true, warnings: 1 };
         mockCompanyApi(createCompanyState({ solvency }));
         await companyModal.openCompanyManagementModal('Trade Guild');
         expect(text('company-debt-share')).toBe('81%');
         expect(isHidden()).toBe(false);
-        expect(text('company-bank-warning')).toContain('within 2 week(s)');
+        expect(text('company-bank-warning')).toContain('you owe more than 65% of all assets');
 
         mockCompanyApi(createCompanyState({ solvency: { ...solvency, share: null } }));
         await companyModal.openCompanyManagementModal('Trade Guild');

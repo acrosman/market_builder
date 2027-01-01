@@ -3,10 +3,11 @@
  * the end of each week, after interest:
  *
  * 1. Cash below zero becomes debt on the credit line (`coverOverdraft()`, src/bank.js), so an overdraft isn't free.
- * 2. A company is in trouble when its debt is more than `maxDebtShare` of everything it owns, cash included. The bank
- *    warns it for `warningWeeks` weeks. Getting back within the share clears the warnings.
- * 3. After that the bank takes company cash, then seizes worlds, cheapest first, until the debt is within the share. A
- *    world takes its worth (times `seizureShare`) off the debt; what is left over is paid to the company.
+ *    A company whose cash is below zero then has missed a payment: it couldn't cover its interest and bills.
+ * 2. While its debt is more than `warningDebtShare` of everything it owns, cash included, the bank warns it every week.
+ * 3. A company already warned that misses a payment with its debt above `seizureDebtShare` loses worlds, cheapest first, until
+ *    the debt is back within that share (D-182). One that keeps paying keeps its worlds, however deep its debt. A world takes
+ *    its worth (times `seizureShare`) off the debt; what is left over is paid to the company. Cash is never taken.
  * 4. A company with no worlds that still owes is dissolved and its debt written off. The player keeps their ship, their
  *    own credits and the goods in the hold.
  *
@@ -14,13 +15,13 @@
  * touched. Tuning is the `solvency` block of `data/game_internals.json`.
  */
 const { askingPrice } = require('./acquisition');
-const { coverOverdraft, repay } = require('./bank');
+const { coverOverdraft } = require('./bank');
 const { createBuildingPricer } = require('./companyValue');
 const { REASONS } = require('./economy/money');
 const { transferWorld } = require('./ownership');
 
 /** Used when `game_internals.json` has no usable `solvency` block. Keep in step with that file. */
-const DEFAULT_SOLVENCY_TUNING = Object.freeze({ maxDebtShare: 0.65, warningWeeks: 2, seizureShare: 1 });
+const DEFAULT_SOLVENCY_TUNING = Object.freeze({ warningDebtShare: 0.65, seizureDebtShare: 0.75, seizureShare: 1 });
 
 /**
  * What the solvency step reports. Each has a `time.solvency.*` message.
@@ -29,7 +30,6 @@ const DEFAULT_SOLVENCY_TUNING = Object.freeze({ maxDebtShare: 0.65, warningWeeks
 const SOLVENCY_EVENTS = Object.freeze({
   OVERDRAFT_COVERED: 'overdraft_covered',
   WARNING: 'bank_warning',
-  CASH_TAKEN: 'cash_taken',
   WORLD_SEIZED: 'world_seized',
   DISSOLVED: 'company_dissolved'
 });
@@ -37,17 +37,20 @@ const SOLVENCY_EVENTS = Object.freeze({
 /**
  * Read the solvency tuning block, falling back to the defaults key by key.
  * @param {Object} [internals={}] - Parsed `game_internals.json`.
- * @returns {{maxDebtShare: number, warningWeeks: number, seizureShare: number}} Solvency tuning.
+ * @returns {{warningDebtShare: number, seizureDebtShare: number, seizureShare: number}} Solvency tuning.
  * @example
- * getSolvencyTuning(game.getInternals()).warningWeeks; // 2
+ * getSolvencyTuning(game.getInternals()).warningDebtShare; // 0.65
  */
 function getSolvencyTuning(internals = {}) {
-  const { maxDebtShare, warningWeeks, seizureShare } = internals?.solvency || {};
+  const { warningDebtShare, seizureDebtShare, seizureShare } = internals?.solvency || {};
   const isShare = value => Number.isFinite(value) && value > 0 && value <= 1;
+  // At 1 a company would have to owe more than it owns.
+  const debtShare = (value, fallback) => (isShare(value) && value < 1 ? value : fallback);
+  const warning = debtShare(warningDebtShare, DEFAULT_SOLVENCY_TUNING.warningDebtShare);
   return {
-    // At 1 there would be no amount of cash that brings a debt back within the share.
-    maxDebtShare: isShare(maxDebtShare) && maxDebtShare < 1 ? maxDebtShare : DEFAULT_SOLVENCY_TUNING.maxDebtShare,
-    warningWeeks: Number.isInteger(warningWeeks) && warningWeeks >= 0 ? warningWeeks : DEFAULT_SOLVENCY_TUNING.warningWeeks,
+    warningDebtShare: warning,
+    // Never below the warning share, or worlds would go with no warning
+    seizureDebtShare: Math.max(warning, debtShare(seizureDebtShare, DEFAULT_SOLVENCY_TUNING.seizureDebtShare)),
     seizureShare: isShare(seizureShare) ? seizureShare : DEFAULT_SOLVENCY_TUNING.seizureShare
   };
 }
@@ -56,48 +59,31 @@ function getSolvencyTuning(internals = {}) {
  * How a company stands with the bank. Cash below zero counts as owed, since the week's end makes it debt.
  * @param {Object} game - The game.
  * @param {Object} company - Corporation.
- * @returns {{debt: number, value: number, share: number|null, maxShare: number, inTrouble: boolean, warnings: number,
- *   warningWeeks: number, weeksLeft: number}} `value` is everything it owns, `share` is debt ÷ value, null when it owes and owns nothing,
- *   and `weeksLeft` is how many more week's ends the bank would wait before it acts.
+ * @returns {{debt: number, value: number, share: number|null, warningShare: number, seizureShare: number, inTrouble: boolean,
+ *   atRisk: boolean, warnings: number}} `value` is everything it owns, `share` is debt ÷ value, null when it owes and owns
+ *   nothing. `inTrouble` is a debt over `warningShare`, which the bank warns about; `atRisk` is one over `seizureShare`, at
+ *   which a missed payment costs worlds. `warnings` counts the week's ends in a row it was warned at.
  * @example
- * describeSolvency(game, company); // { debt: 38000, value: 50000, share: 0.76, inTrouble: true, warnings: 1, weeksLeft: 2, ... }
+ * describeSolvency(game, company); // { debt: 38000, value: 50000, share: 0.76, inTrouble: true, atRisk: true, warnings: 1, ... }
  */
 function describeSolvency(game, company) {
-  const { maxDebtShare, warningWeeks } = getSolvencyTuning(game.getInternals());
+  const { warningDebtShare, seizureDebtShare } = getSolvencyTuning(game.getInternals());
   const overdraft = Math.max(0, -company.getBalance());
   const debt = company.getOutstandingDebt() + overdraft;
   const value = overdraft + company.calculateAssetValue(game.getUniverse(), {}, game.getStockPricer(),
     createBuildingPricer(game));
-  const warnings = company.getBankWarnings();
   let share = 0;
   if (debt > 0) share = value > 0 ? debt / value : null;
   return {
     debt,
     value,
     share,
-    maxShare: maxDebtShare,
-    inTrouble: debt > value * maxDebtShare,
-    warnings,
-    warningWeeks,
-    weeksLeft: Math.max(0, warningWeeks - warnings) + 1
+    warningShare: warningDebtShare,
+    seizureShare: seizureDebtShare,
+    inTrouble: debt > value * warningDebtShare,
+    atRisk: debt > value * seizureDebtShare,
+    warnings: company.getBankWarnings()
   };
-}
-
-/**
- * Take company cash for the debt: only as much as brings it back within the share, or all there is.
- * @param {Object} game - The game.
- * @param {Object} company - Corporation in trouble.
- * @returns {number} Credits taken, 0 when it has none.
- * @example
- * takeCash(game, company); // 4000
- */
-function takeCash(game, company) {
-  const { debt, value, maxShare } = describeSolvency(game, company);
-  // Cash paid leaves both sides: debt - x = maxShare * (value - x)
-  const needed = Math.ceil((debt - maxShare * value) / (1 - maxShare));
-  const amount = Math.min(needed, Math.max(0, company.getBalance()), company.getOutstandingDebt());
-  if (amount <= 0) return 0;
-  return repay(game, company, amount).vars.amount;
 }
 
 /**
@@ -168,16 +154,16 @@ function dissolveCompany(game, company) {
  * The week's end for one company; see the top of this file.
  * @param {Object} game - The game.
  * @param {Object} company - Corporation.
- * @param {number} week - The week that ended.
  * @returns {Object[]} What happened, oldest first: `{ type, companyName, cashChange, ... }`, `cashChange` being what it
  *   did to the company's cash.
  * @example
- * settleCompany(game, company, 3); // [{ type: 'bank_warning', companyName: 'Acme', share: 81, deadline: 5, ... }]
+ * settleCompany(game, company); // [{ type: 'bank_warning', companyName: 'Acme', debt: 38000, value: 50000, ... }]
  */
-function settleCompany(game, company, week) {
+function settleCompany(game, company) {
   const events = [];
   const add = (type, cashChange, vars) => events.push({ type, companyName: company.name, cashChange, ...vars });
 
+  const missedPayment = company.getBalance() < 0;
   const covered = coverOverdraft(game, company);
   if (covered > 0) {
     add(SOLVENCY_EVENTS.OVERDRAFT_COVERED, covered, { amount: covered, debt: company.getOutstandingDebt() });
@@ -188,31 +174,27 @@ function settleCompany(game, company, week) {
     company.setBankWarnings(0);
     return events;
   }
-  const { warningWeeks } = getSolvencyTuning(game.getInternals());
-  if (standing.warnings < warningWeeks) {
+  if (!(missedPayment && standing.atRisk && standing.warnings > 0)) {
     company.setBankWarnings(standing.warnings + 1);
     add(SOLVENCY_EVENTS.WARNING, 0, {
       debt: standing.debt,
       value: Math.round(standing.value),
-      maxShare: Math.round(standing.maxShare * 100),
-      deadline: week + warningWeeks - standing.warnings
+      warningShare: Math.round(standing.warningShare * 100),
+      seizureShare: Math.round(standing.seizureShare * 100)
     });
     return events;
   }
 
-  const taken = takeCash(game, company);
-  if (taken > 0) {
-    add(SOLVENCY_EVENTS.CASH_TAKEN, -taken, { amount: taken, debt: company.getOutstandingDebt() });
-  }
   const worlds = company.stellarObjects.map(id => game.findStellarObject(id)).filter(Boolean)
     .map(world => ({ world, worth: worldWorth(game, company, world) }))
     .sort((a, b) => a.worth - b.worth || a.world.id - b.world.id);
   for (const { world, worth } of worlds) {
-    if (!describeSolvency(game, company).inTrouble) break;
+    if (!describeSolvency(game, company).atRisk) break;
     const seized = seizeWorld(game, company, world, worth);
     add(SOLVENCY_EVENTS.WORLD_SEIZED, seized.surplus, seized);
   }
-  company.setBankWarnings(0);
+  // Still over the warning share: the warning stands, so the next missed payment can cost another world.
+  company.setBankWarnings(describeSolvency(game, company).inTrouble ? standing.warnings : 0);
   // An overdraft the bank had no reserves to cover keeps the company open, or its negative cash would vanish.
   if (company.stellarObjects.length === 0 && company.getOutstandingDebt() > 0 && company.getBalance() >= 0) {
     const lastCash = company.getBalance();
@@ -236,7 +218,7 @@ function runSolvencyStep({ game, report }) {
   if (!report.weekEnded) return;
   const playerCompanies = new Set(game.getPlayer()?.getOwnedCorporations?.(game.getCorporations()) || []);
   for (const company of game.getCorporations()) {
-    report.solvency.push(...settleCompany(game, company, report.week)
+    report.solvency.push(...settleCompany(game, company)
       .map(event => ({ ...event, isPlayer: playerCompanies.has(company) })));
   }
 }

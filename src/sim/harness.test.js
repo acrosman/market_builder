@@ -32,11 +32,13 @@ describe('balance harness (M1.6)', () => {
   });
 
   test('a losing company is warned, loses its world and is dissolved, and the run plays on and still passes every check (M3.2)', () => {
-    const result = runSimulation({ days: 91, galaxy: 'small', borrow: 30000, overrides: { 'production.energyUnitCost': 80 } });
+    const result = runSimulation({ days: 91, galaxy: 'small', borrow: 30000,
+      // A world that takes only half its worth off the debt leaves a debt behind, so the company is dissolved.
+      overrides: { 'production.energyUnitCost': 80, 'solvency.seizureShare': 0.5 } });
     expect(result.failures).toEqual([]);
     const types = result.summary.solvency.map(({ type }) => type);
     expect(types).toContain('overdraft_covered');
-    expect(types.filter((type) => type === 'bank_warning')).toHaveLength(2);
+    expect(types).toContain('bank_warning');
     expect(types.slice(-2)).toEqual(['world_seized', 'company_dissolved']);
     expect(result.summary.solvency.at(-1).day).toBeLessThan(91);
     expect(formatReport(result)).toContain('The bank and companies that owe too much (M3.2)');
