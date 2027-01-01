@@ -6,6 +6,7 @@ const { configureLogger, createLogger } = require('./src/logger');
 const { registerIpcHandlers } = require('./src/windowManager');
 
 // Developer Mode Setup
+// In development the windows allow DevTools but start without it: open it from the View menu (Toggle Developer Tools).
 const isDev = process.env.NODE_ENV === 'development'
   || process.env.ELECTRON_IS_DEV === '1'
   || !app.isPackaged;
@@ -57,9 +58,6 @@ function createWindow() {
 
   // and load the index.html of the app.
   mainWindow.loadURL(`file://${__dirname}/app/index.html`);
-  if (isDev) {
-    mainWindow.webContents.openDevTools();
-  }
 
   // Emitted when the window is closed.
   mainWindow.on('closed', () => {
@@ -160,9 +158,6 @@ function openGameSetupWindow() {
     },
   });
   gameSetupWindow.loadURL(`file://${__dirname}/app/new_game.html`);
-  if (isDev) {
-    gameSetupWindow.webContents.openDevTools();
-  }
   gameSetupWindow.webContents.session.webRequest.onHeadersReceived((details, callback) => {
     callback({
       responseHeaders: {
@@ -195,9 +190,6 @@ function openGameWindow() {
     },
   });
   gameWindow.loadURL(`file://${__dirname}/app/game.html`);
-  if (isDev) {
-    gameWindow.webContents.openDevTools();
-  }
 
   // Once play starts the main menu has nothing left to do. Leaving it open let focus and
   // dialogs land on it instead of the game window, so close it. The new-game setup window
