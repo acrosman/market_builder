@@ -226,7 +226,7 @@ describe('construction at the current world (M1.4, D-50; instances M1.5)', () =>
 
       expect(farm.products.map((product) => product.label)).toEqual(['Wheat', 'Yeast', 'Cotton', 'Wood']);
       expect(farm).toEqual(expect.objectContaining({ count: 1, maxPerWorld: 4, canBuild: true }));
-      expect(farm.instances).toEqual([{ id: 1, number: 1, product: 'wheat', built: true, ticksRemaining: 0 }]);
+      expect(farm.instances).toEqual([{ id: 1, number: 1, product: 'wheat', built: true, mothballed: false, ticksRemaining: 0 }]);
       expect(mine.products).toEqual([
         { goodName: 'metalOre', label: 'Metal Ore' },
         { goodName: 'silica', label: 'Silica' },

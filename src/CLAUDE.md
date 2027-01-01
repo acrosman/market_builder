@@ -83,11 +83,11 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - **Important distinction**: `capabilities.shields` (boolean, CAN have shields) vs `getShieldStrength()` (calculated number from built Shield Generator buildings)
   - **Population**: Object with `{ current, limit, growthRate }` - starts at percentage of limit based on `initialPopulationPercent` range, grows automatically each tick
   - **Buildings** (D-60, D-73): `buildings` is a `WorldBuildings` (src/buildings.js) holding each finished building
-    as an instance `{ id, type, product, outputCarry, upkeepCarry, experienceDays, switchedFrom }` (the last two a
-    Factory's experience, M2.6) and the construction queue
+    as an instance `{ id, type, product, outputCarry, upkeepCarry, experienceDays, switchedFrom, mothballed }`
+    (`experienceDays` and `switchedFrom` are a Factory's experience, M2.6) and the construction queue
     `{ id, type, label, product, ticksRemaining }`. Two Farms on one world are two instances and can grow different
     crops. Never write its arrays directly: use its methods (`list()`, `get(id)`, `queued()`, `count(type)`,
-    `countBuilt(type)`, `total()`, `enqueue()`, `add()`, `advance()`, `setProduct()`, `setCarries()`, `setExperience()`, `addExperienceDay()`, ...)
+    `countBuilt(type)`, `total()`, `enqueue()`, `add()`, `advance()`, `setProduct()`, `setCarries()`, `setExperience()`, `addExperienceDay()`, `setMothballed()`, ...)
   - **Building limit** (D-65): `buildingLimit` comes from the population limit (`worldBuildingLimit()`, tuning
     in the `buildings` block of game_internals.json), set when the world is made and saved with it.
     `getBuildingSlots()` is `{ used, limit }`, counting buildings under construction
@@ -158,6 +158,13 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   id; persisted with its own `toJSON`/`fromJSON`, restored by `StellarObject.fromJSON`), `worldBuildingLimit()`,
   `maxPerWorld(buildingData)` (buildings.json `maxPerWorld`, 1 when missing), `getBuildingTuning()`
   - Ids are unique within a world, given when a building is queued and kept when it is finished; never reused
+  - **`runningBuildings(world)` for what runs, `world.buildings.list()` for what stands there** (M3.3, D-172). Anything that asks
+    what a world makes, uses, stores, sells or pays for must use the first; limits, book value and display use the second
+
+- **src/mothballing.js** - Switching a building off and on (M3.3, D-171 to D-174): `previewMothballAtCurrentObject(game, { buildingId,
+  mothballed })` and `setMothballedAtCurrentObject()`, with the ship at the world. Free, from the next daily cycle. A mothballed
+  building's entry in the day's `production` is all zeros with `mothballed: true`; its storage is gone, so `sellStock()` sells
+  what no longer fits, held or not; a Factory's experience fades a day per day off (`fadeExperienceDay()`)
 
 - **src/construction.js** - Every construction rule (D-73), each taking the world first:
   - `supportsBuilding()`, `buildRefusal()` (unknown, unsupported, type limit, world limit; queued buildings
@@ -350,7 +357,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
       on each production entry. Goods a company's buildings pass each other on a day count at the lower of what they cost
       to make that day and what the local market would pay. **Figures only: no money moves (D-61)**, and credits always equal charges,
       so the buildings' nets add up to the world's (less `stockRevenue`). Goods from older or unloaded stock are free
-    - `estimates.js` (M1.10, D-148): `estimateNewBuilding()` and `estimateSwitch()`, the one answer to "what would it earn?".
+    - `estimates.js` (M1.10, D-148): `estimateNewBuilding()`, `estimateSwitch()` and `estimateMothball()` (M3.3), the one answer to "what would it earn?".
       They run the real `runDay()` on private copies of the world, with and without the change, for 45 days to settle and
       14 to measure, so they follow any rule change. The wallet and Factory experience are held at today's level. About
       100 ms each, so each is its own request (`get-building-estimate`) and nothing waits for them all. Galaxy prices move
@@ -381,7 +388,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
 
 - **src/economy/companyStock.js** - Company stock rules (M2.2), pure. **Storage is in metric tons** (D-101), weighed
   like a ship's hold with `goodMass()` from src/goods.js: `storageCapacity(world, buildingsData)` (sum of the
-  finished buildings' `storage`, tons), `stockMass(company, worldId, goodsData)`,
+  running buildings' `storage`, tons; a mothballed one stores nothing, M3.3), `stockMass(company, worldId, goodsData)`,
   `stockRoom(company, world, buildingsData, goodsData)` (tons left), `unitsThatFit(good, tons)` (whole units),
   `stockUnitValue()` (the market's sell-side unit price now, or the good's value without a market),
   `createStockPricer()`
@@ -473,6 +480,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     (`applyOverrides()`, on a copy); extra worlds by class handed to the company (`grantWorld()`, harness
     only, D-81: the game gets more worlds only by buying them, M3.1); buildings queued on the home world or
     an extra world before day 1, paid by the company
+  - `mothballs.js` (M3.3): `--mothball Type[:day][@Class]` mothballs a type's finished buildings at the start of a day
   - `checks.js`: after every day, money conserved, whole balances (only companies below zero), finite
     non-negative stock, company stock whole, non-negative and within storage (M2.2), galaxy price levels within bounds (M2.5), and each company's cash
     change equal to its worlds' revenue less upkeep and factory inputs (M2.3), less interest paid (M1.9), with what the bank did at the week's end (M3.2). Checks

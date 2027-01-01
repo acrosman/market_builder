@@ -12,6 +12,7 @@ const { instanceRecipe } = require('./economy/factories');
 const { basketByTier } = require('./economy/demand');
 const { isRetailCenter, retailShare } = require('./economy/retail');
 const { pricingContext, marketRoom } = require('./pricing');
+const { runningBuildings } = require('./buildings');
 
 /** The two refusals for a world the player isn't at or doesn't control, in this module's wording. */
 const STOCK_WORLD_KEYS = Object.freeze({
@@ -105,7 +106,8 @@ function marketIsFull(world, goodName, goodsData, internals) {
  * @param {Object} game - The game.
  * @param {Object} world - Stellar object.
  * @param {Object} instance - Building instance.
- * @returns {Object|null} `{ id, type, label, product, productLabel, makes, uses, marketFull }`.
+ * @returns {Object|null} `{ id, type, label, product, productLabel, makes, uses, mothballed, marketFull }`; a mothballed
+ *   building's market is never reported full.
  * @example
  * describeStockBuilding(game, world, world.buildings.get(1)); // { label: 'Farm', productLabel: 'Wheat', ... }
  */
@@ -114,11 +116,12 @@ function describeStockBuilding(game, world, instance) {
   const goodsData = game.getMarket().getGoodsData();
   const internals = game.getInternals();
   const label = buildingData?.label || instance.type;
+  const mothballed = Boolean(instance.mothballed);
   if (isProducer(buildingData)) {
     const product = resolveProduct(buildingData, instance.product);
     return { id: instance.id, type: instance.type, label, product,
       productLabel: goodsData?.[product]?.label || product, makes: [product], uses: [],
-      marketFull: marketIsFull(world, product, goodsData, internals) };
+      mothballed, marketFull: !mothballed && marketIsFull(world, product, goodsData, internals) };
   }
   if (!(Number(buildingData?.manufactorUnits) > 0)) {
     return null;
@@ -135,7 +138,8 @@ function describeStockBuilding(game, world, instance) {
       : game.getMessage('company_stock.no_recipe', {}, 'no recipe yet'),
     makes,
     uses: Object.keys(recipe?.inputs || {}),
-    marketFull: makes.some(goodName => marketIsFull(world, goodName, goodsData, internals))
+    mothballed,
+    marketFull: !mothballed && makes.some(goodName => marketIsFull(world, goodName, goodsData, internals))
   };
 }
 
@@ -196,7 +200,7 @@ function describeRetail(game, world) {
     };
   });
   return {
-    centerCount: world.buildings.list().filter(instance => isRetailCenter(buildingsData[instance.type])).length,
+    centerCount: runningBuildings(world).filter(instance => isRetailCenter(buildingsData[instance.type])).length,
     sharePercent: Math.round(retailShare(centerData) * 100),
     hasLastDay: Boolean(last),
     goods,
@@ -212,7 +216,7 @@ function describeRetail(game, world) {
  * @param {Object} game - The game.
  * @returns {Object} `{ success: true, objectId, objectName, companyName, capacity, used, cargoSpaceLeft, goods:
  *   [{ goodName, label, stock, held, companyCargo, playerCargo }], buildings: [{ id, type, label, product,
- *   productLabel, makes, uses, marketFull }], retail }` (the retail tab's state, `describeRetail()`, M2.4), or
+ *   productLabel, makes, uses, mothballed, marketFull }], retail }` (the retail tab's state, `describeRetail()`, M2.4), or
  *   `{ success: false, reason }`.
  * @example
  * const state = getCompanyStockState(game);

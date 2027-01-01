@@ -41,9 +41,9 @@ describe('harness command line (M1.6)', () => {
       chains: null,
       options: { days: 30, seed: 4, galaxy: 'small', worlds: ['Earth-like'],
         builds: [{ type: 'Farm', product: 'cotton' }, { type: 'Farm' }, { type: 'Mine', world: 'Earth-like' }],
-        holds: [], overrides: { 'drift.rate': 0.1 } }
+        holds: [], mothballs: [], overrides: { 'drift.rate': 0.1 } }
     });
-    expect(parseCommandLine([])).toEqual({ help: false, json: false, chains: null, options: { worlds: [], builds: [], holds: [], overrides: {} } });
+    expect(parseCommandLine([])).toEqual({ help: false, json: false, chains: null, options: { worlds: [], builds: [], holds: [], mothballs: [], overrides: {} } });
     expect(parseCommandLine(['--hold', 'wheat', '--hold', 'cotton@Earth-like']).options.holds)
       .toEqual([{ good: 'wheat' }, { good: 'cotton', world: 'Earth-like' }]);
     expect(parseCommandLine(['--borrow', '15000']).options.borrow).toBe(15000);

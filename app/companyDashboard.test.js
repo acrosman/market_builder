@@ -47,8 +47,10 @@ describe('companyDashboard (M1.10)', () => {
     const mill = { ...farm, id: 2, label: 'Factory', productLabel: 'Mill wheat into flour', passedIn: 60, passedOut: 0, net: -80 };
     const housing = { ...farm, id: 3, label: 'Housing', productLabel: null, running: null, upkeep: 5, passedOut: 0, net: -5 };
     const fresh = { ...farm, id: 4, number: 2, days: 0 };
+    const off = { ...farm, id: 5, number: 3, mothballed: true };
+    const offFresh = { ...off, id: 6, number: 4, days: 0 };
     await companyDashboard.render({
-      ...dashboard, worlds: [{ ...dashboard.worlds[0], stockSales: 90, buildings: [farm, mill, housing, fresh] }]
+      ...dashboard, worlds: [{ ...dashboard.worlds[0], stockSales: 90, buildings: [farm, mill, housing, fresh, off, offFresh] }]
     }, messages.resolve);
     const section = document.querySelector('.dashboard-world');
     expect(section.querySelector('.dashboard-world-name').textContent).toBe('Vivant (Alpha)');
@@ -58,10 +60,12 @@ describe('companyDashboard (M1.10)', () => {
       ['Farm 1: Wheat', '45%', '0', '0', '60', '+60', '0'],
       ['Factory 1: Mill wheat into flour', '45%', '0', '0', '60', '-60', '-80'],
       ['Housing 1', '-', '0', '0', '5', '0', '-5'],
-      ['Farm 2: Wheat', 'No full day yet', '', '', '', '', '']
+      ['Farm 2: Wheat', 'No full day yet', '', '', '', '', ''],
+      ['Farm 3: Wheat', 'Mothballed', '0', '0', '60', '+60', '0'],
+      ['Farm 4: Wheat', 'Mothballed', '', '', '', '', '']
     ]);
     expect([...section.querySelectorAll('.dashboard-net')].map(cell => cell.classList.contains('is-loss')))
-      .toEqual([false, true, true, false]);
+      .toEqual([false, true, true, false, false, false]);
     expect(section.querySelector('th').textContent).toBe('Building');
     expect(messages.missingKeys).toEqual([]);
   });

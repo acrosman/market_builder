@@ -90,7 +90,8 @@ function checkStock(game, day) {
 }
 
 /**
- * Company stock (M2.2) is whole units, 0 or more, and no more than the world's storage holds.
+ * Company stock (M2.2) is whole units, 0 or more, and no more than the world's storage holds. Mothballed buildings
+ * count as storage here: what they held stays until the market has bought it (M3.3, D-173).
  * @param {Object} game - The game.
  * @param {number} day - Day checked.
  * @returns {SimFailure[]} One failure per bad stock level or overfull world.
@@ -109,7 +110,7 @@ function checkCompanyStock(game, day) {
           failures.push({ day, check: 'company-stock', detail: `${company.name} ${goodName} at ${worldName} is ${units}` });
         }
       }
-      const capacity = world ? storageCapacity(world, buildingsData) : 0;
+      const capacity = world ? storageCapacity(world, buildingsData, world.buildings.list()) : 0;
       const used = stockMass(company, worldId, game.getMarket().getGoodsData());
       if (used > capacity + 1e-9) {
         failures.push({ day, check: 'company-stock', detail: `${company.name} holds ${used} t at ${worldName}, storage ${capacity} t` });

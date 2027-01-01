@@ -28,6 +28,7 @@ const { stockRoom, unitsThatFit } = require('./companyStock');
 const { goodMass } = require('../goods');
 const { splitWhole, tradeWithMarket } = require('./marketTrade');
 const { experienceFactor } = require('./factoryExperience');
+const { runningBuildings } = require('../buildings');
 const { DEFAULT_FACTORY_TUNING, getFactoryTuning, companyCashReserve } = require('./factoryTuning');
 
 /**
@@ -101,8 +102,7 @@ function factoryRunsPerDay(world, buildingData, recipe, internals = {}, instance
  */
 function factoryInputGoods(world, recipes) {
   const goods = new Set();
-  const instances = typeof world?.buildings?.list === 'function' ? world.buildings.list() : [];
-  for (const instance of instances) {
+  for (const instance of runningBuildings(world)) {
     Object.keys(instanceRecipe(instance, recipes)?.inputs || {}).forEach((goodName) => goods.add(goodName));
   }
   return goods;
@@ -168,7 +168,7 @@ function planFactories(world, ctx, ownDemand = {}) {
     need[goodName] = (need[goodName] || 0) + units;
   }
   const factories = [];
-  for (const instance of world.buildings.list()) {
+  for (const instance of runningBuildings(world)) {
     const buildingData = ctx.buildingsData?.[instance.type];
     if (!buildingData) continue;
     for (const [goodName, perDay] of Object.entries(dailyUpkeepGoods(buildingData))) {

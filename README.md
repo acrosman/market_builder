@@ -425,6 +425,11 @@ You build on a world, or change what its buildings make, while docked or landed 
 see what each good costs locally and imported, the total, and who pays. The company window's Worlds tab lists your
 worlds and how far away each one is.
 
+A building that loses money can be mothballed from the Buildings menu, and reopened later, both free and from the next
+day. While mothballed it makes nothing, uses nothing and costs nothing, but it stores nothing either, so goods over the
+storage you have left are put up for sale. A mothballed Factory loses a day of experience for each day off. The menu
+shows what either would change a day before you confirm.
+
 ### Retail
 
 Every world's people buy a basket of finished goods each day: basic goods (bread, clothing, glassware) everywhere,

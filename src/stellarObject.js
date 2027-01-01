@@ -193,25 +193,29 @@ class StellarObject {
   }
 
   /**
-   * The finished buildings here, for display: one entry per type and product, with how many there are.
+   * The finished buildings here, for display: one entry per type and product, mothballed ones apart (M3.3), with how many
+   * there are.
    * @param {Object} buildingsData - Building definitions from buildings.json.
    * @param {Object} [goodsData={}] - Goods definitions, for product labels.
-   * @returns {{type: string, label: string, count: number, product: string|null, productLabel: string|null}[]}
+   * @returns {{type: string, label: string, count: number, mothballed: boolean, product: string|null,
+   *   productLabel: string|null}[]}
    *   Entries in the order each type and product was first built.
    * @example
    * homeWorld.describeBuildings(buildingsData, goodsData);
-   * // [{ type: 'Farm', label: 'Farm', count: 2, product: 'wheat', productLabel: 'Wheat' }]
+   * // [{ type: 'Farm', label: 'Farm', count: 2, mothballed: false, product: 'wheat', productLabel: 'Wheat' }]
    */
   describeBuildings(buildingsData, goodsData = {}) {
     const groups = new Map();
     for (const instance of this.buildings.list()) {
       const product = resolveProduct(buildingsData?.[instance.type], instance.product);
-      const key = `${instance.type}|${product}`;
+      const mothballed = Boolean(instance.mothballed);
+      const key = `${instance.type}|${product}|${mothballed}`;
       if (!groups.has(key)) {
         groups.set(key, {
           type: instance.type,
           label: buildingsData?.[instance.type]?.label || instance.type,
           count: 0,
+          mothballed,
           product,
           productLabel: product ? (goodsData?.[product]?.label || product) : null
         });

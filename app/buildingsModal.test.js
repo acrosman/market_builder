@@ -401,6 +401,71 @@ describe('buildingsModal', () => {
       expect(mockContext.addMessage).toHaveBeenLastCalledWith('Unable to change what it makes right now.');
     });
 
+    describe('mothballing (M3.3)', () => {
+      const flush = () => new Promise(resolve => { setTimeout(resolve, 0); });
+      const off = { ...farm, instances: [{ ...farm.instances[0], mothballed: true }] };
+      const parts = () => ({
+        button: document.querySelector('.building-instance-mothball'),
+        preview: document.querySelector('.building-instance-mothball-preview')
+      });
+
+      test('the first click says what it would do, the second does it and redraws the location', async () => {
+        await openMenu([farm]);
+        const buttons = document.querySelectorAll('.building-instance-mothball');
+        expect([...buttons].map(button => button.classList.contains('hidden'))).toEqual([false, true]); // the second is being built
+        const { button, preview } = parts();
+        expect(button.textContent).toBe('Mothball');
+
+        mockApi.invoke.mockClear();
+        mockContext.updateLocationDisplay.mockClear();
+        mockApi.invoke.mockResolvedValueOnce({ success: true, perDay: 1035, sellsTons: 200, losesExperience: true });
+        button.click();
+        await flush();
+        expect(mockApi.invoke.mock.calls).toEqual([['get-mothball-preview', { buildingId: 1, mothballed: true }]]);
+        expect(preview.textContent).toBe('Mothballing would add about 1,035 cr a day. 200 tons stored here, held or not, ' +
+          'would be put up for sale at the end of the day. It loses a day of experience for each day off.');
+        expect(button.textContent).toBe('Confirm Mothball');
+
+        mockApi.invoke.mockResolvedValueOnce({ success: true, message: 'Off.' });
+        button.click();
+        await flush();
+        expect(mockApi.invoke).toHaveBeenLastCalledWith('set-building-mothballed', { buildingId: 1, mothballed: true });
+        expect(mockContext.addMessage).toHaveBeenLastCalledWith('Off.');
+        expect(mockContext.updateLocationDisplay).toHaveBeenCalledTimes(1);
+        expect(messages.missingKeys).toEqual([]);
+      });
+
+      test.each([[20, 'Reopening would add about 20 cr a day.'], [-20, 'Reopening would lose about 20 cr a day.'],
+        [0, 'Reopening would change nothing.']])('a mothballed building says so and can be reopened (%d a day)', async (perDay, text) => {
+        await openMenu([off]);
+        expect(document.querySelector('.building-instance-status').textContent).toBe('Mothballed');
+        const { button, preview } = parts();
+        expect(button.textContent).toBe('Reopen');
+        mockApi.invoke.mockResolvedValueOnce({ success: true, perDay, sellsTons: 0, losesExperience: false });
+        button.click();
+        await flush();
+        expect(mockApi.invoke).toHaveBeenLastCalledWith('get-mothball-preview', { buildingId: 1, mothballed: false });
+        expect(preview.textContent).toBe(text);
+        expect(button.textContent).toBe('Confirm Reopen');
+      });
+
+      test('a refused or failed preview leaves nothing to confirm', async () => {
+        await openMenu([farm]);
+        const { button, preview } = parts();
+        mockApi.invoke.mockResolvedValueOnce({ success: false, reason: 'Not here.' });
+        button.click();
+        await flush();
+        expect(preview.textContent).toBe('Not here.');
+        mockApi.invoke.mockRejectedValueOnce(new Error('ipc down'));
+        button.click();
+        await flush();
+        expect(preview.textContent).toBe('Unable to change that building right now.');
+        expect(button.textContent).toBe('Mothball');
+        expect(button.disabled).toBe(false);
+        expect(mockApi.invoke).not.toHaveBeenCalledWith('set-building-mothballed', expect.anything());
+      });
+    });
+
     test('shows a message when nothing can be built', async () => {
       await openMenu([]);
 

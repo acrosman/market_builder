@@ -8,7 +8,7 @@
 
 const { createConstructionPayment } = require('./economy/companyFinance');
 const { quotePurchase } = require('./pricing');
-const { maxPerWorld } = require('./buildings');
+const { maxPerWorld, runningBuildings } = require('./buildings');
 const { buildingChoices, instanceRecipe, factoryRunsPerDay } = require('./economy/factories');
 const { companyCashReserve } = require('./economy/factoryTuning');
 const { isRetailCenter } = require('./economy/retail');
@@ -403,7 +403,7 @@ function recipeOutlook(world, instance, recipeIds, buildingData, recipes, intern
  *   instances }`. `goodsTotal`
  *   is what the build-cost goods cost now (local market plus imports) and `goodsImportTotal` the imported part,
  *   both null only when a cost names an unknown good. `instances` are `{ id, number, product, built,
- *   ticksRemaining }`, numbered from 1 within the type; a finished Factory's also have `experience`
+ *   mothballed, ticksRemaining }`, numbered from 1 within the type; a finished Factory's also have `experience`
  *   (`describeExperience()`) and `outlook` (`recipeOutlook()`, M2.6).
  * @example
  * const options = getBuildOptions(world, buildingsData, goodsData, internals, getMessage);
@@ -457,6 +457,7 @@ function getBuildOptions(world, buildingsData, goodsData = {}, internals = {}, g
             ? (instanceRecipe(entry, recipes) ? entry.product : null)
             : resolveChoice(choices, entry.product),
           built: entry.built,
+          mothballed: Boolean(entry.mothballed),
           ticksRemaining: entry.built ? 0 : entry.ticksRemaining,
           ...(isFactory && entry.built ? {
             experience: describeExperience(experienceDays(entry), internals),
@@ -612,7 +613,7 @@ function reserveWarning(game, company, world, buildingType, companyPays) {
   const buysGoods = type => Number(buildingsData[type]?.manufactorUnits) > 0 || isRetailCenter(buildingsData[type]);
   const reserve = companyCashReserve(company, game.getInternals());
   const cashAfter = company.getBalance() - companyPays;
-  const types = [buildingType, ...world.buildings.list().map(({ type }) => type)];
+  const types = [buildingType, ...runningBuildings(world).map(({ type }) => type)];
   return cashAfter < reserve && types.some(buysGoods) ? { reserve, cashAfter } : null;
 }
 

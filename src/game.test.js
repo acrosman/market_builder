@@ -190,7 +190,7 @@ describe('Game Module', () => {
       expect(corporation.stellarObjects).toEqual([3]);
       expect(homeWorld.owner).toBe(corporation.name);
       expect(homeWorld.buildings.list()).toEqual([{ id: 1, type: 'Farm', product: 'wheat', outputCarry: 0, upkeepCarry: {},
-        experienceDays: 0, switchedFrom: null }]);
+        experienceDays: 0, switchedFrom: null, mothballed: false }]);
       expect(homeWorld.buildings.queued()).toEqual([]);
     });
 
@@ -287,7 +287,7 @@ describe('Game Module', () => {
       const listed = realGame.getCurrentLocationState().objects.find(obj => obj.id === homeWorld.id);
 
       expect(listed.buildingSummary).toEqual([
-        { type: 'Farm', label: 'Farm', count: 1, product: 'wheat', productLabel: 'Wheat' }
+        { type: 'Farm', label: 'Farm', count: 1, mothballed: false, product: 'wheat', productLabel: 'Wheat' }
       ]);
       expect(listed.population).toEqual(homeWorld.population);
     });

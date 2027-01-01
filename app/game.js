@@ -221,7 +221,7 @@ document.addEventListener(
           propertiesElement.querySelector('.obj-building-slots').textContent =
             await resolveMessageText('properties.building_slots_value', slots);
 
-          // One line per building type and product, with how many there are (D-52, D-60).
+          // One line per building type and product, mothballed ones apart, with how many there are (D-52, D-60, M3.3).
           const buildingsElement = propertiesElement.querySelector('.obj-buildings');
           const summary = Array.isArray(obj.buildingSummary) ? obj.buildingSummary : [];
           if (summary.length === 0) {
@@ -229,7 +229,10 @@ document.addEventListener(
           }
           for (const building of summary) {
             const key = `properties.${building.productLabel ? 'building_making' : 'building_entry'}${building.count > 1 ? '_count' : ''}`;
-            appendPropertyLine(buildingsElement, 'obj-building', await resolveMessageText(key, building));
+            const text = await resolveMessageText(key, building);
+            appendPropertyLine(buildingsElement, 'obj-building', building.mothballed
+              ? await resolveMessageText('properties.building_mothballed', { building: text })
+              : text);
           }
 
           // One line per building under construction, with the ticks left.

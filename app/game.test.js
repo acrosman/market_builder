@@ -712,6 +712,12 @@ describe('game.js coordinator', () => {
 
       await ctx.displayStellarObjectProperties(createMockStellarObject({ buildingSummary: [] }));
       expect(consoleDiv.querySelectorAll('.obj-buildings')[2].textContent).toBe('None');
+
+      // Mothballed ones have their own line (M3.3).
+      await ctx.displayStellarObjectProperties(createMockStellarObject({
+        buildingSummary: [{ type: 'Farm', label: 'Farm', count: 2, mothballed: true, product: 'wheat', productLabel: 'Wheat' }]
+      }));
+      expect([...consoleDiv.querySelectorAll('.obj-buildings')].at(-1).textContent).toBe('2 × Farm, making Wheat (mothballed)');
     });
 
     test('hides population section when no population', async () => {

@@ -100,7 +100,7 @@ describe('WorldBuildings', () => {
     buildings.queued()[0].ticksRemaining = 0;
 
     expect(buildings.get(1)).toEqual({ id: 1, type: 'Farm', product: 'wheat', outputCarry: 0, upkeepCarry: {},
-        experienceDays: 0, switchedFrom: null });
+        experienceDays: 0, switchedFrom: null, mothballed: false });
     expect(buildings.queued()[0].ticksRemaining).toBe(4);
     expect(buildings.get(2)).toBeNull();
   });
@@ -115,9 +115,9 @@ describe('WorldBuildings', () => {
     expect(buildings.setProduct(2, 'yeast')).toBe(true);
 
     expect(buildings.get(1)).toEqual({ id: 1, type: 'Farm', product: 'wheat', outputCarry: 0, upkeepCarry: {},
-        experienceDays: 0, switchedFrom: null });
+        experienceDays: 0, switchedFrom: null, mothballed: false });
     expect(buildings.get(2)).toEqual({ id: 2, type: 'Farm', product: 'yeast', outputCarry: 0.75, upkeepCarry: { chemicals: 0.5 },
-        experienceDays: 0, switchedFrom: null });
+        experienceDays: 0, switchedFrom: null, mothballed: false });
     expect(buildings.setProduct(9, 'yeast')).toBe(false);
     expect(() => buildings.setCarries(9, { outputCarry: 1 })).not.toThrow();
   });
@@ -160,9 +160,9 @@ describe('a world\'s buildings in play', () => {
     world.buildings.add('Warehouse');
 
     expect(world.describeBuildings(buildingsData, game.getMarket().getGoodsData())).toEqual([
-      { type: 'Farm', label: 'Farm', count: 2, product: 'wheat', productLabel: 'Wheat' },
-      { type: 'Farm', label: 'Farm', count: 1, product: 'cotton', productLabel: 'Cotton' },
-      { type: 'Warehouse', label: 'Warehouse', count: 1, product: null, productLabel: null }
+      { type: 'Farm', label: 'Farm', count: 2, mothballed: false, product: 'wheat', productLabel: 'Wheat' },
+      { type: 'Farm', label: 'Farm', count: 1, mothballed: false, product: 'cotton', productLabel: 'Cotton' },
+      { type: 'Warehouse', label: 'Warehouse', count: 1, mothballed: false, product: null, productLabel: null }
     ]);
     // Without goods data the product id stands in for its label.
     expect(world.describeBuildings(buildingsData)[0].productLabel).toBe('wheat');

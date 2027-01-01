@@ -104,6 +104,14 @@ describe('stockModal (M2.2)', () => {
     expect(messages.missingKeys).toEqual([]);
   });
 
+  test('says when a building is mothballed (M3.3)', async () => {
+    const state = stockState();
+    setupStockApi([{ ...state, buildings: [{ ...state.buildings[0], marketFull: false, mothballed: true }] }]);
+    await modalManager.openStockModal({ id: 3, name: 'Harvest' });
+    expect(document.querySelector('#stock-buildings li').textContent).toMatch(/: mothballed$/);
+    expect(messages.missingKeys).toEqual([]);
+  });
+
   test('says how to start when nothing is stored', async () => {
     setupStockApi([stockState({ used: 0, goods: [], buildings: [] })]);
     await modalManager.openStockModal({ id: 3, name: 'Harvest' });

@@ -62,6 +62,9 @@ function describeOptions(options) {
     `extra worlds ${worlds.length > 0 ? worlds.join(', ') : 'none'}`,
     `builds ${builds.length > 0 ? builds.join(', ') : 'none'}`,
     `holds ${holds.length > 0 ? holds.join(', ') : 'none'}`,
+    ...(options.mothballs?.length > 0
+      ? [`mothballed ${options.mothballs.map(({ type, day, world }) => `${type}:${day}${world ? `@${world}` : ''}`).join(', ')}`]
+      : []),
     ...(options.borrow ? [`borrow ${options.borrow}`] : []),
     ...(options.buy ? [`buy ${options.buy}`] : []),
     `overrides ${overrides.length > 0 ? overrides.join(', ') : 'none'}`

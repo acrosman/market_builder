@@ -603,7 +603,7 @@ describe('StellarObject', () => {
 
       // Warehouse should be complete, keeping its id, and reported
       expect(obj.buildings.list()).toEqual([{ id: 1, type: 'Warehouse', product: null, outputCarry: 0, upkeepCarry: {},
-        experienceDays: 0, switchedFrom: null }]);
+        experienceDays: 0, switchedFrom: null, mothballed: false }]);
       expect(obj.buildings.queued()).toEqual([expect.objectContaining({ type: 'Cannon', ticksRemaining: 3 })]);
       expect(notify).toHaveBeenCalledWith(expect.objectContaining({ buildingType: 'Warehouse', buildingLabel: 'Warehouse' }));
     });
