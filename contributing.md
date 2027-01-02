@@ -1,5 +1,5 @@
-# Contributing to ElectronSimpleStarter
-I welcome contributions large and small, and I'm happy to help new developers gets started working on public code. You can go ahead and make contributions whether it's:
+# Contributing to Market Builder
+I welcome contributions large and small, and I'm happy to help new developers get started working on public code. You can go ahead and make contributions whether it's:
 - Reporting a bug
 - Discussing the current state of the code
 - Submitting a fix
@@ -9,7 +9,7 @@ I welcome contributions large and small, and I'm happy to help new developers ge
 ## We Develop with Github
 We use github to host code, to track issues and feature requests, as well as accept pull requests.
 
-## We Use [Github Flow](https://guides.github.com/introduction/flow/index.html), So All Code Changes Happen Through Pull Requests
+## We Use [GitHub flow](https://docs.github.com/en/get-started/using-github/github-flow), So All Code Changes Happen Through Pull Requests
 If you have a feature idea or discover a bug, please open an issue so we can discuss it before you spend too much time trying to implement a solution. We actively welcome your pull requests:
 
 1. Fork the repository to your own Github account
@@ -24,10 +24,10 @@ If you have a feature idea or discover a bug, please open an issue so we can dis
 
 I want to give contributors as much credit as reasonably possible, so I may provide you feedback on your pull request instead of just merging and fixing the issues myself. That's meant to be helpful, but if it gets frustrating please let me know and I'll try to find another way to move it forward.
 
-If you have code the addresses an issue, please make a reference to the issue in a comment on your pull request so it is easy to see the connections. If you just want to refactor some code that is messier than it should be just go ahead and open a pull request when you're ready.
+If you have code that addresses an issue, please make a reference to the issue in a comment on your pull request so it is easy to see the connections. If you just want to refactor some code that is messier than it should be just go ahead and open a pull request when you're ready.
 
-## Report bugs using Github's [issues](https://github.com/acrosman/ElectronSimpleStarter/issues)
-We use GitHub issues to track public bugs. Report a bug by [opening a new issue](); it's that easy!
+## Report bugs using GitHub's [issues](https://github.com/acrosman/market_builder/issues)
+We use GitHub issues to track public bugs. Report a bug by [opening a new issue](https://github.com/acrosman/market_builder/issues/new); it's that easy!
 
 ## Bug Report
 
@@ -45,4 +45,4 @@ We use GitHub issues to track public bugs. Report a bug by [opening a new issue]
 By contributing, you agree that your contributions will be licensed under its MIT License.
 
 ## To learn more about the project 
-Have a look at our [Readme.md](https://github.com/acrosman/ElectronSimpleStarter/blob/main/README.md) 
+Have a look at our [README](README.md).
