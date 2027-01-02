@@ -306,6 +306,7 @@
       '#jump-planner-btn',
       '#universe-map-btn',
       '#economy-btn',
+      '#leaderboard-btn',
       '#save-game-btn',
       '#load-game-btn',
       '#player-status-btn',

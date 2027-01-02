@@ -95,6 +95,7 @@ describe('preload.js (integration)', () => {
       'get-world-economy',
       'get-good-economy',
       'get-building-estimate',
+      'get-leaderboard',
       'get-goods-data',
       'get-trade-quote',
       'trade-goods',

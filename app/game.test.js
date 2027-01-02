@@ -25,6 +25,7 @@ function buildFullDom() {
     <button id="save-game-btn">Save</button>
     <button id="load-game-btn">Load</button>
     <button id="player-status-btn">Player Status</button>
+    <button id="leaderboard-btn">Leaderboard</button>
     <button id="game-settings-btn">Settings</button>
     <div id="company-management-buttons"></div>
     <div id="game-modal" class="modal">
@@ -131,6 +132,7 @@ async function loadGameJs() {
   window.modalManager = {
     init: jest.fn(),
     openPlayerStatusModal: jest.fn(),
+    openLeaderboardModal: jest.fn(),
     openUniverseMapModal: jest.fn(),
     openJumpPlanner: jest.fn(),
     openCompanyManagementModal: jest.fn(),
@@ -875,6 +877,12 @@ describe('game.js coordinator', () => {
       await loadGameJs();
       document.getElementById('player-status-btn').click();
       expect(window.modalManager.openPlayerStatusModal).toHaveBeenCalled();
+    });
+
+    test('the Leaderboard button opens the leaderboard (M4.2)', async () => {
+      await loadGameJs();
+      document.getElementById('leaderboard-btn').click();
+      expect(window.modalManager.openLeaderboardModal).toHaveBeenCalled();
     });
 
     test('universeMapBtn opens universe map modal', async () => {

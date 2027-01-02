@@ -5,7 +5,7 @@
  * Adds to the day's report: `report.alerts`, the player's new warnings, and on the last day of a week
  * `report.weekly`, one summary for each of the player's companies.
  */
-const { DAYS_PER_WEEK } = require('../time/calendar');
+const { DAYS_PER_WEEK, daysPassed } = require('../time/calendar');
 const { createBuildingPricer } = require('../companyValue');
 const { describeCare } = require('../holdings');
 
@@ -38,6 +38,22 @@ function companyFigures(game, company) {
     netWorth: Math.round(company.calculateTotalValue(game.getUniverse(), {}, game.getStockPricer(),
       createBuildingPricer(game)))
   };
+}
+
+/**
+ * A company's figures now and how they changed this week. Until a new week's first day has passed, that is the week that
+ * just ended, as in its summary; otherwise a player who waits week by week would always read 0.
+ * @param {Object} game - The game.
+ * @param {Object} company - Corporation.
+ * @returns {{cash: number, netWorth: number, cashChange: number, netWorthChange: number}} Whole credits.
+ * @example
+ * weekProgress(game, company).netWorthChange; // 2310
+ */
+function weekProgress(game, company) {
+  const { cash, netWorth } = companyFigures(game, company);
+  const justEnded = daysPassed(game) % DAYS_PER_WEEK === 0;
+  const start = (justEnded && company.ledger.getLastWeekStart()) || company.ledger.getWeekStart() || { cash, netWorth };
+  return { cash, netWorth, cashChange: cash - start.cash, netWorthChange: netWorth - start.netWorth };
 }
 
 /**
@@ -226,6 +242,7 @@ module.exports = {
   ALERT_TYPES,
   LOW_CASH_DAYS,
   companyFigures,
+  weekProgress,
   openLedgers,
   attentionOn,
   totalDays,

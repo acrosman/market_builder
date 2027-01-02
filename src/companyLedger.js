@@ -18,6 +18,7 @@ class CompanyLedger {
   constructor() {
     this.days = [];
     this.weekStart = null;
+    this.lastWeekStart = null;
     this.alerts = {};
   }
 
@@ -47,13 +48,14 @@ class CompanyLedger {
   }
 
   /**
-   * Set the figures the current week is measured against.
+   * Set the figures the current week is measured against. The week before keeps its own.
    * @param {{cash: number, netWorth: number}} figures - Whole credits.
    * @returns {void}
    * @example
    * company.ledger.startWeek({ cash: 10000, netWorth: 58000 });
    */
   startWeek({ cash, netWorth }) {
+    this.lastWeekStart = this.weekStart;
     this.weekStart = { cash, netWorth };
   }
 
@@ -65,6 +67,16 @@ class CompanyLedger {
    */
   getWeekStart() {
     return this.weekStart ? { ...this.weekStart } : null;
+  }
+
+  /**
+   * What the company had when the week before this one started.
+   * @returns {{cash: number, netWorth: number}|null} Null in the first week, and in saves from before M4.2 until a week ends.
+   * @example
+   * const { netWorth } = company.ledger.getLastWeekStart();
+   */
+  getLastWeekStart() {
+    return this.lastWeekStart ? { ...this.lastWeekStart } : null;
   }
 
   /**

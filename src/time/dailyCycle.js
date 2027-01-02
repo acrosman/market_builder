@@ -17,10 +17,10 @@ const { runHoldingsStep } = require('../holdings');
 const { runSolvencyStep } = require('../solvency');
 const { runSummariesStep } = require('../economy/companyReports');
 const { runRivalsStep } = require('../rivals/step');
+const { runNewsStep } = require('../news');
 
 /**
- * The daily steps, in the order they run. Empty steps are placeholders for the milestones named in the
- * roadmap; they hold the order now so later steps slot in without reordering anything.
+ * The daily steps, in the order they run.
  * @type {ReadonlyArray<{name: string, run: Function}>}
  */
 const DAILY_STEPS = Object.freeze([
@@ -42,8 +42,8 @@ const DAILY_STEPS = Object.freeze([
   { name: 'solvency', run: runSolvencyStep },
   // Rival companies fly and act (M4.1, src/rivals/).
   { name: 'rivals', run: runRivalsStep },
-  // M4.2: leaderboard of net worth by company.
-  { name: 'leaderboard', run: () => {} },
+  // Worlds bought, sold and seized, and companies dissolved, for the leaderboard window (M4.2, src/news.js).
+  { name: 'news', run: runNewsStep },
   // Each company's ledger, the player's warnings, and the week's summary (M1.10, D-144, D-145).
   { name: 'summaries', run: runSummariesStep }
 ]);

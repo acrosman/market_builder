@@ -129,7 +129,8 @@ describe('rivals (M4.1)', () => {
       landAt(haven);
       const cash = company.getBalance();
       const event = actions.sellWorld(view, haven);
-      expect(event).toEqual({ type: 'sold', companyName: company.name, worldId: haven.id, cashChange: company.getBalance() - cash });
+      expect(event).toEqual({ type: 'sold', companyName: company.name, worldId: haven.id, price: company.getBalance() - cash,
+        cashChange: company.getBalance() - cash });
       expect(haven.owner).toBe('Independent');
       landAt(home);
       expect(actions.sellWorld(view, home)).toBeNull();

@@ -68,8 +68,8 @@ function stopOnSolvency(type) {
 }
 
 /**
- * What stops "until something happens", checked in order after each day, the gravest first. Later milestones add
- * theirs: a rival acquisition (M4.2). Each `test` receives that day's `{ notices, days }`.
+ * What stops "until something happens", checked in order after each day, the gravest first. What rivals do
+ * stops nothing (D-209). Each `test` receives that day's `{ notices, days }`.
  * @type {ReadonlyArray<{reason: string, test: Function}>}
  */
 const STOP_CONDITIONS = Object.freeze([

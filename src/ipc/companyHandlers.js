@@ -5,6 +5,7 @@
  * Every movement of money goes through `src/economy/companyFinance.js` or `src/bank.js`, and the game's `Money`.
  */
 const { getCompanyWorlds } = require('../companyWorlds');
+const { renameInNews } = require('../news');
 const { transferToCompany } = require('../economy/companyFinance');
 const { borrow, repay, describeCredit } = require('../bank');
 const { describeSolvency } = require('../solvency');
@@ -139,7 +140,7 @@ function registerCompanyHandlers({ ipcMain, getCurrentGame, getMessageText }) {
       : { success: false };
   });
 
-  // IPC: Change a company's name or description. Its worlds take a new name with it.
+  // IPC: Change a company's name or description. Its worlds and its news take a new name with it.
   ipcMain.handle('update-company-profile', (event, payload = {}) => {
     const company = findPlayerCompany(payload.currentName);
     if (!company) {
@@ -157,6 +158,7 @@ function registerCompanyHandlers({ ipcMain, getCurrentGame, getMessageText }) {
       }
       game.getUniverse().stellarObjects.filter(({ owner }) => owner === previousName)
         .forEach(world => world.setOwner(company.name));
+      renameInNews(game, previousName, company.name);
     }
     if (typeof payload.description === 'string') {
       company.setDescription(payload.description);

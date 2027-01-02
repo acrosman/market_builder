@@ -5,6 +5,7 @@ const { Player } = require('./player');
 const { NPC } = require('./npc');
 const { Corporation } = require('./corporation');
 const { getRivalSaveData, restoreRivals } = require('./rivals/state');
+const { getNews, restoreNews } = require('./news');
 const { Universe, System } = require('./universe');
 const { StellarObject } = require('./stellarObject');
 const { loadContent } = require('./contentCache');
@@ -66,6 +67,7 @@ function getSaveData(game) {
     corporations: game.getCorporations().map(corporation => corporation.toJSON()),
     npcs: game.getNPCs().map(npc => npc.toJSON()),
     rivalry: getRivalSaveData(game),
+    news: getNews(game),
     turn: game.getTurn(),
     ticks: game.getTicks(),
     settings: game.getSettings(),
@@ -156,6 +158,7 @@ function loadGame(saveData) {
 
   game.setNPCs((saveData.npcs || []).map(data => NPC.fromJSON(data)));
   restoreRivals(game, saveData.rivalry);
+  restoreNews(game, saveData.news);
   game.setTurn(saveData.turn ?? 0);
   game.setTicks(saveData.ticks ?? 0);
   game.setExploredSystems(saveData.exploredSystems || []);

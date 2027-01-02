@@ -11,7 +11,7 @@ All interface code lives in this directory tree.
   - Static labels in `game.html` use `data-message`, filled at startup; the clock shows the day of the
     week, the week and the tick of the day, counted from 1
   - Console for messages (uses template system)
-  - Modals: player status, corporation status, jump planner, universe map (in `modalManager.js`); company management (`companyModal.js`, its Dashboard tab in `companyDashboard.js`); world economy (`economyModal.js`, M1.10); build menu (`buildingsModal.js`) and its confirmation (`buildConfirmModal.js`, M1.8); buying a world (`buyWorldModal.js`, M3.1); trade (`tradeModal.js`); company stock (`stockModal.js`, M2.2)
+  - Modals: player status, corporation status, jump planner, universe map (in `modalManager.js`); company management (`companyModal.js`, its Dashboard tab in `companyDashboard.js`); world economy (`economyModal.js`, M1.10); leaderboard and news (`leaderboardModal.js`, M4.2, filled from `get-leaderboard`; news never goes to the console, D-209); build menu (`buildingsModal.js`) and its confirmation (`buildConfirmModal.js`, M1.8); buying a world (`buyWorldModal.js`, M3.1); trade (`tradeModal.js`); company stock (`stockModal.js`, M2.2)
 - **images** - This is for universal game images, like the logo. These images cannot be overridden by the data directory content.
 
 ## Shared patterns

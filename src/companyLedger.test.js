@@ -20,6 +20,17 @@ describe('CompanyLedger (M1.10)', () => {
     expect(ledger.getWeekStart()).toEqual({ cash: 900, netWorth: 4500 });
   });
 
+  test('starting a week keeps where the last one started (M4.2)', () => {
+    const ledger = new CompanyLedger();
+    ledger.startWeek({ cash: 1, netWorth: 10 });
+    expect(ledger.getLastWeekStart()).toBeNull();
+    ledger.startWeek({ cash: 2, netWorth: 20 });
+    expect(ledger.getLastWeekStart()).toEqual({ cash: 1, netWorth: 10 });
+    ledger.getLastWeekStart().cash = 99;
+    expect(ledger.getLastWeekStart().cash).toBe(1);
+    expect(CompanyLedger.fromJSON(JSON.parse(JSON.stringify(ledger))).getLastWeekStart()).toEqual({ cash: 1, netWorth: 10 });
+  });
+
   test('a warning is new once, stays quiet while it lasts or flickers, and is new again after a week without it', () => {
     const ledger = new CompanyLedger();
     expect(ledger.noteAlerts(1, ['low_cash'])).toEqual(['low_cash']);

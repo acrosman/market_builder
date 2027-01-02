@@ -1023,6 +1023,19 @@
   margin-bottom: 8px;
 }
 
+/* The leaderboard window (M4.2) */
+.leaderboard-modal {
+  padding: 20px;
+}
+
+.data-table .leaderboard-company {
+  text-align: left;
+}
+
+.leaderboard-own {
+  font-weight: bold;
+}
+
 /* '42.3 (-8%, falling)' reads as one figure */
 .economy-galaxy {
   white-space: nowrap;

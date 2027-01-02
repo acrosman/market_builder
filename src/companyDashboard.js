@@ -7,7 +7,7 @@
  * are actual credits.
  */
 const { instanceRecipe } = require('./economy/factories');
-const { companyFigures, attentionOn, totalDays } = require('./economy/companyReports');
+const { weekProgress, attentionOn, totalDays } = require('./economy/companyReports');
 const { administrationOf, describeCare, outposts } = require('./holdings');
 const { getCompanyWorlds } = require('./companyWorlds');
 
@@ -98,15 +98,14 @@ function describeWorld(game, { id, name, systemName, isHome }, days) {
  * @param {Object} company - Corporation.
  * @returns {Object} `{ cash, debt, netWorth, administration, week, average, worlds, attention }`: `administration` is what its
  *   worlds beyond the home world cost a week now (`{ worlds, weekly }`), `week` is `{ cashChange,
- *   netWorthChange }` since it started, `average` is credits a day over the `days` recorded (`sales`, `inputs`, `upkeep`,
+ *   netWorthChange }` (see `weekProgress()`), `average` is credits a day over the `days` recorded (`sales`, `inputs`, `upkeep`,
  *   `administration`, `interest`, `net`), `attention` as `attentionOn()` gives it for the last day.
  * @example
  * getCompanyDashboard(game, game.getPlayer().corporation).average.net; // 375
  */
 function getCompanyDashboard(game, company) {
   const days = company.ledger.getDays();
-  const { cash, netWorth } = companyFigures(game, company);
-  const start = company.ledger.getWeekStart() || { cash, netWorth };
+  const { cash, netWorth, ...week } = weekProgress(game, company);
   const totals = totalDays(days);
   const average = Object.fromEntries(Object.entries(totals)
     .map(([key, total]) => [key, days.length > 0 ? Math.round(total / days.length) : 0]));
@@ -116,7 +115,7 @@ function getCompanyDashboard(game, company) {
     administration: { worlds: held.length, weekly: administrationOf(held, game.getInternals()).total },
     debt: company.getOutstandingDebt(),
     netWorth,
-    week: { cashChange: cash - start.cash, netWorthChange: netWorth - start.netWorth },
+    week,
     average: { ...average, days: days.length },
     worlds: getCompanyWorlds(game, company).map(info => describeWorld(game, info, days)),
     attention: attentionOn(game, company, days.at(-1))

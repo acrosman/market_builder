@@ -363,6 +363,8 @@ describe('windowManager IPC registration', () => {
       'borrow-from-bank', 'repay-bank', 'set-company-cash-reserve',
       // economyHandlers.js
       'get-economy-overview', 'get-world-economy', 'get-good-economy', 'get-building-estimate',
+      // leaderboardHandlers.js
+      'get-leaderboard',
       // stockHandlers.js
       'get-company-stock', 'set-stock-hold', 'load-company-stock', 'unload-to-company-stock',
       // timeHandlers.js
