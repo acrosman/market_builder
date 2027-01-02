@@ -261,6 +261,7 @@ See also Code Style Section above.
 - `src/player.js` - Player character (extends `Trader`)
 - `src/npc.js` - AI traders (extends `Trader`)
 - `src/rivals/` - Rival companies: setup, ships, actions and strategies — see `src/CLAUDE.md`
+- `src/leaderboard.js`, `src/news.js` - Companies ranked by net worth, and news of worlds changing hands — see `src/CLAUDE.md`
 - `src/corporation.js` - Economic entities: owned assets and asset valuation
 - `src/universe.js` - World generation and graph algorithms
 - `src/market.js` - Market initialization, trading, and dynamic pricing

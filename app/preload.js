@@ -107,6 +107,7 @@ contextBridge.exposeInMainWorld('api', {
       'get-world-economy',
       'get-good-economy',
       'get-building-estimate',
+      'get-leaderboard',
       'get-company-stock',
       'set-stock-hold',
       'load-company-stock',

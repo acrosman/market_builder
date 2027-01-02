@@ -7,6 +7,7 @@ const { loadInternals } = require('./internals');
 const { loadGoods } = require('./goods');
 const { registerCompanyHandlers, describeNameRefusal } = require('./ipc/companyHandlers');
 const { registerEconomyHandlers } = require('./ipc/economyHandlers');
+const { registerLeaderboardHandlers } = require('./ipc/leaderboardHandlers');
 const { registerAcquisitionHandlers } = require('./ipc/acquisitionHandlers');
 const { registerBuildingHandlers } = require('./ipc/buildingHandlers');
 const { registerTimeHandlers } = require('./ipc/timeHandlers');
@@ -272,6 +273,7 @@ function registerIpcHandlers(dependencies) {
   // The company window (src/ipc/companyHandlers.js) and the world economy panel (src/ipc/economyHandlers.js).
   registerCompanyHandlers({ ipcMain, getCurrentGame, getMessageText });
   registerEconomyHandlers({ ipcMain, getCurrentGame, getMessageText });
+  registerLeaderboardHandlers({ ipcMain, getCurrentGame, getMessageText });
   registerAcquisitionHandlers({ ipcMain, getCurrentGame, getMessageText });
   registerBuildingHandlers({ ipcMain, getCurrentGame, getMessageText });
 

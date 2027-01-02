@@ -22,6 +22,9 @@
   const economyModal = typeof window !== 'undefined' && window.economyModal
     ? window.economyModal
     : require('./economyModal');
+  const leaderboardModal = typeof window !== 'undefined' && window.leaderboardModal
+    ? window.leaderboardModal
+    : require('./leaderboardModal');
 
   // Context references set during init()
   let _api;
@@ -68,6 +71,7 @@
     tradeModal.init(modalContext);
     stockModal.init(modalContext);
     economyModal.init(modalContext);
+    leaderboardModal.init(modalContext);
 
     _gameModal = document.getElementById('game-modal');
     _modalTitle = document.getElementById('modal-title');
@@ -682,6 +686,7 @@
     openTradeModal: (stellarObject) => tradeModal.openTradeModal(stellarObject),
     openStockModal: (stellarObject) => stockModal.openStockModal(stellarObject),
     openEconomyModal: () => economyModal.openEconomyModal(),
+    openLeaderboardModal: () => leaderboardModal.openLeaderboardModal(),
     openBuildingsModal: (stellarObject, buildableBuildings) =>
       buildingsModal.openBuildingsModal(stellarObject, buildableBuildings),
     openBuildConfirmModal: (request, onCancel) => buildConfirmModal.openBuildConfirmModal(request, onCancel),

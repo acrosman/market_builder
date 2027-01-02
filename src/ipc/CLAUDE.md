@@ -28,6 +28,7 @@ IPC handlers by feature. Each module exports `register<Feature>Handlers(deps)`, 
 - **economyHandlers.js** (M1.10): `get-economy-overview`, `get-world-economy` (`{ worldId }`), `get-good-economy`
   (`{ goodName }`), `get-building-estimate` (`{ worldId, buildingType, product }`, or `{ worldId, buildingId, product }` for a
   switch). Only worlds in explored systems (`src/economyPanel.js`); goods carry their galaxy price (`galaxy`, M2.5).
+- **leaderboardHandlers.js** (M4.2): `get-leaderboard`, the companies by net worth and the news the player may see (`src/leaderboard.js`).
 - **acquisitionHandlers.js** (M3.1): `get-world-offer` (the world the ship is at) and `buy-world` (`{ worldId, agreedPrice,
   agreedLoan }`), which answers `changed: true` with a new `offer` when it would now cost or borrow more; and for selling it (M4.1c),
   `get-world-sale-offer` and `sell-world` (`{ worldId, agreedPrice }`), which answers the same way when it would bring less.

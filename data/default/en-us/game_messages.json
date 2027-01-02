@@ -70,7 +70,8 @@
       "ship_status": "Ship Status",
       "game_console": "Game Console",
       "command_placeholder": "Type your command here...",
-      "economy": "Economy"
+      "economy": "Economy",
+      "leaderboard": "Leaderboard"
     },
     "no_corporation": "None",
     "modal_titles": {
@@ -656,6 +657,28 @@
       "upkeep": "Upkeep",
       "passed": "Own goods",
       "net": "Net"
+    }
+  },
+  "leaderboard": {
+    "modal_title": "Leaderboard",
+    "unavailable": "The leaderboard is not available.",
+    "companies_heading": "Companies",
+    "own_company": "{companyName} (yours)",
+    "headings": {
+      "rank": "Rank",
+      "company": "Company",
+      "net_worth": "Net worth",
+      "change": "This week"
+    },
+    "news_heading": "News",
+    "news_help": "From the systems you have explored, newest first.",
+    "news_none": "No world has changed hands in the systems you have explored.",
+    "news": {
+      "bought": "Day {dayOfWeek}, Week {week}: {companyName} bought {worldName} in {systemName}.",
+      "sold": "Day {dayOfWeek}, Week {week}: {companyName} sold {worldName} in {systemName} to its people.",
+      "abandoned": "Day {dayOfWeek}, Week {week}: {companyName} abandoned {worldName} in {systemName}.",
+      "world_seized": "Day {dayOfWeek}, Week {week}: the bank seized {worldName} in {systemName} from {companyName}.",
+      "company_dissolved": "Day {dayOfWeek}, Week {week}: {companyName} could not pay its debt and was dissolved."
     }
   },
   "economy": {

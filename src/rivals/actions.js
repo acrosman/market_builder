@@ -115,7 +115,8 @@ function sellWorld({ game, rival, company }, world) {
   if (rival.at !== world.id) return null;
   const result = worldSale.sellWorld(game, company, world);
   return result.success
-    ? { type: 'sold', companyName: company.name, worldId: world.id, cashChange: result.cashChange }
+    ? { type: 'sold', companyName: company.name, worldId: world.id, price: result.quote.price,
+      cashChange: result.cashChange }
     : null;
 }
 

@@ -71,7 +71,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   - `trading.js`: what the ship carries on trips it makes anyway (D-187)
   - `strategies/`: how a rival plays (D-185); `index.js` says what a strategy module provides and lists them. `chainBuilder.js`
     builds or buys wherever a plan pays back soonest, looks in on its worlds every `rivals.planDays`, and otherwise explores
-  - **Nothing a rival does may reach the player as a notice, alert, stop or summary**: notices name the world's `owner` and the clock
+  - **Nothing a rival does may reach the player as a notice, alert, stop or summary**, only as news (src/news.js, D-209): notices name the world's `owner` and the clock
     drops those of other companies
 
 - **src/universe.js** - World generation
@@ -269,6 +269,15 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
   `compareGood()`, `estimateBuilding()`. **Every request about a world is limited to systems the player has explored**,
   checked here. `describeGalaxyPrice()` (M2.5, D-154) is a good's galaxy price, trend and history, shown for every good
 
+- **src/leaderboard.js** - The leaderboard window (M4.2, D-206 to D-213): `rankCompanies()`, every company by net worth with this week's
+  change, worked out when asked for, and `visibleNews()`. Nothing else about a rival goes to the renderer: not its worlds, cash or debt (D-207)
+
+- **src/news.js** - What companies did to worlds, and companies closing (M4.2): `NEWS_TYPES`, kept on `game.news` and saved
+  - The daily cycle's `news` step reads `report.solvency` and `report.rivals`; what the player buys and sells is recorded where they
+    confirm it (`buyWorldAtCurrentObject()`, `sellWorldAtCurrentObject()`). A new way for a world to change hands must do one or the other
+  - Every item is kept wherever it happened; **`visibleNews()` leaves out systems the player hasn't explored**, so reaching one shows its past
+    (D-208, D-210). Items name companies, so a rename calls `renameInNews()`
+
 - **src/market.js** - Market stocking and trades
   - `Market` class (built by `Game` with its internals): `initializeMarkets()`, `quoteTrade()`,
     `buyGood()`, `sellGood()`, `sellCompanyCargo()` (M2.2), `calculateCargoUsed()` (own cargo, passengers and
@@ -406,7 +415,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
       made and their factories used (`worldFlows()`). `offMapSupply()` is the industry outside the simulation: ideal stock ÷
       `offMapStockDays`, at least the inputs its own output needs (`coverInputs()`; without that one bakery made flour look
       scarce), scaled up in small galaxies. People's buying doesn't move a level (D-152), and nothing random does (D-153)
-    - `companyReports.js` (M1.10): the daily cycle's last step. Records each company's day in its ledger and adds
+    - `companyReports.js` (M1.10): `weekProgress()` is the one source of a company's change this week (on the day a week ends, that week's). The daily cycle's last step. Records each company's day in its ledger and adds
       `report.alerts` (the player's new warnings: `ALERT_TYPES` low cash under 7 days of upkeep, cash reserve, market full, neglected world; each
       warns once, and again only after a week without it) and, at a week's end, `report.weekly`
     - `moneyGrowth.js` (M1.6, D-54, D-74, D-76): the only new money during play. The galaxy is endowed the
@@ -501,7 +510,7 @@ Always sign comments so it's clear when they were AI generated. Both commit comm
     `time.stop_reasons.*` message (a test checks every reason has one). It stops for what the bank did about a
     company that owes too much (M3.2), finished construction, each new warning (D-144) and the week's end
   - `dailyCycle.js`: `DAILY_STEPS`, the day's work in order (worlds, growth, recirculation, prices, values, holdings, interest,
-    solvency, rivals, leaderboard, summaries; leaderboard is empty until M4.2). A
+    solvency, rivals, news, summaries). A
     step gets `{ game, day, report, tuning }`, may add to the report (`events`, and since M1.4 `worlds`,
     `player`, `growth`, `recirculation`, `interest` since M1.9, `alerts` and `weekly` since M1.10, `solvency` since M3.2), and moves money only through `money.js`. A step that throws stops the cycle and reaches
     the caller. Reports carry `dayOfWeek` for display

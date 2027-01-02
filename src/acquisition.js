@@ -12,6 +12,7 @@ const { createBuildingPricer } = require('./companyValue');
 const { REASONS } = require('./economy/money');
 const { companyCashReserve } = require('./economy/factoryTuning');
 const { administrationOf, getHoldingsTuning, outposts, requiredBuildings } = require('./holdings');
+const { NEWS_TYPES, recordNews } = require('./news');
 const { isForSale, isNeutral, transferWorld } = require('./ownership');
 
 /**
@@ -195,6 +196,7 @@ function buyWorldAtCurrentObject(game, { worldId, agreedPrice, agreedLoan = 0 } 
   }
   const player = game.getPlayer();
   purchaseWorld(game, player.corporation, game.getCurrentLocalObject(), player);
+  recordNews(game, { type: NEWS_TYPES.BOUGHT, companyName: offer.companyName, isPlayer: true, worldId });
   return { success: true, worldName: offer.worldName, companyName: offer.companyName, price: offer.price, borrows: offer.borrows };
 }
 

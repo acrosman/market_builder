@@ -9,6 +9,7 @@ const bank = require('./bank');
 const { askingPrice } = require('./acquisition');
 const { REASONS } = require('./economy/money');
 const { administrationOf, getHoldingsTuning, outposts } = require('./holdings');
+const { recordNews, saleType } = require('./news');
 const { canGiveUp, mostValuableWorld, transferWorld } = require('./ownership');
 const { worldWorth } = require('./solvency');
 
@@ -147,6 +148,7 @@ function sellWorldAtCurrentObject(game, { worldId, agreedPrice } = {}) {
   }
   const { worldName, companyName, price, toBank, newHome } = offer;
   sellWorld(game, game.getPlayer().corporation, game.getCurrentLocalObject());
+  recordNews(game, { type: saleType(price), companyName, isPlayer: true, worldId });
   return { success: true, worldName, companyName, price, toBank, newHome };
 }
 

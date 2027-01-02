@@ -3,6 +3,7 @@ const { Game } = require('../game');
 const { Corporation } = require('../corporation');
 const { describeCredit } = require('../bank');
 const { createBuildingPricer } = require('../companyValue');
+const { getNews, recordNews } = require('../news');
 const { getLocalizedGameMessage } = require('../gameMessages');
 const { createTestPlayerData, createTestSettings, createTestUniverse } = require('../testFixtures');
 
@@ -63,6 +64,14 @@ describe('company state and profile', () => {
     expect(result).toEqual({ success: true, company: expect.objectContaining({ name: 'Renamed Corp', description: 'New desc' }) });
     expect(home.owner).toBe('Renamed Corp');
     expect(company.name).toBe('Renamed Corp');
+  });
+
+  test('update-company-profile gives the company its new name in the news too (M4.2)', () => {
+    const { game, company, handlers } = setupWithRival();
+    recordNews(game, { type: 'bought', companyName: company.name, isPlayer: true, worldId: 1 });
+    recordNews(game, { type: 'bought', companyName: 'Rival Co', worldId: 2 });
+    handlers['update-company-profile']({}, { currentName: company.name, name: 'Renamed Corp' });
+    expect(getNews(game).map(({ companyName }) => companyName)).toEqual(['Renamed Corp', 'Rival Co']);
   });
 
   test.each([
