@@ -553,11 +553,14 @@ describe('companyModal', () => {
 
     test('shows each world and how far away it is, with nothing to change there', async () => {
       const list = await openWith({
-        worlds: [world, { ...world, id: 11, distanceTicks: 0 }, { ...world, id: 12, distanceTicks: null }]
+        worlds: [{ ...world, isHome: true }, { ...world, id: 11, distanceTicks: 0 }, { ...world, id: 12, distanceTicks: null }]
       });
 
       expect(mockApi.invoke).toHaveBeenCalledWith('get-company-worlds', { companyName: 'Trade Guild' });
-      expect(list.querySelector('.company-world-name').textContent).toBe('Harvest (Farm World)');
+      expect(list.querySelector('.company-world-title').textContent).toBe('Harvest (Farm World)');
+      const flags = [...list.querySelectorAll('.home-world-flag')];
+      expect(flags[0].textContent).toBe('Home world');
+      expect(flags.map(flag => flag.classList.contains('hidden'))).toEqual([false, true, true]);
       expect(list.querySelector('.company-world-details').textContent)
         .toBe('System: Helios | Value: 240,000 cr | Buildings: 3 of 36');
       expect([...list.querySelectorAll('.company-world-distance')].map(line => line.textContent)).toEqual([

@@ -212,6 +212,19 @@ function appraiseWorld(world, content) {
 }
 
 /**
+ * What a world was appraised to net a day, read back from its value. A world worth only its slots comes out a little high.
+ * @param {Object} world - Stellar object with its value set.
+ * @param {Object} [internals={}] - Parsed `game_internals.json`.
+ * @returns {number} Credits a day, as if it were looked after.
+ * @example
+ * appraisedEarnings(farmWorld, internals); // about 1240
+ */
+function appraisedEarnings(world, internals = {}) {
+  const { earningsShare, earningsDays } = getWorldValueTuning(internals);
+  return earningsShare * earningsDays > 0 ? world.getFullValue() / (earningsShare * earningsDays) : 0;
+}
+
+/**
  * Appraise every world at today's galaxy prices and store the values on them.
  * @param {Object} game - The game.
  * @returns {void}
@@ -239,5 +252,6 @@ module.exports = {
   classNet,
   classEarnings,
   appraiseWorld,
+  appraisedEarnings,
   updateWorldValues
 };

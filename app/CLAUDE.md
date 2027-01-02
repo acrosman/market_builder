@@ -27,7 +27,7 @@ All interface code lives in this directory tree.
   `message:time.notices.<type>`. Under 7 days (`DAY_LINES_BELOW`), each day in `days` with buildings running prints a
   `time.day_summary` line. A day's `alerts` print as `time.alerts.<type>`, and `weekly` as `time.week_summary` followed by what
   needs attention; a warning the summary will repeat isn't printed twice. Show warnings through
-  `gameHelpers.describeAlerts(alerts)` everywhere: it gives one message a world, naming everything wrong there
+  `gameHelpers.describeAlerts(alerts)` everywhere: it gives one message a world, naming everything wrong there (a neglected world has one of its own)
 - **Estimates** (D-148): `window.buildingEstimate.showEstimate(element, request, ctx)` asks `get-building-estimate` and shows
   what a new building or a switch would change a day; a slow answer never replaces a newer one. The build menu and the
   economy window both use it. Don't work out a building's income anywhere else in the interface
@@ -49,7 +49,7 @@ All interface code lives in this directory tree.
     imported cost, the total, who pays). Confirm invokes `construct-building` with that total as `agreedTotal`; when
     the price has risen the window shows the new quote and waits for another Confirm. Cancel reopens the build menu
   - **Worlds tab (M1.8, D-138):** the company window lists its worlds (`get-company-worlds`,
-    `templates/company-world.html`) with their distance. View only: don't add actions on a world the player isn't at
+    `templates/company-world.html`) with their distance, the home world flagged as on the Dashboard. View only: don't add actions on a world the player isn't at
     (D-136). It took the place of the Trade Routes placeholder; P1 marks routes on these worlds
   - **Recipes (M2.3):** a Factory's `products` are its recipes, each with a `recipe` description (`inputs`,
     `outputs`, `runsPerDay`). `isRecipePicker()` spots them; the pickers are relabelled Recipe and
@@ -67,7 +67,7 @@ All interface code lives in this directory tree.
     weekly rate and interest, and while something is owed the reason for the rate). Borrow invokes `borrow-from-bank`; Repay and Pay Off in Full, shown only while something
     is owed, invoke `repay-bank` with `amount` or `payOff: true`. The week's interest is part of the weekly summary
   - **Dashboard tab (M1.10):** the first tab, filled by `companyDashboard.render()` from `get-company-dashboard` on every
-    refresh. The dividend and share controls sit in `#company-shares-section`, hidden until the stock market (D-149, #11)
+    refresh. The home world carries a flag (`isHome`). The dividend and share controls sit in `#company-shares-section`, hidden until the stock market (D-149, #11)
   - Layout: Switch sits on its building's row beside the picker, and Build on the new building's picker line
     (`.building-new`); both are narrower than `.action-btn`'s full width
   - **Retail Center (M2.4):** a building's `retail` share shows in its benefits line
@@ -77,6 +77,9 @@ All interface code lives in this directory tree.
 - **Buying a world** (M3.1): a Buy This World button shows in port at a world with `forSale`. `buyWorldModal.js` shows
   `get-world-offer` (price, who pays, the loan, cash and credit left) and sends the price and loan shown to `buy-world`; changed
   terms come back for another look. The economy window's By World tab shows a world's `askingPrice` from anywhere
+- **Selling a world** (M4.1c): a Sell This World button shows in port at a world with `canSell`, and opens the sale window, also in
+  `buyWorldModal.js` (`modals/sell-world.html`, `world_sale.*` messages). A price of 0 turns it into abandoning the world. Selling the home world
+  also prints where home moved to; a seizure does the same through the `home_moved` solvency event
 - **Company stock** (M2.2, D-95 to D-98): an Owner Stockpile button sits next to Buildings at a world the company
   controls and opens `stockModal.js` (`modals/company-stock.html`, one `templates/stock-item.html` row per good).
   It shows what `get-company-stock` returns (storage, each good's stock, hold setting, company and own cargo, and

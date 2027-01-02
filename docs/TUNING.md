@@ -167,6 +167,7 @@ Rival companies. Each starts like the player's: a home Farm World with the `star
 | `maxPaybackDays` | [50, 100] | days, lowest and highest | 20-150 | The slowest payback, interest counted, a rival accepts; each draws its own. Lower makes rivals pickier and slower to grow. |
 | `taste` | [0.7, 1.3] | multiplier, lowest and highest | 0.5-1.5 | How much a rival favors a finished good, drawn for each good. A wider spread makes rivals differ more and choose worse. |
 | `lowestLevel` | 0.85 | galaxy price level | 0.5-0.95 | A rival won't add to a good if that would push its price below this (1 is usual). It decides how hard rivals press on prices: at 0.9 a player with one bread chain earns about what they would alone; at 0.8, about a third. |
+| `administrationMargin` | 2 | ratio | 0-4 | A rival buys a world only if what it is appraised to earn (`worldValue`) is at least this many times what it would add to the rival's administration (`holdings`). At 2 rivals stop at about seven Farm Worlds, and have 4-6 worlds after 180 days. Higher keeps them smaller; at 0 they ignore the cost. |
 | `plansCompared` | 3 | chains | 1-6 | How many chains a rival estimates each time it plans a world. More choose better and make the day slower. |
 | `planDays` | 28 | days | 14-60 | How long before a rival plans a world again or looks in on it. Lower makes rivals react faster and the day slower. |
 | `tradeMargin` | 0.15 | share of cost | 0.05-0.5 | The least profit for which a rival carries goods on a trip it is making anyway. |
@@ -374,6 +375,28 @@ stations and asteroids, whose people are too few to earn from, are worth their s
 | `valuePerSlot` | 750 | credits per building slot | 0-1500 | The least a world is worth, for places that can't earn: a Trading Post 8,250, a Battle Station 6,000. |
 | `minimumValue` | 1500 | credits | 0-10000 | No world is worth less, an Abandoned Station with no slots included. |
 | `chains` | bread, clothing and glassware chains and a Retail Center, for the three planet classes | buildings, `Type` or `Type:product` | | What each class is appraised as running. A test fails when adding or dropping a whole chain would earn clearly more; update the list after changing recipes, demand or building costs. A class not listed is worth its slots. |
+
+## Holding worlds (`holdings`)
+
+What it takes to own worlds (M4.1c, decisions D-198 to D-205), for the player's company and rivals alike, at the end of each week.
+Without it an empty world was free to hold, and buying every one in reach did as well as any plan.
+
+    administration of a world = administrationRate × (worlds beyond the home world) × its full value
+    buildings needed = building slots ÷ slotsPerBuilding, rounded down, at least 1
+    what the people pay for a world = its full price, at most saleWalletShare × the money they hold
+
+Administration goes to the people of each world. The home world costs nothing, but it can be neglected. Neglect changes a world's value, so its
+company's net worth and credit limit, and never what the world costs to hold. `npm run simulate` lists the administration each company paid.
+
+| Key | Default | Units | Range | What changing it does |
+|---|---|---|---|---|
+| `administrationRate` | 0.005 | share of full value a week, for each such world | 0.0025-0.01 | At 0.005 one extra Farm World costs about 335 a week, three about 3,000, ten about 33,500; about the 13th costs more than it can earn. Four well-run worlds end a year 6% poorer than at 0 (3% at 0.0025, 13% at 0.01). A company that puts every spare credit into empty worlds ends with about a quarter of what staying home brings, where at 0 it ended level. |
+| `slotsPerBuilding` | 7 | slots | 5-12 | A Farm World needs 5 buildings running, an Earth-like world 4, a Metal World 3, a station or asteroid 1. Those under construction count, mothballed ones don't. One bread chain and the starting Farm are 5. Lower asks for more. |
+| `neglectLoss` | 0.08 | share of value a week | 0.04-0.1 | A neglected world has 72% of its value left after 4 weeks and 51% after 8. Higher brings the bank sooner: a company that borrows to its limit and builds nothing is warned in week 14 at 0.08 and week 16 at 0.04. |
+| `graceWeeks` | 8 | weeks | 4-12 | How long a company can hold a world before it can be neglected, from the day it got it; for a home world, from the start. |
+| `lowestCondition` | 0.2 | share of full value | 0-0.5 | What a neglected world always keeps. |
+| `recovery` | 0.05 | share of full value a week | 0.02-0.1 | How fast a world comes back once it has enough buildings running, or nobody owns it. |
+| `saleWalletShare` | 0.5 | share of the people's money | 0.25-0.75 | What the people will pay at most. At 0.5 a Farm World whose people hold 52,000 brings 26,000. Near 1 a sale leaves them nothing to spend, and the market there stops. At 0 worlds can only be abandoned. |
 
 ## Money growth (`moneyGrowth`)
 

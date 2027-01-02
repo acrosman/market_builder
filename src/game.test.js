@@ -272,6 +272,7 @@ describe('Game Module', () => {
       expect(state.objects).toEqual([{
         ...listed,
         forSale: false,
+        canSell: false,
         buildingSummary: [],
         constructionSummary: [],
         buildingSlots: { used: 0, limit: listed.buildingLimit || 0 }

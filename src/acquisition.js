@@ -11,6 +11,7 @@ const bank = require('./bank');
 const { createBuildingPricer } = require('./companyValue');
 const { REASONS } = require('./economy/money');
 const { companyCashReserve } = require('./economy/factoryTuning');
+const { administrationOf, getHoldingsTuning, outposts, requiredBuildings } = require('./holdings');
 const { isForSale, isNeutral, transferWorld } = require('./ownership');
 
 /**
@@ -47,6 +48,8 @@ function quoteWorld(game, company, world, investor = null) {
   const borrows = Math.min(missing, credit.available);
   const debtAfter = credit.debt + borrows;
   const { rating, weeklyRate } = bank.priceLoan(game, company, debtAfter, credit.collateral);
+  const internals = game.getInternals();
+  const held = outposts(game, company);
   return {
     price,
     companyPays,
@@ -57,7 +60,12 @@ function quoteWorld(game, company, world, investor = null) {
     debtAfter,
     creditAfter: credit.available - borrows,
     rating,
-    weeklyInterest: Math.round(debtAfter * weeklyRate)
+    weeklyInterest: Math.round(debtAfter * weeklyRate),
+    administration: {
+      before: administrationOf(held, internals).total,
+      // A company's first world becomes its home world, which costs nothing.
+      after: company.stellarObjects.length > 0 ? administrationOf([...held, world], internals).total : 0
+    }
   };
 }
 
@@ -151,6 +159,8 @@ function getWorldOffer(game) {
     population: world.population.current,
     wallet: world.getBalance(),
     hasMarket: Boolean(world.marketState),
+    buildingsNeeded: requiredBuildings(world, game.getInternals()),
+    graceWeeks: getHoldingsTuning(game.getInternals()).graceWeeks,
     ...quote,
     affordable,
     reason: affordable ? null : refuse(game, 'short', 'Not enough credits, even with a loan',

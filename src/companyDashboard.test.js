@@ -1,5 +1,6 @@
 const { getCompanyDashboard } = require('./companyDashboard');
 const { grantBuilding } = require('./construction');
+const { transferWorld } = require('./ownership');
 const { createTestGame, giveCredits } = require('./testFixtures');
 
 describe('getCompanyDashboard (M1.10)', () => {
@@ -9,12 +10,27 @@ describe('getCompanyDashboard (M1.10)', () => {
     const dashboard = getCompanyDashboard(game, company);
     expect(dashboard).toEqual(expect.objectContaining({
       cash: company.getBalance(), debt: 0, week: { cashChange: 0, netWorthChange: 0 }, attention: [],
-      average: { days: 0, sales: 0, inputs: 0, upkeep: 0, interest: 0, net: 0 }
+      average: { days: 0, sales: 0, inputs: 0, upkeep: 0, administration: 0, interest: 0, net: 0 },
+      administration: { worlds: 0, weekly: 0 }
     }));
     expect(dashboard.netWorth).toBeGreaterThan(dashboard.cash);
+    expect(dashboard.worlds[0].care).toMatchObject({ status: 'grace', running: 1, required: 5, daysLeft: 56 });
     expect(dashboard.worlds[0].buildings[0]).toEqual(expect.objectContaining({
       label: 'Farm', number: 1, productLabel: 'Wheat', days: 0, running: null
     }));
+  });
+
+  test('shows what administration costs a week, and counts it in the average (M4.1c)', () => {
+    const game = createTestGame();
+    const company = game.getPlayer().corporation;
+    const world = game.findStellarObject(2);
+    transferWorld(game, world, company);
+    game.advanceTicks(70, 'wait');
+    const { administration, average, worlds } = getCompanyDashboard(game, company);
+    expect(worlds.filter(({ isHome }) => isHome).map(({ id }) => id)).toEqual([company.getHomeWorldId()]);
+    expect(worlds).toHaveLength(2);
+    expect(administration).toEqual({ worlds: 1, weekly: Math.round(world.getFullValue() * 0.005) });
+    expect(average.administration).toBe(Math.round(administration.weekly / 7));
   });
 
   test('averages the days recorded, by company, world and building, and the parts agree', () => {

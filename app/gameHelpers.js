@@ -172,7 +172,7 @@
 
   /**
    * Turn company warnings into the messages to show: one for each world, naming everything wrong there, so a company
-   * with many worlds doesn't fill the screen. Used by the console and the company dashboard.
+   * with many worlds doesn't fill the screen. A neglected world (M4.1c) has a message of its own. Used by the console and the company dashboard.
    * @param {Object[]} alerts - From a day's report, a weekly summary or the dashboard: `{ key, type, ... }`.
    * @returns {{messageKey: string, vars: Object}[]} In the order each world or company first appears.
    * @example
@@ -184,13 +184,13 @@
   function describeAlerts(alerts) {
     const groups = new Map();
     for (const alert of alerts) {
-      const groupKey = alert.worldId ?? alert.key;
+      const groupKey = alert.type === 'neglected' ? alert.key : alert.worldId ?? alert.key;
       if (!groups.has(groupKey)) groups.set(groupKey, []);
       groups.get(groupKey).push(alert);
     }
     return [...groups.values()].map((group) => {
       const [first] = group;
-      if (first.worldId === undefined) {
+      if (first.worldId === undefined || first.type === 'neglected') {
         return { messageKey: `time.alerts.${first.type}`, vars: first };
       }
       const labels = (type, field) => [...new Set(group.filter(alert => alert.type === type).map(alert => alert[field]))];

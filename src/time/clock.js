@@ -83,6 +83,7 @@ const STOP_CONDITIONS = Object.freeze([
   stopOnAlert(ALERT_TYPES.LOW_CASH),
   stopOnAlert(ALERT_TYPES.CASH_RESERVE),
   stopOnAlert(ALERT_TYPES.MARKET_FULL),
+  stopOnAlert(ALERT_TYPES.NEGLECTED),
   {
     reason: 'week_end',
     test: (step) => step.days.some((report) => report.weekEnded)

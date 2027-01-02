@@ -17,7 +17,7 @@
   "ui": {
     "welcome": "Welcome to Universe Market Builder!",
     "help_prompt": "Type a command and press Enter to interact with the game.",
-    "home_world": "{corporationName}'s home world is {objectName} in {systemName}, where the company has a Farm. Jump there to see it.",
+    "home_world": "{corporationName}'s home world is {objectName} in {systemName}. Jump there to see it.",
     "object_properties_error": "Unable to display this object's properties.",
     "location_status_fallback": "System: {systemName}",
     "ship_status_fallback": "Ship: {shipType}",
@@ -138,7 +138,8 @@
       "dock": "Dock at {objectName}",
       "land": "Land on {objectName}",
       "company_stock": "Owner Stockpile",
-      "buy_world": "Buy This World"
+      "buy_world": "Buy This World",
+      "sell_world": "Sell This World"
     }
   },
   "time": {
@@ -166,23 +167,27 @@
       "low_cash": "Stopped: cash is low.",
       "cash_reserve": "Stopped: the cash reserve kept a building from buying goods.",
       "market_full": "Stopped: a market filled up.",
+      "neglected": "Stopped: a world is being neglected.",
       "week_end": "Stopped: the week is over."
     },
     "notices": {
       "construction_complete": "Construction of {buildingLabel} finished at {objectName}."
     },
     "day_summary_factories": "Day {dayOfWeek} · Week {week}: your worlds earned {revenue} cr in sales, paid {inputs} cr for factory inputs and goods to resell, and {upkeep} cr in upkeep (net {net} cr).",
+    "week_summary_administration": "Week {week}, {companyName}: sales {sales} cr, goods bought {inputs} cr, upkeep {upkeep} cr, administration {administration} cr, interest {interest} cr, net {net} cr.\nCash is {cash} cr ({cashChange} this week). Net worth is {netWorth} cr ({netWorthChange} this week).",
     "week_summary": "Week {week}, {companyName}: sales {sales} cr, goods bought {inputs} cr, upkeep {upkeep} cr, interest {interest} cr, net {net} cr.\nCash is {cash} cr ({cashChange} this week). Net worth is {netWorth} cr ({netWorthChange} this week).",
     "solvency": {
       "overdraft_covered": "{companyName} ran out of cash and missed a payment. The bank covered {amount} cr and added it to the debt, now {debt} cr.",
       "bank_warning": "Bank warning: {companyName} owes {debt} cr, more than {warningShare}% of the {value} cr it owns. Above {seizureShare}%, a missed payment costs it worlds.",
       "world_seized": "The bank seized {worldName} from {companyName}. {credited} cr came off the debt, now {debt} cr.",
       "world_seized_surplus": "The bank seized {worldName} from {companyName}. That paid off the last {credited} cr owed, and {companyName} got {surplus} cr back.",
+      "home_moved": "{companyName}'s home world is now {newHome}.",
       "company_dissolved": "{companyName} has no worlds left and can't pay what it owes. The bank dissolved it and wrote off {writtenOff} cr. You keep your ship, your own credits and everything in your hold."
     },
     "alerts": {
       "low_cash": "Cash is low: {companyName} has {cash} cr, less than {days} days of upkeep at {upkeep} cr a day.",
       "market_full": "{worldName} is full of {goods}. Production has been reduced.",
+      "neglected": "{worldName} is neglected and losing value. Buildings running: {running} of {required} needed.",
       "cash_reserve": "{buildings} on {worldName} stopped buying goods to keep the cash reserve.",
       "market_full_and_cash_reserve": "{worldName} is full of {goods}. Production has been reduced. {buildings} there stopped buying goods to keep the cash reserve."
     }
@@ -471,6 +476,7 @@
     "action_error": "Unable to update company stock"
   },
   "company_management": {
+    "home_world": "Home world",
     "modal_title": "Company Management",
     "tabs": {
       "dashboard": "Dashboard",
@@ -618,6 +624,9 @@
     "net_worth": "Net worth: {netWorth} cr ({change} this week)",
     "debt": "Owed to the bank: {debt} cr",
     "average": "Average day (last {days}): sales {sales} cr, goods bought {inputs} cr, upkeep {upkeep} cr, interest {interest} cr, net {net} cr.",
+    "average_administration": "Average day (last {days}): sales {sales} cr, goods bought {inputs} cr, upkeep {upkeep} cr, administration {administration} cr, interest {interest} cr, net {net} cr.",
+    "administration": "Administration: {weekly} cr a week for {worlds} worlds beyond the home world. Each one more raises it for all.",
+    "administration_one": "Administration: {weekly} cr a week for 1 world beyond the home world. Each one more raises it for all.",
     "average_none": "No full day has passed yet. Wait a day to see what your worlds earn.",
     "attention_heading": "Needs Attention",
     "attention_none": "Nothing right now.",
@@ -627,6 +636,11 @@
     "load_error": "The dashboard could not be loaded.",
     "world_name": "{name} ({systemName})",
     "world_net": "Net a day: {net} cr",
+    "care": {
+      "grace": "Buildings running: {running} of {required} needed. It starts to lose value in {daysLeft} days.",
+      "neglected": "Neglected. Buildings running: {running} of {required} needed. Worth {percent}% of its full value and falling.",
+      "recovering": "Recovering from neglect: worth {percent}% of its full value."
+    },
     "stock_sales": "Includes {stockSales} cr a day from goods sold out of storage.",
     "building": "{label} {number}",
     "building_making": "{label} {number}: {productLabel}",
@@ -723,6 +737,9 @@
     "cash_after": "{companyName} will have {cash} cr left to build with, and could borrow another {credit} cr.",
     "reserve_warning": "That is below its factory cash reserve of {reserve} cr. Factories and Retail Centers won't buy goods until it has more, or you lower the reserve in the company window.",
     "seller": "The price goes to the people who live here.",
+    "administration": "Administration of its worlds will cost {companyName} about {after} cr a week, now {before} cr.",
+    "buildings_needed": "It needs {buildings} buildings running within {weeks} weeks, or it loses value.",
+    "building_needed": "It needs a building running within {weeks} weeks, or it loses value.",
     "confirm": "Buy",
     "cancel": "Cancel",
     "success": "{companyName} now owns {worldName}. Paid {price} cr.",
@@ -737,6 +754,34 @@
       "short": "{companyName} is {short} cr short, even with everything the bank will lend.",
       "not_confirmed": "Confirm the price before buying.",
       "terms_changed": "The price or the loan has changed. Nothing was paid; check the new figures."
+    }
+  },
+  "world_sale": {
+    "modal_title": "Sell a World",
+    "heading": "Sell {worldName} for {price} cr?",
+    "heading_abandon": "Abandon {worldName}?",
+    "terms": "It is worth {worth} cr. The people who live here will pay up to {walletPercent}% of the money they have.",
+    "terms_abandon": "It is worth {worth} cr, but the people here can't pay anything for it.",
+    "lost": "{companyName} gives up its buildings there ({buildings}) and its stored goods ({stock} units).",
+    "to_bank": "{companyName} missed its last payment, so {amount} cr goes straight to the bank.",
+    "over_limit": "{companyName} will owe {debt} cr, over its new credit limit of {limit} cr.",
+    "new_home": "{newHome} becomes the home world.",
+    "administration": "Administration drops from {before} cr to {after} cr a week.",
+    "confirm": "Sell",
+    "confirm_abandon": "Abandon",
+    "cancel": "Cancel",
+    "success": "{companyName} sold {worldName} to its people for {price} cr. It is independent now.",
+    "success_bank": "{companyName} sold {worldName} to its people for {price} cr, {toBank} cr of it paid to the bank. It is independent now.",
+    "success_abandoned": "{companyName} abandoned {worldName}. It is independent now.",
+    "home_moved": "{companyName}'s home world is now {newHome}.",
+    "failed": "Sale failed: {reason}",
+    "error": "Unable to sell this world right now.",
+    "reasons": {
+      "not_here": "You must be docked or landed at a world to sell it.",
+      "not_owned": "Your company does not own {worldName}.",
+      "last_world": "{worldName} is the last world {companyName} has. A company must keep one.",
+      "not_confirmed": "Confirm the price before selling.",
+      "terms_changed": "The price has changed. Nothing was sold; check the new figure."
     }
   }
 }

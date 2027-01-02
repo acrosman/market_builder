@@ -8,6 +8,7 @@
  */
 const { instanceRecipe } = require('./economy/factories');
 const { companyFigures, attentionOn, totalDays } = require('./economy/companyReports');
+const { administrationOf, describeCare, outposts } = require('./holdings');
 const { getCompanyWorlds } = require('./companyWorlds');
 
 /**
@@ -60,13 +61,14 @@ function describeBuilding(game, instance, number, records) {
 /**
  * Describe one of the company's worlds and its buildings.
  * @param {Object} game - The game.
- * @param {{id: number, name: string, systemName: string}} info - From `getCompanyWorlds()`.
+ * @param {{id: number, name: string, systemName: string, isHome: boolean}} info - From `getCompanyWorlds()`.
  * @param {Object[]} days - The ledger's days.
- * @returns {Object} `{ id, name, systemName, days, sales, stockSales, upkeep, inputs, net, buildings }`, credits a day.
+ * @returns {Object} `{ id, name, systemName, isHome, care, days, sales, stockSales, upkeep, inputs, net, buildings }`,
+ *   credits a day; `care` is from `describeCare()`.
  * @example
  * describeWorld(game, info, company.ledger.getDays()).net; // 375
  */
-function describeWorld(game, { id, name, systemName }, days) {
+function describeWorld(game, { id, name, systemName, isHome }, days) {
   const world = game.findStellarObject(id);
   const records = days.map(day => day.worlds[id]).filter(Boolean);
   const numbers = {};
@@ -74,6 +76,8 @@ function describeWorld(game, { id, name, systemName }, days) {
     id,
     name,
     systemName,
+    isHome,
+    care: describeCare(game, world),
     days: records.length,
     sales: perDay(records, ({ revenue }) => revenue),
     stockSales: perDay(records, ({ stockRevenue }) => stockRevenue),
@@ -92,9 +96,10 @@ function describeWorld(game, { id, name, systemName }, days) {
  * Everything the dashboard shows for one of the player's companies.
  * @param {Object} game - The game.
  * @param {Object} company - Corporation.
- * @returns {Object} `{ cash, debt, netWorth, week, average, worlds, attention }`: `week` is `{ cashChange,
+ * @returns {Object} `{ cash, debt, netWorth, administration, week, average, worlds, attention }`: `administration` is what its
+ *   worlds beyond the home world cost a week now (`{ worlds, weekly }`), `week` is `{ cashChange,
  *   netWorthChange }` since it started, `average` is credits a day over the `days` recorded (`sales`, `inputs`, `upkeep`,
- *   `interest`, `net`), `attention` as `attentionOn()` gives it for the last day.
+ *   `administration`, `interest`, `net`), `attention` as `attentionOn()` gives it for the last day.
  * @example
  * getCompanyDashboard(game, game.getPlayer().corporation).average.net; // 375
  */
@@ -105,8 +110,10 @@ function getCompanyDashboard(game, company) {
   const totals = totalDays(days);
   const average = Object.fromEntries(Object.entries(totals)
     .map(([key, total]) => [key, days.length > 0 ? Math.round(total / days.length) : 0]));
+  const held = outposts(game, company);
   return {
     cash,
+    administration: { worlds: held.length, weekly: administrationOf(held, game.getInternals()).total },
     debt: company.getOutstandingDebt(),
     netWorth,
     week: { cashChange: cash - start.cash, netWorthChange: netWorth - start.netWorth },

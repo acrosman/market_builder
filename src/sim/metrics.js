@@ -112,6 +112,8 @@ function createTracker(scenario) {
   const interestPaid = new Map();
   const solvency = [];
   const worldsBought = new Map(); // Days each rival bought a world on, by company (M4.1)
+  const worldsSold = new Map(); // and sold one on (M4.1c)
+  const administrationPaid = new Map(); // By company (M4.1c)
   const creditWeeks = [];
   let weekInterest = 0;
   supply.endowedAtStart = game.getMoney().getTotalEndowed();
@@ -188,10 +190,14 @@ function createTracker(scenario) {
     for (const { companyName, amount } of report.interest || []) {
       interestPaid.set(companyName, (interestPaid.get(companyName) || 0) + amount);
     }
+    for (const { companyName, amount } of report.holdings || []) {
+      administrationPaid.set(companyName, (administrationPaid.get(companyName) || 0) + amount);
+    }
     recordCredit(report);
     solvency.push(...(report.solvency || []).map((event) => ({ day: report.day, ...event })));
     for (const { type, companyName } of report.rivals || []) {
       if (type === 'bought') worldsBought.set(companyName, [...(worldsBought.get(companyName) || []), report.day]);
+      if (type === 'sold') worldsSold.set(companyName, [...(worldsSold.get(companyName) || []), report.day]);
     }
     for (const goodName of goods) {
       prices[goodName].home = extendRange(prices[goodName].home, buyPrice(homeWorld, goodName, game));
@@ -277,7 +283,9 @@ function createTracker(scenario) {
       ...companyFigures(game, company),
       debt: company.getOutstandingDebt(),
       explored: known.get(company.name) ?? game.getExploredSystems().length,
-      boughtOnDays: worldsBought.get(company.name) || []
+      administration: administrationPaid.get(company.name) || 0,
+      boughtOnDays: worldsBought.get(company.name) || [],
+      soldOnDays: worldsSold.get(company.name) || []
     }));
   };
 
@@ -345,6 +353,7 @@ function createTracker(scenario) {
       credit: creditAtEnd(),
       creditWeeks,
       solvency,
+      administration: [...administrationPaid].map(([company, paid]) => ({ company, paid })),
       rivals: rivalsAtEnd()
     };
   };

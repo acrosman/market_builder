@@ -12,7 +12,7 @@ describe('buyWorldModal (M3.1)', () => {
     success: true, worldId: 7, worldName: 'Harvest', className: 'Farm World', companyName: 'Test Corp',
     slots: { used: 0, limit: 36 }, population: 36000000000, wallet: 52000, hasMarket: true,
     price: 48200, companyPays: 30000, investorPays: 1000, borrows: 17200, short: 0, cashAfter: 0, debtAfter: 32200, creditAfter: 11500,
-    rating: 'A', weeklyInterest: 725, affordable: true, reason: null, reserveWarning: { reserve: 1000, cashAfter: 0 }
+    rating: 'A', weeklyInterest: 725, administration: { before: 335, after: 1152 }, buildingsNeeded: 5, graceWeeks: 8, affordable: true, reason: null, reserveWarning: { reserve: 1000, cashAfter: 0 }
   };
   const bought = { success: true, worldName: 'Harvest', companyName: 'Test Corp', price: 48200, borrows: 17200 };
   let mockApi;
@@ -66,6 +66,8 @@ describe('buyWorldModal (M3.1)', () => {
     expect(text('buy-world-borrows')).toContain('owe 32,200 cr in all, rated A, and pay about 725 cr');
     expect(text('buy-world-cash-after')).toBe('Test Corp will have 0 cr left to build with, and could borrow another 11,500 cr.');
     expect(text('buy-world-reserve')).toContain('1,000 cr');
+    expect(text('buy-world-administration')).toBe('Administration of its worlds will cost Test Corp about 1,152 cr a week, now 335 cr.');
+    expect(text('buy-world-needs')).toBe('It needs 5 buildings running within 8 weeks, or it loses value.');
     expect(isHidden('buy-world-no-market')).toBe(true);
     expect(isHidden('buy-world-message')).toBe(true);
     expect(purchases()).toEqual([]);
@@ -74,10 +76,11 @@ describe('buyWorldModal (M3.1)', () => {
 
   test('a cash purchase says nothing of loans, and an empty world without a market says so', async () => {
     answers['get-world-offer'] = { ...offer, population: 0, wallet: 0, hasMarket: false, slots: { used: 0, limit: 0 },
-      price: 1000, companyPays: 1000, investorPays: 0, borrows: 0, reserveWarning: null };
+      price: 1000, companyPays: 1000, investorPays: 0, borrows: 0, reserveWarning: null, buildingsNeeded: 0,
+      administration: { before: 0, after: 0 } };
     await modalManager.openBuyWorldModal();
     expect(text('buy-world-details')).toContain('nobody lives here');
-    for (const id of ['buy-world-player-pays', 'buy-world-borrows', 'buy-world-reserve', 'buy-world-seller']) {
+    for (const id of ['buy-world-player-pays', 'buy-world-borrows', 'buy-world-reserve', 'buy-world-administration', 'buy-world-needs', 'buy-world-seller']) {
       expect(isHidden(id)).toBe(true);
     }
     expect(isHidden('buy-world-no-market')).toBe(false);

@@ -248,6 +248,14 @@ describe('gameHelpers', () => {
       return texts;
     }
 
+    test('a neglected world has its own line beside its other warnings (M4.1c)', async () => {
+      const neglected = { key: 'neglected:3', type: 'neglected', worldId: 3, worldName: 'Elara', running: 1, required: 5 };
+      expect(await textsFor([full(3, 'Elara', 'Wheat'), neglected])).toEqual([
+        'Elara is full of Wheat. Production has been reduced.',
+        'Elara is neglected and losing value. Buildings running: 1 of 5 needed.'
+      ]);
+    });
+
     test('gathers a world\'s warnings into one line, and keeps worlds and companies apart', async () => {
       expect(await textsFor([
         full(3, 'Elara', 'Wheat'), lowCash, full(5, 'Vivant', 'Cotton'), full(3, 'Elara', 'Yeast'),

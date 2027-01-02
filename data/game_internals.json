@@ -217,6 +217,7 @@
       "maxPaybackDays": "[lowest, highest] days a plan may take to pay for itself, interest counted; each draws its own. Range 20-150. Lower makes rivals pickier and slower to grow.",
       "taste": "[lowest, highest] how much a rival favors each finished good, drawn for every good: 1.2 treats a chain as earning a fifth more than it does. Range 0.5-1.5. A wider spread makes rivals differ more and choose worse.",
       "lowestLevel": "Galaxy price level (1 is usual, priceIndex.min the floor) below which a rival won't push a good. This decides how hard rivals press on prices: at 0.9 a player with one bread chain earns about what they would alone, at 0.8 about a third. Range 0.5-0.95.",
+      "administrationMargin": "Number, 0 or more. A rival buys a world only if what the world is appraised to earn is at least this many times what it would add to the rival's administration (holdings). At 2 rivals stop at about seven Farm Worlds. Higher keeps them smaller; at 0 they ignore the cost.",
       "plansCompared": "Chains a rival runs through the settled estimate each time it plans a world, whole number. Each takes about 15-40 ms. Range 1-6.",
       "planDays": "Days before a rival plans a world again or looks in on it, whole number. Range 14-60. Lower makes rivals react faster and the day slower.",
       "tradeMargin": "Least profit, as a fraction of cost, before a rival carries goods on a trip it is making anyway. Prices may move on the way. Range 0.05-0.5.",
@@ -229,6 +230,7 @@
     "maxPaybackDays": [50, 100],
     "taste": [0.7, 1.3],
     "lowestLevel": 0.85,
+    "administrationMargin": 2,
     "plansCompared": 3,
     "planDays": 28,
     "tradeMargin": 0.15,
@@ -254,5 +256,24 @@
       "Earth-like": ["Farm:wheat", "Farm:yeast", "Well:water", "Factory:flour", "Factory:bread", "Farm:cotton", "Factory:fabric", "Factory:clothing", "Mine:silica", "Factory:glass", "Factory:glassware", "Retail Center"],
       "Metal World": ["Farm:wheat", "Farm:yeast", "Well:water", "Factory:flour", "Factory:bread", "Farm:cotton", "Factory:fabric", "Factory:clothing", "Mine:silica", "Factory:glass", "Factory:glassware", "Retail Center"]
     }
+  },
+  "holdings": {
+    "comment": {
+      "_block": "What it takes to hold worlds (src/holdings.js, src/worldSale.js, M4.1c; D-198 to D-204), for the player's company and rivals alike, worked out at the end of each week. Every world beyond a company's home world costs administrationRate x the number of such worlds x its full value, paid to the people there. A world with too few buildings running loses value. See docs/TUNING.md.",
+      "administrationRate": "Fraction of a world's full value, 0 to 1, times the number of worlds beyond the home world, each week. At 0.005 one extra Farm World costs about 335 a week, three about 3,000 and ten about 33,500; about the 13th costs more than it can earn. Four well-run worlds end a year about 6% poorer than at 0. Range 0.0025-0.01. Lower makes buying worlds only to hold them nearly free; higher keeps every company small.",
+      "slotsPerBuilding": "Building slots, above 0. A world needs one building running (or under construction) for every this many slots, rounded down and at least 1: at 7 a Farm World needs 5, a Metal World 3, a Trading Post 1. Mothballed buildings don't count. Worlds with no slots are never neglected. Lower asks for more buildings.",
+      "neglectLoss": "Fraction, 0 to 1. What a neglected world loses of its value each week, and so of its company's net worth and credit limit. At 0.08 it has about 72% left after four weeks.",
+      "graceWeeks": "Weeks, whole number, 0 or more, a company can hold a world before it can be neglected, counted from the day it got it; for a home world, from the start of the game. At 8 a new company has two months to build up its first world.",
+      "lowestCondition": "Fraction, 0 to 1, of its full value a neglected world always keeps.",
+      "recovery": "Fraction, 0 to 1, of its full value a world gets back each week once it has enough buildings running, or once nobody owns it.",
+      "saleWalletShare": "Fraction, 0 to 1, of the money a world's people hold that they will pay to buy it back, and never more than its full price. At 0.5 a Farm World whose people hold 52,000 brings 26,000. Near 1, selling leaves its people nothing to spend and its market stops; at 0 worlds can only be abandoned."
+    },
+    "administrationRate": 0.005,
+    "slotsPerBuilding": 7,
+    "neglectLoss": 0.08,
+    "graceWeeks": 8,
+    "lowestCondition": 0.2,
+    "recovery": 0.05,
+    "saleWalletShare": 0.5
   }
 }

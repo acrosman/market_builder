@@ -168,11 +168,16 @@ function formatReport(result) {
   if (result.options.weekly) {
     lines.push('', 'The company and the bank, week by week (M3.4)', ...formatCreditWeeks(summary.creditWeeks));
   }
+  const administrationRows = (summary.administration || []).map(({ company, paid }) => [company, paid]);
+  if (administrationRows.length > 0) {
+    lines.push('', 'Administration paid for worlds beyond the home world (M4.1c; not in the nets above)');
+    lines.push(...table(['company', 'paid'], administrationRows).map(line => `  ${line}`));
+  }
   const rivalRows = (summary.rivals || []).map(row => [row.company, row.worlds, row.buildings, row.netWorth, row.cash, row.debt,
-    row.explored, row.boughtOnDays.join(', ') || '-']);
+    row.administration, row.explored, row.boughtOnDays.join(', ') || '-', row.soldOnDays.join(', ') || '-']);
   if (rivalRows.length > 0) {
     lines.push('', 'Companies with rivals, at the end (M4.1)');
-    lines.push(...table(['company', 'worlds', 'buildings', 'net worth', 'cash', 'debt', 'systems known', 'bought worlds on days'], rivalRows)
+    lines.push(...table(['company', 'worlds', 'buildings', 'net worth', 'cash', 'debt', 'administration', 'systems known', 'bought worlds on days', 'sold on days'], rivalRows)
       .map(line => `  ${line}`));
   }
 

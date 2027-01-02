@@ -73,8 +73,13 @@
     await setLine('dashboard-net-worth', 'net_worth', {
       netWorth: credits(dashboard.netWorth), change: formatSigned(dashboard.week.netWorthChange) });
     await setLine('dashboard-debt', 'debt', { debt: credits(dashboard.debt) });
-    const { days, sales, inputs, upkeep, interest, net } = dashboard.average;
-    await setLine('dashboard-average', days > 0 ? 'average' : 'average_none', { days, sales: credits(sales),
+    const held = dashboard.administration?.worlds || 0;
+    await setLine('dashboard-administration', held === 1 ? 'administration_one' : 'administration',
+      { worlds: held, weekly: credits(dashboard.administration?.weekly) });
+    document.getElementById('dashboard-administration').classList.toggle('hidden', held === 0);
+    const { days, sales, inputs, upkeep, administration, interest, net } = dashboard.average;
+    const averageKey = administration > 0 ? 'average_administration' : 'average';
+    await setLine('dashboard-average', days > 0 ? averageKey : 'average_none', { days, administration: credits(administration), sales: credits(sales),
       inputs: credits(inputs), upkeep: credits(upkeep), interest: credits(interest), net: formatSigned(net) });
 
     const attentionList = document.getElementById('dashboard-attention');
@@ -94,8 +99,15 @@
       const section = fromTemplate(worldTemplate);
       section.querySelector('.dashboard-world-name').textContent =
         await resolveMessageText('company_dashboard.world_name', world);
+      section.querySelector('.home-world-flag').classList.toggle('hidden', !world.isHome);
       section.querySelector('.dashboard-world-net').textContent = await resolveMessageText(
         world.days > 0 ? 'company_dashboard.world_net' : 'company_dashboard.no_days', { net: formatSigned(world.net) });
+      if (world.care && world.care.status !== 'fine') {
+        const careEl = section.querySelector('.dashboard-world-care');
+        careEl.textContent = await resolveMessageText(`company_dashboard.care.${world.care.status}`, world.care);
+        careEl.classList.remove('hidden');
+        careEl.classList.toggle('is-loss', world.care.status === 'neglected');
+      }
       if (world.stockSales > 0) {
         const stockEl = section.querySelector('.dashboard-world-stock');
         stockEl.textContent = await resolveMessageText('company_dashboard.stock_sales',
